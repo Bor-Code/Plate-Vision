@@ -27,6 +27,12 @@ from plate_vision.serving.schemas import (
     CameraTamperCheckRequest,
     CorridorCheckpointEventRequest,
     DriftEvaluationRequest,
+    EnforcementEvaluateRequest,
+    EnforcementEvaluateResponse,
+    EnforcementExemptRequest,
+    EnforcementExemptResponse,
+    EnforcementRuleRegisterRequest,
+    EnforcementTicketsResponse,
     FleetCheckInRequest,
     FleetCheckOutRequest,
     HealthStatusResponse,
@@ -63,6 +69,12 @@ from plate_vision.video.corridor import (
     CorridorEntryObservation,
     CorridorPassageRecord,
     HighwayCorridorMonitor,
+)
+from plate_vision.video.enforcement import (
+    EnforcementSummary,
+    EnforcementZoneRule,
+    TrafficEnforcementEngine,
+    ViolationObservation,
 )
 from plate_vision.video.fleet import (
     FleetCheckInObservation,
@@ -356,6 +368,7 @@ def create_app(
     tamper_monitor: CameraTamperMonitor | None = None,
     fleet_controller: FleetTerminalController | None = None,
     toll_engine: TollGantryEngine | None = None,
+    enforcement_engine: TrafficEnforcementEngine | None = None,
 ) -> FastAPI:
     active_config = config if config is not None else ServingConfig()
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
@@ -388,6 +401,9 @@ def create_app(
     active_tamper = tamper_monitor if tamper_monitor is not None else CameraTamperMonitor()
     active_fleet = fleet_controller if fleet_controller is not None else FleetTerminalController()
     active_toll = toll_engine if toll_engine is not None else TollGantryEngine()
+    active_enforcement = (
+        enforcement_engine if enforcement_engine is not None else TrafficEnforcementEngine()
+    )
     active_pipeline = pipeline
 
     app = FastAPI(
@@ -907,6 +923,76 @@ def create_app(
     async def toll_summary() -> TollCollectionSummary:
         summary = active_toll.summary()
         active_metrics.record_request("/v1/toll/summary", 200, 0.1)
+        return summary
+
+    @app.post("/v1/enforcement/rule", response_model=EnforcementZoneRule)
+    async def enforcement_register_rule(
+        payload: EnforcementRuleRegisterRequest,
+    ) -> EnforcementZoneRule:
+        start = time.perf_counter()
+        rule = EnforcementZoneRule(
+            zone_id=payload.zone_id,
+            violation_type=payload.violation_type,
+            fine_amount=payload.fine_amount,
+            currency=payload.currency,
+            red_light_grace_ms=payload.red_light_grace_ms,
+            cooldown_seconds=payload.cooldown_seconds,
+            min_confidence=payload.min_confidence,
+        )
+        active_enforcement.register_rule(rule)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request("/v1/enforcement/rule", 200, elapsed_ms)
+        return rule
+
+    @app.post("/v1/enforcement/exempt", response_model=EnforcementExemptResponse)
+    async def enforcement_add_exempt(
+        payload: EnforcementExemptRequest,
+    ) -> EnforcementExemptResponse:
+        start = time.perf_counter()
+        normalized = active_enforcement.add_exempt_plate(
+            payload.plate_text,
+            country_code=payload.country_code,
+            zone_id=payload.zone_id,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request("/v1/enforcement/exempt", 200, elapsed_ms)
+        return EnforcementExemptResponse(
+            plate_text=normalized,
+            country_code=payload.country_code.strip().upper(),
+            zone_id=payload.zone_id,
+        )
+
+    @app.post("/v1/enforcement/evaluate", response_model=EnforcementEvaluateResponse)
+    async def enforcement_evaluate(
+        payload: EnforcementEvaluateRequest,
+    ) -> EnforcementEvaluateResponse:
+        start = time.perf_counter()
+        obs = ViolationObservation(
+            zone_id=payload.zone_id,
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            timestamp_ms=payload.timestamp_ms,
+            confidence=payload.confidence,
+            frame_indices=payload.frame_indices,
+            signal_phase=payload.signal_phase,
+            signal_elapsed_ms=payload.signal_elapsed_ms,
+            speed_kmh=payload.speed_kmh,
+        )
+        ticket = active_enforcement.evaluate(obs)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request("/v1/enforcement/evaluate", 200, elapsed_ms)
+        return EnforcementEvaluateResponse(issued=(ticket is not None), ticket=ticket)
+
+    @app.get("/v1/enforcement/tickets", response_model=EnforcementTicketsResponse)
+    async def enforcement_tickets() -> EnforcementTicketsResponse:
+        tickets = tuple(active_enforcement.tickets())
+        active_metrics.record_request("/v1/enforcement/tickets", 200, 0.1)
+        return EnforcementTicketsResponse(tickets=tickets, count=len(tickets))
+
+    @app.get("/v1/enforcement/summary", response_model=EnforcementSummary)
+    async def enforcement_summary() -> EnforcementSummary:
+        summary = active_enforcement.summary()
+        active_metrics.record_request("/v1/enforcement/summary", 200, 0.1)
         return summary
 
     return app

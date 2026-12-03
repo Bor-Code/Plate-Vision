@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from plate_vision.pipeline.runner import PipelineInferenceResult
 from plate_vision.pipeline.watchlist import WatchlistMatch
 from plate_vision.utils.storage import PredictionAuditRecord
+from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
 from plate_vision.video.parking import ParkingSession
 from plate_vision.video.toll import VehicleTollClass
@@ -196,6 +197,62 @@ class TollPassageRequest(BaseModel):
     vehicle_class: VehicleTollClass | None = None
 
 
+class EnforcementRuleRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zone_id: str = Field(min_length=1)
+    violation_type: ViolationType
+    fine_amount: float = Field(ge=0.0)
+    currency: str = Field(default="TRY", min_length=3, max_length=3)
+    red_light_grace_ms: int = Field(default=500, ge=0)
+    cooldown_seconds: float = Field(default=60.0, ge=0.0)
+    min_confidence: float = Field(default=0.75, ge=0.0, le=1.0)
+
+
+class EnforcementExemptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=1)
+    country_code: str = Field(default="TR", min_length=2)
+    zone_id: str | None = None
+
+
+class EnforcementExemptResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(min_length=2)
+    zone_id: str | None = None
+
+
+class EnforcementEvaluateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zone_id: str = Field(min_length=1)
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(default="TR", min_length=2)
+    timestamp_ms: int = Field(ge=0)
+    confidence: float = Field(ge=0.0, le=1.0)
+    frame_indices: tuple[int, ...] = (0,)
+    signal_phase: SignalPhase | None = None
+    signal_elapsed_ms: int = Field(default=0, ge=0)
+    speed_kmh: float | None = Field(default=None, ge=0.0)
+
+
+class EnforcementEvaluateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    issued: bool
+    ticket: TrafficViolationTicket | None = None
+
+
+class EnforcementTicketsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tickets: tuple[TrafficViolationTicket, ...]
+    count: int = Field(ge=0)
+
+
 __all__ = [
     "AuditLogResponse",
     "BatchPredictRequest",
@@ -204,6 +261,12 @@ __all__ = [
     "CameraTamperCheckRequest",
     "CorridorCheckpointEventRequest",
     "DriftEvaluationRequest",
+    "EnforcementEvaluateRequest",
+    "EnforcementEvaluateResponse",
+    "EnforcementExemptRequest",
+    "EnforcementExemptResponse",
+    "EnforcementRuleRegisterRequest",
+    "EnforcementTicketsResponse",
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
     "HealthStatusResponse",
