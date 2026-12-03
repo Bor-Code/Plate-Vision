@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from plate_vision.config.schema import DatasetSplitRatios
 from plate_vision.data.adapters import RealDatasetFormat, load_real_dataset
+from plate_vision.data.audit import DatasetQualityAuditor
 from plate_vision.data.deduplication import deduplicate_records
 from plate_vision.data.exporters import (
     export_coco_dataset,
@@ -75,6 +76,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Export Pascal VOC XML annotations alongside YOLO and recognizer manifests",
     )
+    parser.add_argument(
+        "--write-audit-report",
+        action="store_true",
+        help="Audit deduplicated dataset splits and write dataset_audit_report.json",
+    )
     return parser.parse_args(list(argv) if argv is not None else None)
 
 
@@ -140,6 +146,13 @@ def run_prepare_dataset(args: argparse.Namespace) -> dict[str, Any]:
     if bool(getattr(args, "export_voc", False)):
         voc_paths = export_pascal_voc_dataset(split_ds, output_dir / "voc")
         summary["voc_xml_counts"] = {split.value: len(paths) for split, paths in voc_paths.items()}
+    if bool(getattr(args, "write_audit_report", False)):
+        audit_report = DatasetQualityAuditor().audit_splits(split_ds)
+        audit_path = output_dir / "dataset_audit_report.json"
+        audit_path.parent.mkdir(parents=True, exist_ok=True)
+        audit_path.write_text(audit_report.model_dump_json(indent=2), encoding="utf-8")
+        summary["audit_report_path"] = str(audit_path)
+        summary["audit_passed"] = audit_report.passed
     summary_path = output_dir / "dataset_summary.json"
     summary_path.parent.mkdir(parents=True, exist_ok=True)
     summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
