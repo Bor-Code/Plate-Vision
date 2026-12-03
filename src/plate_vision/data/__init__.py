@@ -19,6 +19,14 @@ from plate_vision.data.adapters import (
     load_real_dataset,
     parse_ccpd_filename,
 )
+from plate_vision.data.audit import (
+    AuditSeverity,
+    DatasetAuditFinding,
+    DatasetAuditThresholds,
+    DatasetQualityAuditor,
+    DatasetQualityReport,
+    audit_dataset_records,
+)
 from plate_vision.data.augmentation import AugmentationConfig, AugmentationPipeline
 from plate_vision.data.deduplication import deduplicate_records
 from plate_vision.data.exporters import (
@@ -167,6 +175,7 @@ __all__ = [
     "US_PATTERNS",
     "ActiveLearningConfig",
     "ActiveLearningSampler",
+    "AuditSeverity",
     "AugmentationConfig",
     "AugmentationPipeline",
     "AustraliaCountryProfile",
@@ -182,6 +191,10 @@ __all__ = [
     "CountryProfileProtocol",
     "CountryProfileRegistry",
     "CzechiaCountryProfile",
+    "DatasetAuditFinding",
+    "DatasetAuditThresholds",
+    "DatasetQualityAuditor",
+    "DatasetQualityReport",
     "DatasetRecord",
     "DatasetSplit",
     "DatasetStorageProtocol",
@@ -221,6 +234,7 @@ __all__ = [
     "YoloDirectoryAdapter",
     "allocate_stratum_counts",
     "apply_synthetic_effects",
+    "audit_dataset_records",
     "deduplicate_records",
     "derive_stratum_key",
     "encode_grayscale_png",
