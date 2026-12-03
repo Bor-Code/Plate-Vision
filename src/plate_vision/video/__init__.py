@@ -32,6 +32,15 @@ from plate_vision.video.fleet import (
     FleetTurnaroundRecord,
     TerminalZoneType,
 )
+from plate_vision.video.io import (
+    IMAGE_FRAME_EXTENSIONS,
+    VIDEO_FILE_EXTENSIONS,
+    OpenCvVideoDecoder,
+    VideoDecoderProtocol,
+    VideoFrameSampleConfig,
+    VideoSourceMetadata,
+    load_video_frames,
+)
 from plate_vision.video.journey import (
     CameraNode,
     CameraSighting,
@@ -89,6 +98,8 @@ from plate_vision.video.voting import (
 )
 
 __all__ = [
+    "IMAGE_FRAME_EXTENSIONS",
+    "VIDEO_FILE_EXTENSIONS",
     "CalibrationZone",
     "CameraHealthThresholds",
     "CameraNode",
@@ -117,6 +128,7 @@ __all__ = [
     "LowEmissionZoneInspector",
     "MultiCameraJourneyTracker",
     "MultiObjectTrackerProtocol",
+    "OpenCvVideoDecoder",
     "ParkingLotManager",
     "ParkingSession",
     "ParkingTariffConfig",
@@ -141,8 +153,11 @@ __all__ = [
     "VehicleEmissionProfile",
     "VehicleJourneyReport",
     "VehicleTollClass",
+    "VideoDecoderProtocol",
     "VideoFrameInput",
     "VideoFrameResult",
+    "VideoFrameSampleConfig",
+    "VideoSourceMetadata",
     "VideoStreamProcessor",
     "VideoStreamSummary",
     "VideoTrafficAnalyzer",
@@ -151,5 +166,6 @@ __all__ = [
     "VoteObservation",
     "build_video_predict_parser",
     "haversine_distance_km",
+    "load_video_frames",
     "run_predict_video_cli",
 ]
