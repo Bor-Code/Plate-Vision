@@ -136,8 +136,8 @@ class ServingConfig(BaseModel):
     rate_limit_requests_per_minute: int = Field(default=600, ge=1)
     api_keys: tuple[str, ...] = Field(default=())
     inference_backend: Literal["onnx", "fast_alpr"] = Field(default="onnx")
-    fast_alpr_detector_model: str | None = Field(default=None)
-    fast_alpr_ocr_model: str | None = Field(default=None)
+    fast_alpr_detector_model: str | None = Field(default="yolo-v9-s-608-license-plate-end2end")
+    fast_alpr_ocr_model: str | None = Field(default="cct-s-v2-global-model")
 
 
 class AppSettings(BaseSettings):

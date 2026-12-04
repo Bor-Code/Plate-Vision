@@ -167,7 +167,7 @@ function Start-ApiServer {
     if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_INFERENCE_BACKEND)) {
         if (Test-FastAlprInstalled) {
             $env:PLATE_VISION_INFERENCE_BACKEND = "fast_alpr"
-            Write-Host "[INFO] Gercek ALPR motoru aktif (fast-alpr ONNX)" -ForegroundColor Green
+            Write-Host "[INFO] Gercek ALPR motoru aktif (fast-alpr ONNX: yolo-v9-s-608 + cct-s-v2-global)" -ForegroundColor Green
         }
         else {
             $env:PLATE_VISION_INFERENCE_BACKEND = "onnx"

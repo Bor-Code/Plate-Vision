@@ -2,7 +2,7 @@ import importlib
 import importlib.util
 import time
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Final
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -23,12 +23,15 @@ from plate_vision.utils.storage import (
     compute_payload_sha256,
 )
 
+DEFAULT_FAST_ALPR_DETECTOR_MODEL: Final[str] = "yolo-v9-s-608-license-plate-end2end"
+DEFAULT_FAST_ALPR_OCR_MODEL: Final[str] = "cct-s-v2-global-model"
+
 
 class FastAlprConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    detector_model: str | None = None
-    ocr_model: str | None = None
+    detector_model: str | None = Field(default=DEFAULT_FAST_ALPR_DETECTOR_MODEL)
+    ocr_model: str | None = Field(default=DEFAULT_FAST_ALPR_OCR_MODEL)
     detector_conf_thresh: float = Field(default=0.25, gt=0.0, le=1.0)
     country_code: str = Field(default="TR", min_length=2)
 
@@ -269,6 +272,8 @@ class FastAlprPipeline:
 
 
 __all__ = [
+    "DEFAULT_FAST_ALPR_DETECTOR_MODEL",
+    "DEFAULT_FAST_ALPR_OCR_MODEL",
     "FastAlprConfig",
     "FastAlprPipeline",
     "is_fast_alpr_available",
