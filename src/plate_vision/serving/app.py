@@ -397,11 +397,17 @@ def create_app(
         active_config = config
     else:
         backend_env = os.environ.get("PLATE_VISION_INFERENCE_BACKEND", "").strip().lower()
-        active_config = (
-            ServingConfig(inference_backend="fast_alpr")
-            if backend_env == "fast_alpr"
-            else ServingConfig()
-        )
+        if backend_env == "fast_alpr":
+            cfg_kwargs: dict[str, Any] = {"inference_backend": "fast_alpr"}
+            det_env = os.environ.get("PLATE_VISION_FAST_ALPR_DETECTOR_MODEL", "").strip()
+            ocr_env = os.environ.get("PLATE_VISION_FAST_ALPR_OCR_MODEL", "").strip()
+            if det_env:
+                cfg_kwargs["fast_alpr_detector_model"] = det_env
+            if ocr_env:
+                cfg_kwargs["fast_alpr_ocr_model"] = ocr_env
+            active_config = ServingConfig(**cfg_kwargs)
+        else:
+            active_config = ServingConfig()
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (
         rate_limiter
