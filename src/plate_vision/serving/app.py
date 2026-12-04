@@ -8,11 +8,11 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
 from plate_vision import __version__
 from plate_vision.config.schema import ServingConfig
-from plate_vision.data.profiles import get_country_profile
+from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY, get_country_profile
 from plate_vision.evaluation.monitoring import DriftDetector, DriftReport
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
@@ -51,6 +51,7 @@ from plate_vision.serving.schemas import (
     WatchlistCheckResponse,
 )
 from plate_vision.serving.security import SlidingWindowRateLimiter, verify_api_key
+from plate_vision.serving.ui import render_scanner_html
 from plate_vision.utils.exceptions import (
     CorruptedImageError,
     EmptyDetectionError,
@@ -442,6 +443,16 @@ def create_app(
             return active_pipeline
         active_pipeline = load_pipeline_from_config(active_config)
         return active_pipeline
+
+    @app.get("/", response_class=HTMLResponse, include_in_schema=False)
+    async def scanner_ui() -> HTMLResponse:
+        active_metrics.record_request("/", 200, 0.1)
+        html_content = render_scanner_html(
+            title="Plate-Vision Scanner",
+            version=__version__,
+            country_codes=DEFAULT_PROFILE_REGISTRY.available_codes(),
+        )
+        return HTMLResponse(content=html_content, status_code=200)
 
     @app.get("/healthz", response_model=HealthStatusResponse)
     async def healthz() -> HealthStatusResponse:

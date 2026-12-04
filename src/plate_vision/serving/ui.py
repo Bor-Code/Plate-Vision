@@ -1,0 +1,672 @@
+import html
+from collections.abc import Sequence
+from typing import Final
+
+DEFAULT_UI_COUNTRY_CODES: Final[tuple[str, ...]] = (
+    "TR",
+    "DE",
+    "GB",
+    "FR",
+    "IT",
+    "ES",
+    "NL",
+    "US",
+)
+
+
+def _render_country_options(country_codes: Sequence[str]) -> str:
+    lines = ['<option value="">AUTO (Multi-Country)</option>']
+    has_tr = any(code.upper() == "TR" for code in country_codes)
+    for idx, raw_code in enumerate(country_codes):
+        code = html.escape(raw_code.strip().upper(), quote=True)
+        if not code:
+            continue
+        is_selected = code == "TR" or (not has_tr and idx == 0)
+        selected_attr = " selected" if is_selected else ""
+        lines.append(f'<option value="{code}"{selected_attr}>{code}</option>')
+    return "\n            ".join(lines)
+
+
+def render_scanner_html(
+    title: str = "Plate-Vision Scanner",
+    version: str = "0.1.0",
+    country_codes: Sequence[str] | None = None,
+) -> str:
+    safe_title = html.escape(title, quote=True)
+    safe_version = html.escape(version, quote=True)
+    codes = (
+        tuple(country_codes)
+        if country_codes is not None and len(country_codes) > 0
+        else DEFAULT_UI_COUNTRY_CODES
+    )
+    options_html = _render_country_options(codes)
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{safe_title}</title>
+  <style>
+    :root {{
+      --bg: #0b1120;
+      --panel: #111a2e;
+      --border: #233252;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }}
+    header {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 24px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+    }}
+    .brand {{
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }}
+    .brand h1 {{
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }}
+    .badge {{
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      background: #1e293b;
+      color: var(--accent);
+      border: 1px solid var(--border);
+    }}
+    .status-pill {{
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+    }}
+    .status-ok {{ background: rgba(34, 197, 94, 0.14); color: var(--ok); }}
+    .status-warn {{ background: rgba(245, 158, 11, 0.14); color: var(--warn); }}
+    .nav-actions {{
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }}
+    a.btn-link {{
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }}
+    main {{
+      max-width: 1220px;
+      margin: 24px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 20px;
+    }}
+    @media (max-width: 920px) {{
+      main {{ grid-template-columns: 1fr; }}
+    }}
+    .card {{
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }}
+    .tabs {{
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }}
+    .tab-btn {{
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--muted);
+      cursor: pointer;
+      font-weight: 600;
+    }}
+    .tab-btn.active {{
+      background: var(--accent);
+      color: #0b1120;
+      border-color: var(--accent);
+    }}
+    .controls-row {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }}
+    label {{
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }}
+    select, input[type="number"] {{
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+    }}
+    button.primary {{
+      padding: 10px 16px;
+      border-radius: 8px;
+      border: none;
+      background: var(--accent);
+      color: #0b1120;
+      font-weight: 700;
+      cursor: pointer;
+    }}
+    button.secondary {{
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+    }}
+    .drop-zone {{
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s ease;
+      margin-bottom: 14px;
+    }}
+    .drop-zone.dragover {{
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.08);
+    }}
+    canvas {{
+      width: 100%;
+      max-height: 420px;
+      object-fit: contain;
+      background: #060a14;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }}
+    video {{
+      width: 100%;
+      max-height: 300px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #000;
+    }}
+    .hidden {{ display: none; }}
+    .plate-card {{
+      border: 1px solid var(--border);
+      background: #0f172a;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }}
+    .plate-text {{
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #f8fafc;
+    }}
+    .meta {{
+      font-size: 0.82rem;
+      color: var(--muted);
+    }}
+    pre {{
+      background: #060a14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      max-height: 240px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+    }}
+    .audit-item {{
+      border-bottom: 1px solid var(--border);
+      padding: 8px 0;
+      font-size: 0.85rem;
+    }}
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>{safe_title}</h1>
+      <span class="badge">v{safe_version}</span>
+      <span id="readyPill" class="status-pill status-warn">Checking...</span>
+    </div>
+    <div class="nav-actions">
+      <a class="btn-link" href="/docs" target="_blank" rel="noopener">API Docs (/docs)</a>
+      <a class="btn-link" href="/metrics" target="_blank" rel="noopener">Metrics</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <div class="tabs">
+        <button type="button" class="tab-btn active" data-tab="imageTab">Image Scan</button>
+        <button type="button" class="tab-btn" data-tab="videoTab">Video Scan</button>
+        <button type="button" class="tab-btn" data-tab="cameraTab">Webcam</button>
+      </div>
+
+      <div class="controls-row">
+        <label>
+          Country Profile
+          <select id="countryCode">
+            {options_html}
+          </select>
+        </label>
+      </div>
+
+      <div id="imageTab" class="tab-panel">
+        <div id="dropZone" class="drop-zone">
+          <p>Drop a vehicle image here or click to select (.png, .jpg, .webp)</p>
+          <input
+            id="imageInput"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            class="hidden"
+          >
+        </div>
+        <div class="controls-row">
+          <button id="scanImageBtn" type="button" class="primary">Scan Selected Image</button>
+        </div>
+      </div>
+
+      <div id="videoTab" class="tab-panel hidden">
+        <div class="controls-row">
+          <label>
+            Video File (.mp4, .avi, .mov, .webm)
+            <input id="videoInput" type="file" accept="video/*">
+          </label>
+          <label>
+            Max Sample Frames (1-16)
+            <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
+          </label>
+        </div>
+        <div class="controls-row">
+          <button id="scanVideoBtn" type="button" class="primary">Scan Video Frames</button>
+        </div>
+        <video id="hiddenVideo" class="hidden" muted playsinline></video>
+      </div>
+
+      <div id="cameraTab" class="tab-panel hidden">
+        <video id="webcamVideo" autoplay muted playsinline></video>
+        <div class="controls-row" style="margin-top: 12px;">
+          <button id="startCamBtn" type="button" class="secondary">Start Camera</button>
+          <button id="captureCamBtn" type="button" class="primary">Capture and Scan</button>
+          <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
+        </div>
+      </div>
+
+      <canvas id="previewCanvas" width="640" height="360"></canvas>
+    </section>
+
+    <section class="card">
+      <h2 style="margin-top: 0;">Scan Results</h2>
+      <div id="statusMsg" class="meta">Select an image, video, or camera frame to scan.</div>
+      <div id="platesContainer" style="margin-top: 12px;"></div>
+
+      <h3>Raw JSON Response</h3>
+      <pre id="rawJson">{{}}</pre>
+
+      <div class="controls-row" style="justify-content: space-between; margin-top: 16px;">
+        <h3 style="margin: 0;">Recent Audit Scans</h3>
+        <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
+      </div>
+      <div id="auditList" class="meta">Loading...</div>
+    </section>
+  </main>
+
+  <script>
+    const readyPill = document.getElementById("readyPill");
+    const countrySelect = document.getElementById("countryCode");
+    const dropZone = document.getElementById("dropZone");
+    const imageInput = document.getElementById("imageInput");
+    const scanImageBtn = document.getElementById("scanImageBtn");
+    const videoInput = document.getElementById("videoInput");
+    const maxVideoFramesInput = document.getElementById("maxVideoFrames");
+    const scanVideoBtn = document.getElementById("scanVideoBtn");
+    const hiddenVideo = document.getElementById("hiddenVideo");
+    const webcamVideo = document.getElementById("webcamVideo");
+    const startCamBtn = document.getElementById("startCamBtn");
+    const captureCamBtn = document.getElementById("captureCamBtn");
+    const stopCamBtn = document.getElementById("stopCamBtn");
+    const previewCanvas = document.getElementById("previewCanvas");
+    const ctx = previewCanvas.getContext("2d");
+    const statusMsg = document.getElementById("statusMsg");
+    const platesContainer = document.getElementById("platesContainer");
+    const rawJson = document.getElementById("rawJson");
+    const auditList = document.getElementById("auditList");
+    const refreshAuditBtn = document.getElementById("refreshAuditBtn");
+
+    let selectedImageFile = null;
+    let mediaStream = null;
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {{
+      btn.addEventListener("click", () => {{
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.remove("hidden");
+      }});
+    }});
+
+    async function checkReadiness() {{
+      try {{
+        const resp = await fetch("/readyz");
+        const data = await resp.json();
+        if (resp.ok && data.ready) {{
+          readyPill.textContent = "Models Ready";
+          readyPill.className = "status-pill status-ok";
+        }} else {{
+          readyPill.textContent = "Models Not Loaded";
+          readyPill.className = "status-pill status-warn";
+        }}
+      }} catch (_err) {{
+        readyPill.textContent = "Server Offline";
+        readyPill.className = "status-pill status-warn";
+      }}
+    }}
+
+    async function loadRecentAudit() {{
+      try {{
+        const resp = await fetch("/v1/audit/recent?limit=10");
+        if (!resp.ok) {{
+          auditList.textContent = "Audit history unavailable.";
+          return;
+        }}
+        const data = await resp.json();
+        if (!data.records || data.records.length === 0) {{
+          auditList.textContent = "No scans recorded yet.";
+          return;
+        }}
+        auditList.innerHTML = data.records
+          .slice()
+          .reverse()
+          .map((rec) => {{
+            const text = (rec.plate_texts || []).join(", ") || "(none)";
+            const ms = rec.latency_ms.toFixed(1);
+            return (
+              `<div class="audit-item"><strong>${{text}}</strong>`
+              + ` | ${{rec.country_code}} | ${{ms}} ms | cached: ${{rec.cached}}</div>`
+            );
+          }})
+          .join("");
+      }} catch (_err) {{
+        auditList.textContent = "Failed to load audit records.";
+      }}
+    }}
+
+    function drawImageWithDetections(imgSource, plates) {{
+      const width = imgSource.videoWidth || imgSource.naturalWidth || imgSource.width || 640;
+      const height = imgSource.videoHeight || imgSource.naturalHeight || imgSource.height || 360;
+      previewCanvas.width = width;
+      previewCanvas.height = height;
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(imgSource, 0, 0, width, height);
+      if (!plates) return;
+      ctx.lineWidth = Math.max(2, Math.round(width / 220));
+      ctx.font = `bold ${{Math.max(14, Math.round(width / 34))}}px sans-serif`;
+      plates.forEach((p) => {{
+        const b = p.bbox;
+        ctx.strokeStyle = "#22c55e";
+        ctx.strokeRect(b.x_min, b.y_min, b.x_max - b.x_min, b.y_max - b.y_min);
+        const label = `${{p.plate_text}} (${{Math.round(p.combined_confidence * 100)}}%)`;
+        const textWidth = ctx.measureText(label).width + 10;
+        const labelY = Math.max(20, b.y_min - 6);
+        ctx.fillStyle = "rgba(11, 17, 32, 0.85)";
+        ctx.fillRect(b.x_min, labelY - 20, textWidth, 24);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillText(label, b.x_min + 5, labelY - 3);
+      }});
+    }}
+
+    function renderImageResult(data, imgSource) {{
+      drawImageWithDetections(imgSource, data.plates || []);
+      rawJson.textContent = JSON.stringify(data, null, 2);
+      const plates = data.plates || [];
+      const ms = data.latency_ms.toFixed(2);
+      statusMsg.textContent = `Detected ${{plates.length}} plate(s) in ${{ms}} ms.`;
+      if (plates.length === 0) {{
+        platesContainer.innerHTML = '<div class="meta">No plates detected above threshold.</div>';
+        return;
+      }}
+      platesContainer.innerHTML = plates.map((p) => `
+        <div class="plate-card">
+          <div>
+            <div class="plate-text">${{p.plate_text}}</div>
+            <div class="meta">
+              Country: ${{p.country_code}} | Raw: ${{p.raw_text}} | Valid: ${{p.is_valid_format}}
+            </div>
+          </div>
+          <div class="badge">${{Math.round(p.combined_confidence * 100)}}%</div>
+        </div>
+      `).join("");
+    }}
+
+    function renderVideoResult(data) {{
+      rawJson.textContent = JSON.stringify(data, null, 2);
+      const tracks = data.final_tracks || [];
+      statusMsg.textContent =
+        `Processed ${{data.frames_processed}} frames, tracked ${{data.unique_tracks}} plate(s).`;
+      if (tracks.length === 0) {{
+        platesContainer.innerHTML = '<div class="meta">No stabilized plate tracks found.</div>';
+        return;
+      }}
+      platesContainer.innerHTML = tracks.map((t) => `
+        <div class="plate-card">
+          <div>
+            <div class="plate-text">${{t.consensus_text}}</div>
+            <div class="meta">
+              Track #${{t.track_id}} | Votes: ${{t.vote_count}}
+              | Agreement: ${{Math.round(t.agreement_ratio * 100)}}%
+            </div>
+          </div>
+          <div class="badge">${{Math.round(t.consensus_confidence * 100)}}%</div>
+        </div>
+      `).join("");
+    }}
+
+    function handleImageFile(file) {{
+      selectedImageFile = file;
+      const reader = new FileReader();
+      reader.onload = () => {{
+        const img = new Image();
+        img.onload = () => drawImageWithDetections(img, []);
+        img.src = reader.result;
+      }};
+      reader.readAsDataURL(file);
+    }}
+
+    dropZone.addEventListener("click", () => imageInput.click());
+    dropZone.addEventListener("dragover", (e) => {{
+      e.preventDefault();
+      dropZone.classList.add("dragover");
+    }});
+    dropZone.addEventListener("dragleave", () => dropZone.classList.remove("dragover"));
+    dropZone.addEventListener("drop", (e) => {{
+      e.preventDefault();
+      dropZone.classList.remove("dragover");
+      if (e.dataTransfer.files.length > 0) handleImageFile(e.dataTransfer.files[0]);
+    }});
+    imageInput.addEventListener("change", () => {{
+      if (imageInput.files.length > 0) handleImageFile(imageInput.files[0]);
+    }});
+
+    async function sendBase64Predict(imageBase64, mimeType, imgSource) {{
+      statusMsg.textContent = "Scanning image...";
+      const country = countrySelect.value ? countrySelect.value : null;
+      const resp = await fetch("/v1/predict", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          image_base64: imageBase64,
+          mime_type: mimeType,
+          country_code: country,
+        }}),
+      }});
+      const data = await resp.json();
+      if (!resp.ok) {{
+        statusMsg.textContent = `Error ${{resp.status}}: ${{data.message || "Scan failed"}}`;
+        rawJson.textContent = JSON.stringify(data, null, 2);
+        return;
+      }}
+      renderImageResult(data, imgSource);
+      loadRecentAudit();
+    }}
+
+    scanImageBtn.addEventListener("click", async () => {{
+      if (!selectedImageFile) {{
+        statusMsg.textContent = "Please choose an image file first.";
+        return;
+      }}
+      const allowed = ["image/png", "image/jpeg", "image/webp"];
+      const dataUrl = await new Promise((resolve) => {{
+        const r = new FileReader();
+        r.onload = () => resolve(r.result);
+        r.readAsDataURL(selectedImageFile);
+      }});
+      const img = await new Promise((resolve) => {{
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.src = dataUrl;
+      }});
+      let mime = allowed.includes(selectedImageFile.type) ? selectedImageFile.type : "image/png";
+      let base64Payload = String(dataUrl).split(",")[1];
+      if (!allowed.includes(selectedImageFile.type)) {{
+        const temp = document.createElement("canvas");
+        temp.width = img.naturalWidth;
+        temp.height = img.naturalHeight;
+        temp.getContext("2d").drawImage(img, 0, 0);
+        base64Payload = temp.toDataURL("image/png").split(",")[1];
+        mime = "image/png";
+      }}
+      await sendBase64Predict(base64Payload, mime, img);
+    }});
+
+    scanVideoBtn.addEventListener("click", async () => {{
+      if (!videoInput.files || videoInput.files.length === 0) {{
+        statusMsg.textContent = "Please select a video file first.";
+        return;
+      }}
+      const file = videoInput.files[0];
+      const maxFrames = Math.min(16, Math.max(1, parseInt(maxVideoFramesInput.value || "8", 10)));
+      const objectUrl = URL.createObjectURL(file);
+      hiddenVideo.src = objectUrl;
+      await new Promise((resolve) => {{
+        hiddenVideo.onloadedmetadata = () => resolve();
+      }});
+      const duration = Math.max(hiddenVideo.duration || 1.0, 0.2);
+      const offscreen = document.createElement("canvas");
+      offscreen.width = hiddenVideo.videoWidth || 640;
+      offscreen.height = hiddenVideo.videoHeight || 360;
+      const octx = offscreen.getContext("2d");
+      const country = countrySelect.value ? countrySelect.value : null;
+      const frames = [];
+      for (let i = 0; i < maxFrames; i++) {{
+        const targetTime = maxFrames === 1 ? 0 : (duration * 0.9 * i) / (maxFrames - 1);
+        hiddenVideo.currentTime = targetTime;
+        await new Promise((resolve) => {{
+          hiddenVideo.onseeked = () => resolve();
+        }});
+        octx.drawImage(hiddenVideo, 0, 0, offscreen.width, offscreen.height);
+        if (i === 0) {{
+          previewCanvas.width = offscreen.width;
+          previewCanvas.height = offscreen.height;
+          ctx.drawImage(offscreen, 0, 0);
+        }}
+        const b64 = offscreen.toDataURL("image/png").split(",")[1];
+        frames.push({{ image_base64: b64, mime_type: "image/png", country_code: country }});
+        statusMsg.textContent = `Sampling frame ${{i + 1}}/${{maxFrames}}...`;
+      }}
+      URL.revokeObjectURL(objectUrl);
+      statusMsg.textContent = "Running video inference...";
+      const resp = await fetch("/v1/predict/video", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ frames: frames, fps: 10.0 }}),
+      }});
+      const data = await resp.json();
+      if (!resp.ok) {{
+        statusMsg.textContent = `Error ${{resp.status}}: ${{data.message || "Video scan failed"}}`;
+        rawJson.textContent = JSON.stringify(data, null, 2);
+        return;
+      }}
+      renderVideoResult(data);
+    }});
+
+    startCamBtn.addEventListener("click", async () => {{
+      try {{
+        mediaStream = await navigator.mediaDevices.getUserMedia({{ video: true }});
+        webcamVideo.srcObject = mediaStream;
+        statusMsg.textContent = "Camera started. Click Capture and Scan.";
+      }} catch (_err) {{
+        statusMsg.textContent = "Unable to access camera in browser.";
+      }}
+    }});
+
+    stopCamBtn.addEventListener("click", () => {{
+      if (mediaStream) {{
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+        webcamVideo.srcObject = null;
+        statusMsg.textContent = "Camera stopped.";
+      }}
+    }});
+
+    captureCamBtn.addEventListener("click", async () => {{
+      if (!webcamVideo.videoWidth) {{
+        statusMsg.textContent = "Start camera before capturing.";
+        return;
+      }}
+      previewCanvas.width = webcamVideo.videoWidth;
+      previewCanvas.height = webcamVideo.videoHeight;
+      ctx.drawImage(webcamVideo, 0, 0);
+      const b64 = previewCanvas.toDataURL("image/png").split(",")[1];
+      await sendBase64Predict(b64, "image/png", previewCanvas);
+    }});
+
+    refreshAuditBtn.addEventListener("click", loadRecentAudit);
+    checkReadiness();
+    loadRecentAudit();
+  </script>
+</body>
+</html>
+"""
+
+
+__all__ = [
+    "DEFAULT_UI_COUNTRY_CODES",
+    "render_scanner_html",
+]
