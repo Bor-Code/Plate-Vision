@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import os
 import time
 import uuid
 from collections.abc import Mapping, MutableMapping
@@ -15,8 +16,17 @@ from plate_vision.config.schema import ServingConfig
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY, get_country_profile
 from plate_vision.evaluation.monitoring import DriftDetector, DriftReport
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
+from plate_vision.pipeline.fast_alpr_backend import (
+    FastAlprConfig,
+    FastAlprPipeline,
+    is_fast_alpr_available,
+)
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
-from plate_vision.pipeline.runner import PipelineInferenceResult, PlateVisionPipeline
+from plate_vision.pipeline.runner import (
+    PipelineInferenceResult,
+    PlatePipelineProtocol,
+    PlateVisionPipeline,
+)
 from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
@@ -153,7 +163,17 @@ def _decode_base64_payload(
     return raw
 
 
-def load_pipeline_from_config(config: ServingConfig) -> PlateVisionPipeline:
+def load_pipeline_from_config(config: ServingConfig) -> PlatePipelineProtocol:
+    if config.inference_backend == "fast_alpr":
+        alpr_config = FastAlprConfig(
+            detector_model=config.fast_alpr_detector_model,
+            ocr_model=config.fast_alpr_ocr_model,
+        )
+        return FastAlprPipeline(
+            config=alpr_config,
+            max_payload_bytes=config.max_payload_bytes,
+            timeout_seconds=max(config.timeout_seconds, 15.0),
+        )
     detector = OnnxDetectorRuntime(config.detector_onnx_path)
     recognizer = OnnxRecognizerRuntime(config.recognizer_onnx_path)
     return PlateVisionPipeline(
@@ -165,12 +185,14 @@ def load_pipeline_from_config(config: ServingConfig) -> PlateVisionPipeline:
 
 
 def _predict_bytes_with_optional_country(
-    runner: PlateVisionPipeline,
+    runner: PlatePipelineProtocol,
     raw_bytes: bytes,
     country_code: str | None,
 ) -> tuple[PipelineInferenceResult, bool]:
     hits_before = runner.cache.hits if runner.cache is not None else 0
-    if country_code is None:
+    if isinstance(runner, FastAlprPipeline):
+        result = runner.predict_bytes(raw_bytes, country_code=country_code)
+    elif country_code is None or not isinstance(runner, PlateVisionPipeline):
         result = runner.predict_bytes(raw_bytes)
     else:
         profile = get_country_profile(country_code)
@@ -200,7 +222,7 @@ def _predict_bytes_with_optional_country(
 
 def _persist_audit_if_needed(
     *,
-    runner: PlateVisionPipeline,
+    runner: PlatePipelineProtocol,
     active_storage: PredictionStorageProtocol,
     raw_bytes: bytes,
     result: PipelineInferenceResult,
@@ -356,7 +378,7 @@ class SecurityAndAuditMiddleware:
 
 def create_app(
     config: ServingConfig | None = None,
-    pipeline: PlateVisionPipeline | None = None,
+    pipeline: PlatePipelineProtocol | None = None,
     metrics: PrometheusMetricsRegistry | None = None,
     rate_limiter: SlidingWindowRateLimiter | None = None,
     storage: PredictionStorageProtocol | None = None,
@@ -371,7 +393,15 @@ def create_app(
     toll_engine: TollGantryEngine | None = None,
     enforcement_engine: TrafficEnforcementEngine | None = None,
 ) -> FastAPI:
-    active_config = config if config is not None else ServingConfig()
+    if config is not None:
+        active_config = config
+    else:
+        backend_env = os.environ.get("PLATE_VISION_INFERENCE_BACKEND", "").strip().lower()
+        active_config = (
+            ServingConfig(inference_backend="fast_alpr")
+            if backend_env == "fast_alpr"
+            else ServingConfig()
+        )
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (
         rate_limiter
@@ -437,7 +467,7 @@ def create_app(
         )
         return JSONResponse(status_code=status_code, content=body.model_dump())
 
-    def _resolve_pipeline() -> PlateVisionPipeline:
+    def _resolve_pipeline() -> PlatePipelineProtocol:
         nonlocal active_pipeline
         if active_pipeline is not None:
             return active_pipeline
@@ -471,6 +501,16 @@ def create_app(
                 ready=True,
                 detector_loaded=True,
                 recognizer_loaded=True,
+            )
+        if active_config.inference_backend == "fast_alpr":
+            available = is_fast_alpr_available()
+            status_code = 200 if available else 503
+            response.status_code = status_code
+            active_metrics.record_request("/readyz", status_code, 0.1)
+            return ReadinessStatusResponse(
+                ready=available,
+                detector_loaded=available,
+                recognizer_loaded=available,
             )
         det_ok = active_config.detector_onnx_path.is_file()
         rec_ok = active_config.recognizer_onnx_path.is_file()

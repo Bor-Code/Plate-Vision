@@ -1,6 +1,6 @@
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -135,6 +135,9 @@ class ServingConfig(BaseModel):
     enable_metrics: bool = Field(default=True)
     rate_limit_requests_per_minute: int = Field(default=600, ge=1)
     api_keys: tuple[str, ...] = Field(default=())
+    inference_backend: Literal["onnx", "fast_alpr"] = Field(default="onnx")
+    fast_alpr_detector_model: str | None = Field(default=None)
+    fast_alpr_ocr_model: str | None = Field(default=None)
 
 
 class AppSettings(BaseSettings):
