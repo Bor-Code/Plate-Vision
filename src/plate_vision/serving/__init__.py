@@ -43,6 +43,7 @@ from plate_vision.serving.security import (
     SlidingWindowRateLimiter,
     verify_api_key,
 )
+from plate_vision.serving.ui import DEFAULT_UI_COUNTRY_CODES, render_scanner_html
 from plate_vision.serving.webhooks import (
     AlertEventType,
     InMemoryWebhookTransport,
@@ -55,6 +56,7 @@ from plate_vision.serving.webhooks import (
 )
 
 __all__ = [
+    "DEFAULT_UI_COUNTRY_CODES",
     "AlertEventType",
     "AsgiResponse",
     "AsgiTestClient",
@@ -101,6 +103,7 @@ __all__ = [
     "create_app",
     "load_pipeline_from_config",
     "map_error_to_status_code",
+    "render_scanner_html",
     "verify_api_key",
     "verify_hmac_sha256_signature",
 ]
