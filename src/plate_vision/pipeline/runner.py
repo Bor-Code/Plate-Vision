@@ -1,5 +1,6 @@
 import time
 from collections.abc import Callable, Mapping
+from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -46,6 +47,15 @@ class PipelineInferenceResult(BaseModel):
     image_width: int = Field(ge=1)
     image_height: int = Field(ge=1)
     latency_ms: float = Field(ge=0.0)
+
+
+@runtime_checkable
+class PlatePipelineProtocol(Protocol):
+    country_code: str
+    cache: PredictionCache[PipelineInferenceResult] | None
+    storage: PredictionStorageProtocol | None
+
+    def predict_bytes(self, image_bytes: bytes) -> PipelineInferenceResult: ...
 
 
 class PlateVisionPipeline:
@@ -243,6 +253,7 @@ class PlateVisionPipeline:
 
 __all__ = [
     "PipelineInferenceResult",
+    "PlatePipelineProtocol",
     "PlatePredictionResult",
     "PlateVisionPipeline",
 ]

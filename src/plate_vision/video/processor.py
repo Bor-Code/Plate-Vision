@@ -2,7 +2,7 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from plate_vision.pipeline.runner import PlateVisionPipeline
+from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.video.tracker import (
     MultiObjectTrackerProtocol,
     PlateTracker,
@@ -41,7 +41,7 @@ class VideoStreamSummary(BaseModel):
 class VideoStreamProcessor:
     def __init__(
         self,
-        pipeline: PlateVisionPipeline,
+        pipeline: PlatePipelineProtocol,
         tracker: MultiObjectTrackerProtocol | None = None,
         voter: TemporalVoter | None = None,
     ) -> None:

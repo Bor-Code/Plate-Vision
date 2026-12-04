@@ -1,3 +1,8 @@
+from plate_vision.pipeline.fast_alpr_backend import (
+    FastAlprConfig,
+    FastAlprPipeline,
+    is_fast_alpr_available,
+)
 from plate_vision.pipeline.postprocess import (
     MultiCountryPostProcessor,
     PostProcessedPlate,
@@ -23,6 +28,7 @@ from plate_vision.pipeline.rectification import (
 )
 from plate_vision.pipeline.runner import (
     PipelineInferenceResult,
+    PlatePipelineProtocol,
     PlatePredictionResult,
     PlateVisionPipeline,
 )
@@ -34,9 +40,12 @@ from plate_vision.pipeline.watchlist import (
 )
 
 __all__ = [
+    "FastAlprConfig",
+    "FastAlprPipeline",
     "ImageQualityReport",
     "MultiCountryPostProcessor",
     "PipelineInferenceResult",
+    "PlatePipelineProtocol",
     "PlatePredictionResult",
     "PlateVisionPipeline",
     "Point2D",
@@ -52,6 +61,7 @@ __all__ = [
     "assess_image_quality",
     "decode_image_to_grayscale",
     "extract_plate_crop",
+    "is_fast_alpr_available",
     "normalize_plate_crop",
     "postprocess_plate_text",
     "rectify_perspective_crop",

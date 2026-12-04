@@ -21,6 +21,12 @@ dependencies = [
     "uvicorn>=0.30.0,<1.0.0",
 ]
 
+[project.optional-dependencies]
+alpr = [
+    "fast-alpr[onnx]>=0.3.0",
+    "opencv-python-headless>=4.10.0",
+]
+
 [project.scripts]
 prepare_dataset = "plate_vision.data.cli:main"
 train_detector = "plate_vision.detection.cli:main"

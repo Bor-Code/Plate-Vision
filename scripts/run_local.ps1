@@ -154,8 +154,28 @@ function Find-AvailablePort {
     throw "Bos port bulunamadi: $StartPort - $($StartPort + 50)"
 }
 
+function Test-FastAlprInstalled {
+    $pyExe = Get-VenvExe "python.exe"
+    if (-not (Test-Path $pyExe)) {
+        return $false
+    }
+    & $pyExe -c "import fast_alpr, cv2" 2>$null
+    return ($LASTEXITCODE -eq 0)
+}
+
 function Start-ApiServer {
-    Ensure-LocalModels
+    if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_INFERENCE_BACKEND)) {
+        if (Test-FastAlprInstalled) {
+            $env:PLATE_VISION_INFERENCE_BACKEND = "fast_alpr"
+            Write-Host "[INFO] Gercek ALPR motoru aktif (fast-alpr ONNX)" -ForegroundColor Green
+        }
+        else {
+            $env:PLATE_VISION_INFERENCE_BACKEND = "onnx"
+        }
+    }
+    if ($env:PLATE_VISION_INFERENCE_BACKEND -ne "fast_alpr") {
+        Ensure-LocalModels
+    }
     $activePort = Find-AvailablePort -StartPort $Port
     if ($activePort -ne $Port) {
         Write-Host ""
