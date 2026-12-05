@@ -141,6 +141,22 @@ SINGAPORE_PATTERNS: Final[tuple[Pattern[str], ...]] = (
     re.compile(r"^([A-Z]{3})([0-9]{4})([A-Z]{1})$"),
 )
 
+IRELAND_PATTERNS: Final[tuple[Pattern[str], ...]] = (
+    re.compile(r"^([0-9]{3})([A-Z]{2})([0-9]{4})$"),
+)
+
+SOUTH_AFRICA_PATTERNS: Final[tuple[Pattern[str], ...]] = (
+    re.compile(r"^([A-Z]{2})([0-9]{2})([A-Z]{4})$"),
+)
+
+INDONESIA_PATTERNS: Final[tuple[Pattern[str], ...]] = (
+    re.compile(r"^([A-Z]{1})([0-9]{4})([A-Z]{3})$"),
+)
+
+VIETNAM_PATTERNS: Final[tuple[Pattern[str], ...]] = (
+    re.compile(r"^([0-9]{2})([A-Z]{1})([0-9]{5})$"),
+)
+
 
 class CountryProfileProtocol(Protocol):
     @property
@@ -1298,6 +1314,60 @@ class SingaporeCountryProfile(_FixedLayoutCountryProfile):
         return f"{prefix}{digits}{checksum}"
 
 
+class IrelandCountryProfile(_FixedLayoutCountryProfile):
+    _code = "IE"
+    _patterns = IRELAND_PATTERNS
+    _expected_length = 9
+    _layouts = (((0, 1, 2, 5, 6, 7, 8), (3, 4)),)
+
+    def sample_plate(self, rng: random.Random) -> str:
+        year = f"{rng.randint(13, 29):02d}"
+        half = rng.choice(("1", "2"))
+        county = "".join(rng.choice(STANDARD_LETTERS) for _ in range(2))
+        serial = f"{rng.randint(1, 9999):04d}"
+        return f"{year}{half}{county}{serial}"
+
+
+class SouthAfricaCountryProfile(_FixedLayoutCountryProfile):
+    _code = "ZA"
+    _patterns = SOUTH_AFRICA_PATTERNS
+    _expected_length = 8
+    _layouts = (((2, 3), (0, 1, 4, 5, 6, 7)),)
+
+    def sample_plate(self, rng: random.Random) -> str:
+        prefix = "".join(rng.choice(STANDARD_LETTERS) for _ in range(2))
+        digits = f"{rng.randint(10, 99):02d}"
+        suffix = "".join(rng.choice(STANDARD_LETTERS) for _ in range(2))
+        province = rng.choice(("GP", "ZN", "EC", "MP"))
+        return f"{prefix}{digits}{suffix}{province}"
+
+
+class IndonesiaCountryProfile(_FixedLayoutCountryProfile):
+    _code = "ID"
+    _patterns = INDONESIA_PATTERNS
+    _expected_length = 8
+    _layouts = (((1, 2, 3, 4), (0, 5, 6, 7)),)
+
+    def sample_plate(self, rng: random.Random) -> str:
+        region = rng.choice(("B", "D", "F", "L", "N"))
+        digits = f"{rng.randint(1000, 9999):04d}"
+        suffix = "".join(rng.choice(STANDARD_LETTERS) for _ in range(3))
+        return f"{region}{digits}{suffix}"
+
+
+class VietnamCountryProfile(_FixedLayoutCountryProfile):
+    _code = "VN"
+    _patterns = VIETNAM_PATTERNS
+    _expected_length = 8
+    _layouts = (((0, 1, 3, 4, 5, 6, 7), (2,)),)
+
+    def sample_plate(self, rng: random.Random) -> str:
+        province = f"{rng.randint(11, 99):02d}"
+        series = rng.choice(STANDARD_LETTERS)
+        serial = f"{rng.randint(10000, 99999):05d}"
+        return f"{province}{series}{serial}"
+
+
 class CountryProfileRegistry:
     def __init__(self) -> None:
         self._profiles: dict[str, CountryProfileProtocol] = {}
@@ -1351,6 +1421,10 @@ DEFAULT_PROFILE_REGISTRY.register(ChinaCountryProfile())
 DEFAULT_PROFILE_REGISTRY.register(RussiaCountryProfile())
 DEFAULT_PROFILE_REGISTRY.register(CzechiaCountryProfile())
 DEFAULT_PROFILE_REGISTRY.register(SingaporeCountryProfile())
+DEFAULT_PROFILE_REGISTRY.register(IrelandCountryProfile())
+DEFAULT_PROFILE_REGISTRY.register(SouthAfricaCountryProfile())
+DEFAULT_PROFILE_REGISTRY.register(IndonesiaCountryProfile())
+DEFAULT_PROFILE_REGISTRY.register(VietnamCountryProfile())
 
 
 def register_country_profile(profile: CountryProfileProtocol) -> None:
@@ -1373,6 +1447,8 @@ __all__ = [
     "FRANCE_PATTERNS",
     "GERMANY_PATTERNS",
     "INDIA_PATTERNS",
+    "INDONESIA_PATTERNS",
+    "IRELAND_PATTERNS",
     "ITALY_PATTERNS",
     "JAPAN_PATTERNS",
     "MEXICO_PATTERNS",
@@ -1382,6 +1458,7 @@ __all__ = [
     "RUSSIA_PATTERNS",
     "SAUDI_ARABIA_PATTERNS",
     "SINGAPORE_PATTERNS",
+    "SOUTH_AFRICA_PATTERNS",
     "SOUTH_KOREA_PATTERNS",
     "SPAIN_PATTERNS",
     "STANDARD_LATIN_CHARSET",
@@ -1394,6 +1471,7 @@ __all__ = [
     "UAE_PATTERNS",
     "UK_PATTERNS",
     "US_PATTERNS",
+    "VIETNAM_PATTERNS",
     "AustraliaCountryProfile",
     "AustriaCountryProfile",
     "AzerbaijanCountryProfile",
@@ -1407,6 +1485,8 @@ __all__ = [
     "FranceCountryProfile",
     "GermanyCountryProfile",
     "IndiaCountryProfile",
+    "IndonesiaCountryProfile",
+    "IrelandCountryProfile",
     "ItalyCountryProfile",
     "JapanCountryProfile",
     "MexicoCountryProfile",
@@ -1416,6 +1496,7 @@ __all__ = [
     "RussiaCountryProfile",
     "SaudiArabiaCountryProfile",
     "SingaporeCountryProfile",
+    "SouthAfricaCountryProfile",
     "SouthKoreaCountryProfile",
     "SpainCountryProfile",
     "SwedenCountryProfile",
@@ -1424,6 +1505,7 @@ __all__ = [
     "UnitedArabEmiratesCountryProfile",
     "UnitedKingdomCountryProfile",
     "UnitedStatesCountryProfile",
+    "VietnamCountryProfile",
     "get_country_profile",
     "register_country_profile",
 ]
