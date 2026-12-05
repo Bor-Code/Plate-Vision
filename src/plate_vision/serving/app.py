@@ -95,7 +95,12 @@ from plate_vision.serving.schemas import (
     WebhookReplayResponse,
     WebhookTestRequest,
 )
-from plate_vision.serving.security import SlidingWindowRateLimiter, verify_api_key
+from plate_vision.serving.security import (
+    SlidingWindowRateLimiter,
+    resolve_cors_origin,
+    verify_api_key,
+    verify_client_ip,
+)
 from plate_vision.serving.ui import render_scanner_html
 from plate_vision.serving.webhooks import (
     AlertEventType,
@@ -383,9 +388,47 @@ class SecurityAndAuditMiddleware:
             else "unknown"
         )
         provided_api_key = header_map.get("x-api-key")
+        cors_origin = resolve_cors_origin(
+            header_map.get("origin"),
+            self.config.cors_allowed_origins,
+        )
+        cors_headers = self._cors_headers(cors_origin)
+        method = str(scope.get("method", "GET")).upper()
         rate_remaining: int | None = None
 
+        if method == "OPTIONS" and cors_origin is not None:
+            await self._send_empty(
+                send,
+                status_code=204,
+                extra_headers=[
+                    (b"x-request-id", request_id.encode("latin-1")),
+                    *cors_headers,
+                    (b"access-control-allow-methods", b"GET, POST, DELETE, OPTIONS"),
+                    (b"access-control-allow-headers", b"content-type, x-api-key, x-request-id"),
+                ],
+            )
+            return
+
         if path not in ("/healthz", "/readyz"):
+            if not verify_client_ip(client_host, self.config.allowed_client_ips):
+                self.metrics.record_error("FORBIDDEN")
+                self.metrics.record_request(route=path, status_code=403, latency_ms=0.0)
+                err_body = StructuredErrorResponse(
+                    error_code="FORBIDDEN",
+                    message="Client IP is not allowed",
+                    details={"request_id": request_id, "client_host": client_host},
+                )
+                await self._send_json(
+                    send,
+                    status_code=403,
+                    payload=err_body.model_dump(),
+                    extra_headers=[
+                        (b"x-request-id", request_id.encode("latin-1")),
+                        *cors_headers,
+                    ],
+                )
+                return
+
             if not verify_api_key(provided_api_key, self.config.api_keys):
                 self.metrics.record_error("UNAUTHORIZED")
                 self.metrics.record_request(route=path, status_code=401, latency_ms=0.0)
@@ -400,6 +443,7 @@ class SecurityAndAuditMiddleware:
                     payload=err_body.model_dump(),
                     extra_headers=[
                         (b"x-request-id", request_id.encode("latin-1")),
+                        *cors_headers,
                     ],
                 )
                 return
@@ -424,6 +468,7 @@ class SecurityAndAuditMiddleware:
                     payload=err_body.model_dump(),
                     extra_headers=[
                         (b"x-request-id", request_id.encode("latin-1")),
+                        *cors_headers,
                         (b"x-ratelimit-remaining", b"0"),
                         (
                             b"retry-after",
@@ -437,6 +482,7 @@ class SecurityAndAuditMiddleware:
             if message.get("type") == "http.response.start":
                 headers: list[tuple[bytes, bytes]] = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode("latin-1")))
+                headers.extend(cors_headers)
                 if rate_remaining is not None:
                     headers.append(
                         (
@@ -448,6 +494,42 @@ class SecurityAndAuditMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+    @staticmethod
+    def _cors_headers(cors_origin: str | None) -> list[tuple[bytes, bytes]]:
+        if cors_origin is None:
+            return []
+        headers: list[tuple[bytes, bytes]] = [
+            (b"access-control-allow-origin", cors_origin.encode("latin-1")),
+        ]
+        if cors_origin != "*":
+            headers.append((b"vary", b"Origin"))
+        return headers
+
+    @staticmethod
+    async def _send_empty(
+        send: Any,
+        status_code: int,
+        extra_headers: list[tuple[bytes, bytes]],
+    ) -> None:
+        headers: list[tuple[bytes, bytes]] = [
+            (b"content-length", b"0"),
+            *extra_headers,
+        ]
+        await send(
+            {
+                "type": "http.response.start",
+                "status": status_code,
+                "headers": headers,
+            }
+        )
+        await send(
+            {
+                "type": "http.response.body",
+                "body": b"",
+                "more_body": False,
+            }
+        )
 
     @staticmethod
     async def _send_json(
@@ -523,6 +605,16 @@ def create_app(
             cfg_kwargs["webhook_endpoint_url"] = wh_url_env
         if wh_secret_env:
             cfg_kwargs["webhook_signing_secret"] = wh_secret_env
+        cors_env = os.environ.get("PLATE_VISION_CORS_ORIGINS", "").strip()
+        if cors_env:
+            cfg_kwargs["cors_allowed_origins"] = tuple(
+                item.strip() for item in cors_env.split(",") if item.strip()
+            )
+        ips_env = os.environ.get("PLATE_VISION_ALLOWED_CLIENT_IPS", "").strip()
+        if ips_env:
+            cfg_kwargs["allowed_client_ips"] = tuple(
+                item.strip() for item in ips_env.split(",") if item.strip()
+            )
         active_config = ServingConfig(**cfg_kwargs)
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (

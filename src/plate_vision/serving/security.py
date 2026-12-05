@@ -75,8 +75,38 @@ def verify_api_key(
     return any(secrets.compare_digest(provided_key, valid_key) for valid_key in configured_keys)
 
 
+def verify_client_ip(
+    client_host: str,
+    allowed_ips: tuple[str, ...],
+) -> bool:
+    cleaned = tuple(item.strip() for item in allowed_ips if item.strip())
+    if not cleaned or "*" in cleaned:
+        return True
+    candidate = client_host.strip()
+    return bool(candidate) and candidate in cleaned
+
+
+def resolve_cors_origin(
+    request_origin: str | None,
+    allowed_origins: tuple[str, ...],
+) -> str | None:
+    cleaned = tuple(item.strip() for item in allowed_origins if item.strip())
+    if not cleaned or request_origin is None:
+        return None
+    origin = request_origin.strip()
+    if not origin:
+        return None
+    if "*" in cleaned:
+        return "*"
+    if origin in cleaned:
+        return origin
+    return None
+
+
 __all__ = [
     "RateLimitDecision",
     "SlidingWindowRateLimiter",
+    "resolve_cors_origin",
     "verify_api_key",
+    "verify_client_ip",
 ]
