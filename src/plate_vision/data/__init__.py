@@ -1,7 +1,9 @@
 from plate_vision.data.active_learning import (
     ActiveLearningConfig,
+    ActiveLearningQueue,
     ActiveLearningSampler,
     HardExampleCandidate,
+    PlateObservationProtocol,
     SelectionReason,
 )
 from plate_vision.data.adapters import (
@@ -174,6 +176,7 @@ __all__ = [
     "UK_PATTERNS",
     "US_PATTERNS",
     "ActiveLearningConfig",
+    "ActiveLearningQueue",
     "ActiveLearningSampler",
     "AuditSeverity",
     "AugmentationConfig",
@@ -213,6 +216,7 @@ __all__ = [
     "OpenAlprSidecarAdapter",
     "PascalVocXmlAdapter",
     "PlateAnnotation",
+    "PlateObservationProtocol",
     "PolandCountryProfile",
     "PortugalCountryProfile",
     "RealDatasetAdapterProtocol",

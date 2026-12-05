@@ -2,11 +2,12 @@ import json
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
+from typing import Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.data.models import BoundingBox
-from plate_vision.utils.exceptions import DataIOError
+from plate_vision.utils.exceptions import ConfigurationError, DataIOError, InvalidInputError
 
 
 class SelectionReason(StrEnum):
@@ -135,9 +136,112 @@ class ActiveLearningSampler:
         return output_path
 
 
+class PlateObservationProtocol(Protocol):
+    @property
+    def bbox(self) -> BoundingBox: ...
+
+    @property
+    def raw_text(self) -> str: ...
+
+    @property
+    def plate_text(self) -> str: ...
+
+    @property
+    def country_code(self) -> str: ...
+
+    @property
+    def detection_confidence(self) -> float: ...
+
+    @property
+    def recognition_confidence(self) -> float: ...
+
+    @property
+    def is_valid_format(self) -> bool: ...
+
+    @property
+    def was_corrected(self) -> bool: ...
+
+
+class ActiveLearningQueue:
+    def __init__(
+        self,
+        sampler: ActiveLearningSampler | None = None,
+        *,
+        max_items: int = 5_000,
+    ) -> None:
+        if max_items < 1:
+            raise ConfigurationError(
+                "max_items must be >= 1",
+                details={"max_items": max_items},
+            )
+        self.sampler = sampler if sampler is not None else ActiveLearningSampler()
+        self.max_items = max_items
+        self._candidates: list[HardExampleCandidate] = []
+
+    @property
+    def size(self) -> int:
+        return len(self._candidates)
+
+    def enqueue_plates(
+        self,
+        sample_id: str,
+        plates: Sequence[PlateObservationProtocol],
+    ) -> tuple[HardExampleCandidate, ...]:
+        clean_id = sample_id.strip()
+        if not clean_id:
+            raise InvalidInputError("sample_id must not be empty")
+        added: list[HardExampleCandidate] = []
+        for idx, plate in enumerate(plates):
+            item_id = clean_id if len(plates) == 1 else f"{clean_id}:{idx}"
+            candidate = self.sampler.evaluate_prediction(
+                sample_id=item_id,
+                bbox=plate.bbox,
+                raw_text=plate.raw_text,
+                plate_text=plate.plate_text,
+                country_code=plate.country_code,
+                detection_confidence=plate.detection_confidence,
+                recognition_confidence=plate.recognition_confidence,
+                is_valid_format=plate.is_valid_format,
+                was_corrected=plate.was_corrected,
+            )
+            if candidate is not None:
+                if len(self._candidates) >= self.max_items:
+                    self._candidates.pop(0)
+                self._candidates.append(candidate)
+                added.append(candidate)
+        return tuple(added)
+
+    def top_candidates(self, limit: int | None = None) -> tuple[HardExampleCandidate, ...]:
+        if limit is not None and limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        selected = self.sampler.select_top_candidates(self._candidates)
+        if limit is not None:
+            return selected[:limit]
+        return selected
+
+    def export_top_manifest(
+        self,
+        output_path: Path,
+        limit: int | None = None,
+    ) -> tuple[Path, int]:
+        selected = self.top_candidates(limit=limit)
+        written = self.sampler.export_manifest(selected, output_path)
+        return written, len(selected)
+
+    def clear(self) -> int:
+        cleared = len(self._candidates)
+        self._candidates.clear()
+        return cleared
+
+
 __all__ = [
     "ActiveLearningConfig",
+    "ActiveLearningQueue",
     "ActiveLearningSampler",
     "HardExampleCandidate",
+    "PlateObservationProtocol",
     "SelectionReason",
 ]

@@ -8,6 +8,10 @@ from plate_vision.serving.app import (
 )
 from plate_vision.serving.metrics import MetricsSnapshot, PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
+    ActiveLearningClearResponse,
+    ActiveLearningExportRequest,
+    ActiveLearningExportResponse,
+    ActiveLearningQueueResponse,
     AnnotatedPredictRequest,
     AnnotatedPredictResponse,
     AuditLogResponse,
@@ -76,6 +80,10 @@ from plate_vision.serving.webhooks import (
 
 __all__ = [
     "DEFAULT_UI_COUNTRY_CODES",
+    "ActiveLearningClearResponse",
+    "ActiveLearningExportRequest",
+    "ActiveLearningExportResponse",
+    "ActiveLearningQueueResponse",
     "AlertEventType",
     "AnnotatedPredictRequest",
     "AnnotatedPredictResponse",
