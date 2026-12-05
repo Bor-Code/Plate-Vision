@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
@@ -299,6 +300,34 @@ class EnforcementTicketsResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class WebhookDeliveriesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    deliveries: tuple[WebhookDeliveryRecord, ...]
+    count: int = Field(ge=0)
+    total_dispatched: int = Field(ge=0)
+    delivered_count: int = Field(ge=0)
+    dead_letter_count: int = Field(ge=0)
+
+
+class WebhookTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(default="34TEST01", min_length=1)
+    country_code: str = Field(default="TR", min_length=2)
+    event_type: AlertEventType = Field(default=AlertEventType.WATCHLIST_HIT)
+    note: str = Field(default="manual_test")
+
+
+class WebhookReplayResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    replayed_count: int = Field(ge=0)
+    succeeded_count: int = Field(ge=0)
+    remaining_dead_letters: int = Field(ge=0)
+    deliveries: tuple[WebhookDeliveryRecord, ...]
+
+
 __all__ = [
     "AuditLogResponse",
     "BatchPredictRequest",
@@ -334,4 +363,7 @@ __all__ = [
     "WatchlistEntriesResponse",
     "WatchlistEntryCreateRequest",
     "WatchlistRemoveResponse",
+    "WebhookDeliveriesResponse",
+    "WebhookReplayResponse",
+    "WebhookTestRequest",
 ]

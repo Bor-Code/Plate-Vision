@@ -42,6 +42,9 @@ from plate_vision.serving.schemas import (
     WatchlistEntriesResponse,
     WatchlistEntryCreateRequest,
     WatchlistRemoveResponse,
+    WebhookDeliveriesResponse,
+    WebhookReplayResponse,
+    WebhookTestRequest,
 )
 from plate_vision.serving.security import (
     RateLimitDecision,
@@ -107,7 +110,10 @@ __all__ = [
     "WatchlistRemoveResponse",
     "WebhookAlertDispatcher",
     "WebhookAlertEvent",
+    "WebhookDeliveriesResponse",
     "WebhookDeliveryRecord",
+    "WebhookReplayResponse",
+    "WebhookTestRequest",
     "WebhookTransportProtocol",
     "compute_hmac_sha256_signature",
     "create_app",

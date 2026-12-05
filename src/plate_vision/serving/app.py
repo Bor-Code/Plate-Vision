@@ -66,9 +66,18 @@ from plate_vision.serving.schemas import (
     WatchlistEntriesResponse,
     WatchlistEntryCreateRequest,
     WatchlistRemoveResponse,
+    WebhookDeliveriesResponse,
+    WebhookReplayResponse,
+    WebhookTestRequest,
 )
 from plate_vision.serving.security import SlidingWindowRateLimiter, verify_api_key
 from plate_vision.serving.ui import render_scanner_html
+from plate_vision.serving.webhooks import (
+    AlertEventType,
+    WebhookAlertDispatcher,
+    WebhookAlertEvent,
+    WebhookDeliveryRecord,
+)
 from plate_vision.utils.exceptions import (
     CorruptedImageError,
     EmptyDetectionError,
@@ -257,6 +266,35 @@ def _persist_audit_if_needed(
     active_storage.save(record)
 
 
+def _dispatch_watchlist_webhooks(
+    result: PipelineInferenceResult,
+    *,
+    watchlist: WatchlistMatcher,
+    dispatcher: WebhookAlertDispatcher | None,
+    route: str,
+) -> None:
+    if dispatcher is None:
+        return
+    for plate in result.plates:
+        matches = watchlist.check(plate.plate_text, country_code=plate.country_code)
+        if not matches:
+            continue
+        event = WebhookAlertEvent(
+            event_id=uuid.uuid4().hex,
+            event_type=AlertEventType.WATCHLIST_HIT,
+            timestamp_epoch_ms=int(time.time() * 1000),
+            country_code=plate.country_code,
+            plate_text=plate.plate_text,
+            payload={
+                "route": route,
+                "confidence": plate.combined_confidence,
+                "categories": [match.entry.category.value for match in matches],
+                "matched_plates": [match.entry.plate_text for match in matches],
+            },
+        )
+        dispatcher.dispatch(event)
+
+
 class SecurityAndAuditMiddleware:
     def __init__(
         self,
@@ -404,6 +442,7 @@ def create_app(
     fleet_controller: FleetTerminalController | None = None,
     toll_engine: TollGantryEngine | None = None,
     enforcement_engine: TrafficEnforcementEngine | None = None,
+    webhook_dispatcher: WebhookAlertDispatcher | None = None,
 ) -> FastAPI:
     if config is not None:
         active_config = config
@@ -576,6 +615,12 @@ def create_app(
             country_code=payload.country_code,
             cached=cached,
         )
+        _dispatch_watchlist_webhooks(
+            result,
+            watchlist=active_watchlist,
+            dispatcher=webhook_dispatcher,
+            route="/v1/predict",
+        )
         active_metrics.record_request(
             route="/v1/predict",
             status_code=200,
@@ -607,6 +652,12 @@ def create_app(
             result=result,
             country_code=payload.country_code,
             cached=cached,
+        )
+        _dispatch_watchlist_webhooks(
+            result,
+            watchlist=active_watchlist,
+            dispatcher=webhook_dispatcher,
+            route="/v1/privacy/redact",
         )
         redacted_png = redact_image_bytes(
             raw_bytes,
@@ -674,6 +725,12 @@ def create_app(
             country_code=None,
             cached=cached,
         )
+        _dispatch_watchlist_webhooks(
+            result,
+            watchlist=active_watchlist,
+            dispatcher=webhook_dispatcher,
+            route="/v1/predict/upload",
+        )
         active_metrics.record_request(
             route="/v1/predict/upload",
             status_code=200,
@@ -717,6 +774,12 @@ def create_app(
                 result=res,
                 country_code=item.country_code,
                 cached=cached,
+            )
+            _dispatch_watchlist_webhooks(
+                res,
+                watchlist=active_watchlist,
+                dispatcher=webhook_dispatcher,
+                route="/v1/predict/batch",
             )
             results.append(res)
             total_plates += len(res.plates)
@@ -861,6 +924,70 @@ def create_app(
         remaining = len(active_watchlist.list_entries())
         active_metrics.record_request("/v1/watchlist/entry", 200, 0.1)
         return WatchlistRemoveResponse(removed=removed, remaining_count=remaining)
+
+    @app.get("/v1/webhooks/deliveries", response_model=WebhookDeliveriesResponse)
+    async def list_webhook_deliveries(limit: int = 50) -> WebhookDeliveriesResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if webhook_dispatcher is None:
+            active_metrics.record_request("/v1/webhooks/deliveries", 200, 0.1)
+            return WebhookDeliveriesResponse(
+                deliveries=(),
+                count=0,
+                total_dispatched=0,
+                delivered_count=0,
+                dead_letter_count=0,
+            )
+        deliveries = webhook_dispatcher.list_deliveries(limit=limit)
+        history = webhook_dispatcher.delivery_history
+        delivered_count = sum(1 for item in history if item.delivered)
+        active_metrics.record_request("/v1/webhooks/deliveries", 200, 0.1)
+        return WebhookDeliveriesResponse(
+            deliveries=deliveries,
+            count=len(deliveries),
+            total_dispatched=len(history),
+            delivered_count=delivered_count,
+            dead_letter_count=len(webhook_dispatcher.dead_letter_queue),
+        )
+
+    @app.post("/v1/webhooks/test", response_model=WebhookDeliveryRecord)
+    async def send_test_webhook(payload: WebhookTestRequest) -> WebhookDeliveryRecord:
+        if webhook_dispatcher is None:
+            raise ModelLoadError(
+                "Webhook dispatcher is not configured",
+                details={"endpoint": "/v1/webhooks/test"},
+            )
+        event = WebhookAlertEvent(
+            event_id=uuid.uuid4().hex,
+            event_type=payload.event_type,
+            timestamp_epoch_ms=int(time.time() * 1000),
+            country_code=payload.country_code,
+            plate_text=payload.plate_text,
+            payload={"route": "/v1/webhooks/test", "note": payload.note},
+        )
+        record = webhook_dispatcher.dispatch(event)
+        active_metrics.record_request("/v1/webhooks/test", 200, 0.1)
+        return record
+
+    @app.post("/v1/webhooks/replay", response_model=WebhookReplayResponse)
+    async def replay_webhook_dead_letters() -> WebhookReplayResponse:
+        if webhook_dispatcher is None:
+            raise ModelLoadError(
+                "Webhook dispatcher is not configured",
+                details={"endpoint": "/v1/webhooks/replay"},
+            )
+        records = webhook_dispatcher.replay_dead_letters()
+        succeeded_count = sum(1 for item in records if item.delivered)
+        active_metrics.record_request("/v1/webhooks/replay", 200, 0.1)
+        return WebhookReplayResponse(
+            replayed_count=len(records),
+            succeeded_count=succeeded_count,
+            remaining_dead_letters=len(webhook_dispatcher.dead_letter_queue),
+            deliveries=records,
+        )
 
     @app.post("/v1/monitoring/drift", response_model=DriftReport)
     async def evaluate_drift(
