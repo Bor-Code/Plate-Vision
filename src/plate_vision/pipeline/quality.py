@@ -4,6 +4,7 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.utils.exceptions import InvalidInputError
 
 
@@ -94,9 +95,20 @@ def assess_image_quality(
     )
 
 
+def assess_image_bytes_quality(
+    image_bytes: bytes,
+    thresholds: QualityThresholds | None = None,
+) -> ImageQualityReport:
+    if not image_bytes:
+        raise InvalidInputError("image_bytes must not be empty")
+    pixels = decode_image_to_grayscale(image_bytes)
+    return assess_image_quality(pixels, thresholds=thresholds)
+
+
 __all__ = [
     "ImageQualityReport",
     "QualityIssue",
     "QualityThresholds",
+    "assess_image_bytes_quality",
     "assess_image_quality",
 ]

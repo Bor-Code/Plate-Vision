@@ -3,6 +3,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.pipeline.privacy import RedactionMode
+from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
@@ -19,6 +20,33 @@ class SinglePredictRequest(BaseModel):
     image_base64: str = Field(min_length=1)
     mime_type: str = Field(default="image/png", min_length=1)
     country_code: str | None = Field(default=None)
+
+
+class AnnotatedPredictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    image_base64: str = Field(min_length=1)
+    mime_type: str = Field(default="image/png", min_length=1)
+    country_code: str | None = Field(default=None)
+    line_thickness: int = Field(default=2, ge=1, le=12)
+    draw_label: bool = Field(default=True)
+
+
+class AnnotatedPredictResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    annotated_image_base64: str
+    mime_type: str
+    plates: tuple[PlatePredictionResult, ...]
+    latency_ms: float = Field(ge=0.0)
+
+
+class ImageQualityAssessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    image_base64: str = Field(min_length=1)
+    mime_type: str = Field(default="image/png", min_length=1)
+    thresholds: QualityThresholds | None = Field(default=None)
 
 
 class BatchPredictRequest(BaseModel):
@@ -360,6 +388,8 @@ class WebhookReplayResponse(BaseModel):
 
 
 __all__ = [
+    "AnnotatedPredictRequest",
+    "AnnotatedPredictResponse",
     "AuditLogResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
@@ -377,6 +407,7 @@ __all__ = [
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
     "HealthStatusResponse",
+    "ImageQualityAssessRequest",
     "JourneyQueryRequest",
     "LezInspectRequest",
     "ParkingGateEventRequest",
