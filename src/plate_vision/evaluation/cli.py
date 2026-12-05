@@ -5,13 +5,22 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from plate_vision.data.models import BoundingBox
+from plate_vision.detection.models import DetectionPrediction
 from plate_vision.evaluation.analyzer import (
     build_evaluation_report,
+    render_evaluation_markdown,
     save_evaluation_artifacts,
 )
 from plate_vision.evaluation.models import EvaluationReport
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
-from plate_vision.pipeline.runner import PlateVisionPipeline
+from plate_vision.pipeline.fast_alpr_backend import (
+    DEFAULT_FAST_ALPR_DETECTOR_MODEL,
+    DEFAULT_FAST_ALPR_OCR_MODEL,
+    FastAlprConfig,
+    FastAlprPipeline,
+)
+from plate_vision.pipeline.runner import PlatePipelineProtocol, PlateVisionPipeline
+from plate_vision.utils.exceptions import InvalidInputError
 
 
 def build_evaluate_parser() -> argparse.ArgumentParser:
@@ -22,14 +31,33 @@ def build_evaluate_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--detector-onnx",
         type=Path,
-        required=True,
-        help="Path to detector.onnx",
+        default=None,
+        help="Path to detector.onnx (required for onnx backend)",
     )
     parser.add_argument(
         "--recognizer-onnx",
         type=Path,
-        required=True,
-        help="Path to recognizer.onnx",
+        default=None,
+        help="Path to recognizer.onnx (required for onnx backend)",
+    )
+    parser.add_argument(
+        "--backend",
+        type=str,
+        choices=("onnx", "fast_alpr"),
+        default="onnx",
+        help="Inference backend engine",
+    )
+    parser.add_argument(
+        "--fast-alpr-detector-model",
+        type=str,
+        default=None,
+        help="Optional fast-alpr detector model name",
+    )
+    parser.add_argument(
+        "--fast-alpr-ocr-model",
+        type=str,
+        default=None,
+        help="Optional fast-alpr OCR model name",
     )
     parser.add_argument(
         "--test-manifest",
@@ -49,20 +77,47 @@ def build_evaluate_parser() -> argparse.ArgumentParser:
         default="TR",
         help="Country profile code",
     )
+    parser.add_argument(
+        "--write-markdown",
+        action="store_true",
+        help="Write evaluation_summary.md in output-dir",
+    )
     return parser
 
 
-def run_evaluate_cli(argv: Sequence[str] | None = None) -> EvaluationReport:
+def run_evaluate_cli(
+    argv: Sequence[str] | None = None,
+    *,
+    pipeline_override: PlatePipelineProtocol | None = None,
+) -> EvaluationReport:
     parser = build_evaluate_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
 
-    detector = OnnxDetectorRuntime(args.detector_onnx)
-    recognizer = OnnxRecognizerRuntime(args.recognizer_onnx)
-    pipeline = PlateVisionPipeline(
-        detector=detector,
-        recognizer=recognizer,
-        country_code=args.country_code,
-    )
+    detector: OnnxDetectorRuntime | None = None
+    pipeline: PlatePipelineProtocol
+    backend = str(args.backend)
+    if pipeline_override is not None:
+        pipeline = pipeline_override
+    elif backend == "fast_alpr":
+        cfg = FastAlprConfig(
+            detector_model=args.fast_alpr_detector_model or DEFAULT_FAST_ALPR_DETECTOR_MODEL,
+            ocr_model=args.fast_alpr_ocr_model or DEFAULT_FAST_ALPR_OCR_MODEL,
+            country_code=str(args.country_code),
+        )
+        pipeline = FastAlprPipeline(config=cfg)
+    else:
+        if args.detector_onnx is None or args.recognizer_onnx is None:
+            raise InvalidInputError(
+                "--detector-onnx and --recognizer-onnx are required when backend is onnx",
+                details={"backend": backend},
+            )
+        detector = OnnxDetectorRuntime(args.detector_onnx)
+        recognizer = OnnxRecognizerRuntime(args.recognizer_onnx)
+        pipeline = PlateVisionPipeline(
+            detector=detector,
+            recognizer=recognizer,
+            country_code=args.country_code,
+        )
 
     sample_ids: list[str] = []
     rec_preds: list[str] = []
@@ -98,7 +153,18 @@ def run_evaluate_cli(argv: Sequence[str] | None = None) -> EvaluationReport:
             rec_preds.append("")
             confidences.append(0.0)
 
-        det_preds[sid] = detector.detect(img_bytes, res.image_width, res.image_height)
+        det_preds[sid] = (
+            detector.detect(img_bytes, res.image_width, res.image_height)
+            if detector is not None
+            else [
+                DetectionPrediction(
+                    bbox=plate.bbox,
+                    confidence=plate.detection_confidence,
+                    class_id=0,
+                )
+                for plate in res.plates
+            ]
+        )
         det_gts[sid] = [
             BoundingBox(
                 x_min=round(res.image_width * 0.20, 4),
@@ -120,6 +186,9 @@ def run_evaluate_cli(argv: Sequence[str] | None = None) -> EvaluationReport:
         confidences=confidences,
     )
     save_evaluation_artifacts(report, args.output_dir)
+    if args.write_markdown:
+        md_path = args.output_dir / "evaluation_summary.md"
+        md_path.write_text(render_evaluation_markdown(report), encoding="utf-8")
     return report
 
 

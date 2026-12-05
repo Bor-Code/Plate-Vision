@@ -4,6 +4,7 @@ from plate_vision.evaluation.analyzer import (
     compute_percentile,
     extract_confusion_pairs,
     extract_worst_samples,
+    render_evaluation_markdown,
     save_evaluation_artifacts,
 )
 from plate_vision.evaluation.models import (
@@ -47,5 +48,6 @@ __all__ = [
     "compute_population_stability_index",
     "extract_confusion_pairs",
     "extract_worst_samples",
+    "render_evaluation_markdown",
     "save_evaluation_artifacts",
 ]

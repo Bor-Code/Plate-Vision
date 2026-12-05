@@ -222,11 +222,67 @@ def save_evaluation_artifacts(
         ) from exc
 
 
+def render_evaluation_markdown(report: EvaluationReport) -> str:
+    lines = [
+        "# Plate-Vision Evaluation Summary",
+        "",
+        "## Detector Metrics",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Precision | {report.detector.precision:.4f} |",
+        f"| Recall | {report.detector.recall:.4f} |",
+        f"| mAP@50 | {report.detector.map50:.4f} |",
+        f"| mAP@50:95 | {report.detector.map50_95:.4f} |",
+        "",
+        "## Recognizer Metrics",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Exact Match Accuracy | {report.recognizer.exact_match_accuracy:.4f} |",
+        f"| Character Error Rate | {report.recognizer.character_error_rate:.4f} |",
+        f"| Positional Accuracy | {report.recognizer.positional_accuracy:.4f} |",
+        "",
+        "## End-to-End Metrics",
+        "| Metric | Value |",
+        "| --- | --- |",
+        f"| Plate Level Accuracy | {report.end_to_end.plate_level_accuracy:.4f} |",
+        f"| Latency P50 (ms) | {report.end_to_end.latency_p50_ms:.4f} |",
+        f"| Latency P95 (ms) | {report.end_to_end.latency_p95_ms:.4f} |",
+        f"| Throughput (FPS) | {report.end_to_end.throughput_fps:.4f} |",
+    ]
+    if report.confusion_pairs:
+        lines.extend(
+            [
+                "",
+                "## Top Confusion Pairs",
+                "| Target | Predicted | Count |",
+                "| --- | --- | --- |",
+            ]
+        )
+        for pair in report.confusion_pairs[:10]:
+            lines.append(f"| {pair.target_char} | {pair.predicted_char} | {pair.count} |")
+    if report.worst_samples:
+        lines.extend(
+            [
+                "",
+                "## Worst Samples",
+                "| Sample ID | Target | Predicted | Edit Distance | Confidence |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+        )
+        for sample in report.worst_samples[:10]:
+            lines.append(
+                f"| {sample.sample_id} | {sample.target_text} | {sample.predicted_text} "
+                f"| {sample.edit_distance} | {sample.confidence:.4f} |"
+            )
+    return "\n".join(lines) + "\n"
+
+
 __all__ = [
     "build_evaluation_report",
     "compute_end_to_end_metrics",
     "compute_percentile",
     "extract_confusion_pairs",
     "extract_worst_samples",
+    "render_evaluation_markdown",
     "save_evaluation_artifacts",
 ]
