@@ -272,6 +272,7 @@ def render_scanner_html(
     <div class="brand">
       <h1>{safe_title}</h1>
       <span class="badge">v{safe_version}</span>
+      <span id="runtimeInfoBadge" class="badge">Backend: ...</span>
       <span id="readyPill" class="status-pill status-warn">Checking...</span>
     </div>
     <div class="nav-actions">
@@ -309,6 +310,10 @@ def render_scanner_html(
         </div>
         <div class="controls-row">
           <button id="scanImageBtn" type="button" class="primary">Scan Selected Image</button>
+          <button id="checkQualityBtn" type="button" class="secondary">Check Quality</button>
+          <button id="annotateImageBtn" type="button" class="secondary">
+            Download Annotated PNG
+          </button>
           <select id="redactMode">
             <option value="blur">Blur Plates</option>
             <option value="pixelate">Pixelate Plates</option>
@@ -352,6 +357,7 @@ def render_scanner_html(
         </div>
       </div>
 
+      <div id="qualityBanner" class="meta" style="margin-bottom: 8px;"></div>
       <canvas id="previewCanvas" width="640" height="360"></canvas>
     </section>
 
@@ -382,6 +388,16 @@ def render_scanner_html(
       <div id="wlList" class="meta">Loading watchlist...</div>
 
       <div class="controls-row" style="justify-content: space-between; margin-top: 16px;">
+        <h3 style="margin: 0;">Plate Format Validator</h3>
+      </div>
+      <div class="controls-row" style="margin-top: 8px;">
+        <input id="validatorPlateInput" type="text" placeholder="34 A8C 123">
+        <button id="validatePlateBtn" type="button" class="secondary">Validate</button>
+        <button id="detectCountryBtn" type="button" class="secondary">Auto-Detect Country</button>
+      </div>
+      <div id="validatorResult" class="meta" style="margin-bottom: 8px;"></div>
+
+      <div class="controls-row" style="justify-content: space-between; margin-top: 16px;">
         <h3 style="margin: 0;">Recent Audit Scans</h3>
         <div class="controls-row" style="margin: 0;">
           <button id="exportAuditCsvBtn" type="button" class="secondary">Export CSV</button>
@@ -402,10 +418,14 @@ def render_scanner_html(
 
   <script>
     const readyPill = document.getElementById("readyPill");
+    const runtimeInfoBadge = document.getElementById("runtimeInfoBadge");
     const countrySelect = document.getElementById("countryCode");
     const dropZone = document.getElementById("dropZone");
     const imageInput = document.getElementById("imageInput");
     const scanImageBtn = document.getElementById("scanImageBtn");
+    const checkQualityBtn = document.getElementById("checkQualityBtn");
+    const annotateImageBtn = document.getElementById("annotateImageBtn");
+    const qualityBanner = document.getElementById("qualityBanner");
     const redactMode = document.getElementById("redactMode");
     const redactImageBtn = document.getElementById("redactImageBtn");
     const downloadRedactedBtn = document.getElementById("downloadRedactedBtn");
@@ -431,6 +451,10 @@ def render_scanner_html(
     const addWlBtn = document.getElementById("addWlBtn");
     const refreshWlBtn = document.getElementById("refreshWlBtn");
     const wlList = document.getElementById("wlList");
+    const validatorPlateInput = document.getElementById("validatorPlateInput");
+    const validatePlateBtn = document.getElementById("validatePlateBtn");
+    const detectCountryBtn = document.getElementById("detectCountryBtn");
+    const validatorResult = document.getElementById("validatorResult");
     const exportAuditCsvBtn = document.getElementById("exportAuditCsvBtn");
     const auditSummaryStrip = document.getElementById("auditSummaryStrip");
     const auditSearchPlate = document.getElementById("auditSearchPlate");
@@ -470,6 +494,16 @@ def render_scanner_html(
         readyPill.textContent = "Server Offline";
         readyPill.className = "status-pill status-warn";
       }}
+    }}
+
+    async function loadServiceInfo() {{
+      try {{
+        const resp = await fetch("/v1/info");
+        if (!resp.ok) return;
+        const info = await resp.json();
+        runtimeInfoBadge.textContent =
+          `Backend: ${{info.inference_backend}} | Audit: ${{info.audit_storage_backend}}`;
+      }} catch (_err) {{}}
     }}
 
     function renderAuditRecords(records) {{
@@ -978,12 +1012,112 @@ def render_scanner_html(
       loadAuditSummary();
       searchAuditScans();
     }});
+    checkQualityBtn.addEventListener("click", async () => {{
+      if (!selectedImageFile) {{
+        qualityBanner.textContent = "Select an image first to check quality.";
+        return;
+      }}
+      const {{ base64Payload, mime }} = await readSelectedImagePayload();
+      const resp = await fetch("/v1/quality/assess", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ image_base64: base64Payload, mime_type: mime }}),
+      }});
+      const q = await resp.json();
+      if (!resp.ok) {{
+        qualityBanner.textContent = `Quality error: ${{q.message || resp.status}}`;
+        return;
+      }}
+      const issuesText = (q.issues || []).join(", ") || "none";
+      qualityBanner.textContent =
+        `Quality: ${{Math.round(q.quality_score * 100)}}%`
+        + ` | Brightness: ${{q.mean_brightness.toFixed(1)}}`
+        + ` | Sharpness: ${{q.sharpness_gradient.toFixed(1)}}`
+        + ` | Issues: ${{issuesText}}`;
+    }});
+    annotateImageBtn.addEventListener("click", async () => {{
+      if (!selectedImageFile) {{
+        statusMsg.textContent = "Please choose an image file first.";
+        return;
+      }}
+      statusMsg.textContent = "Generating annotated PNG...";
+      const {{ base64Payload, mime }} = await readSelectedImagePayload();
+      const country = countrySelect.value ? countrySelect.value : null;
+      const resp = await fetch("/v1/predict/annotated", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          image_base64: base64Payload,
+          mime_type: mime,
+          country_code: country,
+        }}),
+      }});
+      const data = await resp.json();
+      if (!resp.ok) {{
+        statusMsg.textContent = `Error ${{resp.status}}: ${{data.message || "Annotate failed"}}`;
+        return;
+      }}
+      const dataUrl = `data:image/png;base64,${{data.annotated_image_base64}}`;
+      const annImg = await new Promise((resolve) => {{
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.src = dataUrl;
+      }});
+      previewCanvas.width = annImg.naturalWidth;
+      previewCanvas.height = annImg.naturalHeight;
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      ctx.drawImage(annImg, 0, 0);
+      const a = document.createElement("a");
+      a.href = dataUrl;
+      a.download = "annotated_plate.png";
+      a.click();
+      statusMsg.textContent = `Exported annotated PNG (${{(data.plates || []).length}} plates).`;
+      loadAuditSummary();
+      loadRecentAudit();
+    }});
+    validatePlateBtn.addEventListener("click", async () => {{
+      const raw = (validatorPlateInput.value || "").trim();
+      if (!raw) {{
+        validatorResult.textContent = "Enter a plate text to validate.";
+        return;
+      }}
+      const resp = await fetch("/v1/profiles/validate", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          plate_text: raw,
+          country_code: countrySelect.value || "TR",
+        }}),
+      }});
+      const data = await resp.json();
+      validatorResult.textContent = resp.ok
+        ? `[${{data.country_code}}] ${{data.corrected_text}} (valid: ${{data.is_valid_format}})`
+        : `Validation error: ${{data.message || resp.status}}`;
+    }});
+    detectCountryBtn.addEventListener("click", async () => {{
+      const raw = (validatorPlateInput.value || "").trim();
+      if (!raw) {{
+        validatorResult.textContent = "Enter a plate text to auto-detect.";
+        return;
+      }}
+      const resp = await fetch("/v1/profiles/detect", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{ plate_text: raw }}),
+      }});
+      const data = await resp.json();
+      validatorResult.textContent = resp.ok
+        ? `Detected: ${{data.country_code}} -> ${{data.corrected_text}}`
+        + ` (valid: ${{data.is_valid_format}})`
+        : `Detect error: ${{data.message || resp.status}}`;
+    }});
     searchAuditBtn.addEventListener("click", searchAuditScans);
     clearAuditSearchBtn.addEventListener("click", () => {{
       auditSearchPlate.value = "";
       loadRecentAudit();
     }});
     checkReadiness();
+    loadServiceInfo();
     loadWatchlist();
     loadAuditSummary();
     loadRecentAudit();
