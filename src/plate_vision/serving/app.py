@@ -42,6 +42,7 @@ from plate_vision.serving.schemas import (
     AnnotatedPredictRequest,
     AnnotatedPredictResponse,
     AuditLogResponse,
+    AuditPruneResponse,
     BatchPredictRequest,
     BatchPredictResponse,
     CameraTamperAlertsResponse,
@@ -111,6 +112,7 @@ from plate_vision.utils.storage import (
     PredictionStorageProtocol,
     SqlitePredictionStore,
     build_audit_record,
+    format_audit_records_csv,
     search_audit_records,
     summarize_audit_records,
 )
@@ -1035,6 +1037,58 @@ def create_app(
         summary = summarize_audit_records(active_storage.list_records())
         active_metrics.record_request("/v1/audit/summary", 200, 0.1)
         return summary
+
+    @app.get("/v1/audit/export.csv")
+    async def audit_export_csv(
+        limit: int = 500,
+        country_code: str | None = None,
+    ) -> PlainTextResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if country_code is not None and country_code.strip():
+            records = search_audit_records(
+                active_storage.list_records(),
+                "",
+                country_code=country_code,
+                limit=limit,
+            )
+        else:
+            records = active_storage.list_records(limit=limit)
+        csv_body = format_audit_records_csv(records)
+        active_metrics.record_request("/v1/audit/export.csv", 200, 0.1)
+        return PlainTextResponse(
+            content=csv_body,
+            status_code=200,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="plate_audit_export.csv"'},
+        )
+
+    @app.delete("/v1/audit/prune", response_model=AuditPruneResponse)
+    async def audit_prune(older_than_epoch_ms: int) -> AuditPruneResponse:
+        if older_than_epoch_ms < 0:
+            raise InvalidInputError(
+                "older_than_epoch_ms must be non-negative",
+                details={"older_than_epoch_ms": older_than_epoch_ms},
+            )
+        if not isinstance(
+            active_storage,
+            InMemoryPredictionStore | LocalJsonlPredictionStore | SqlitePredictionStore,
+        ):
+            raise InvalidInputError(
+                "Configured audit storage does not support retention pruning",
+                details={"storage_type": type(active_storage).__name__},
+            )
+        deleted_count = active_storage.prune_older_than(older_than_epoch_ms)
+        remaining_count = len(active_storage.list_records())
+        active_metrics.record_request("/v1/audit/prune", 200, 0.1)
+        return AuditPruneResponse(
+            deleted_count=deleted_count,
+            remaining_count=remaining_count,
+            cutoff_epoch_ms=older_than_epoch_ms,
+        )
 
     @app.post("/v1/watchlist/check", response_model=WatchlistCheckResponse)
     async def check_watchlist(

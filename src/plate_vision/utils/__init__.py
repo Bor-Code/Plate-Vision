@@ -35,6 +35,7 @@ from plate_vision.utils.storage import (
     SqlitePredictionStore,
     build_audit_record,
     compute_payload_sha256,
+    format_audit_records_csv,
     search_audit_records,
     summarize_audit_records,
 )
@@ -74,6 +75,7 @@ __all__ = [
     "compute_dataset_version_hash",
     "compute_payload_sha256",
     "configure_logging",
+    "format_audit_records_csv",
     "generate_changelog_markdown",
     "get_logger",
     "log_environment_info",

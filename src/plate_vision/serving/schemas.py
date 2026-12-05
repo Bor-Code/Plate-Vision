@@ -77,6 +77,14 @@ class AuditLogResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class AuditPruneResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    deleted_count: int = Field(ge=0)
+    remaining_count: int = Field(ge=0)
+    cutoff_epoch_ms: int = Field(ge=0)
+
+
 class WatchlistCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -412,6 +420,7 @@ __all__ = [
     "AnnotatedPredictRequest",
     "AnnotatedPredictResponse",
     "AuditLogResponse",
+    "AuditPruneResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
     "CameraTamperAlertsResponse",
