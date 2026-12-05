@@ -13,6 +13,7 @@ from plate_vision.pipeline.postprocess import (
 from plate_vision.pipeline.privacy import (
     RedactionConfig,
     RedactionMode,
+    redact_image_bytes,
     redact_regions,
 )
 from plate_vision.pipeline.quality import (
@@ -69,5 +70,6 @@ __all__ = [
     "normalize_plate_crop",
     "postprocess_plate_text",
     "rectify_perspective_crop",
+    "redact_image_bytes",
     "redact_regions",
 ]
