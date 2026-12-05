@@ -3,6 +3,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.data.active_learning import HardExampleCandidate
+from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
@@ -436,6 +437,19 @@ class ActiveLearningClearResponse(BaseModel):
     cleared_count: int = Field(ge=0)
 
 
+class ShadowRecordsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    records: tuple[ShadowComparisonRecord, ...]
+    count: int = Field(ge=0)
+
+
+class ShadowClearResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cleared_count: int = Field(ge=0)
+
+
 class WebhookReplayResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -482,6 +496,8 @@ __all__ = [
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
     "ServiceInfoResponse",
+    "ShadowClearResponse",
+    "ShadowRecordsResponse",
     "SinglePredictRequest",
     "StructuredErrorResponse",
     "TollAccountRegisterRequest",

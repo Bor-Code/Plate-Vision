@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field
 
-from plate_vision.pipeline.runner import PipelineInferenceResult, PlateVisionPipeline
+from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePipelineProtocol
 from plate_vision.utils.exceptions import ConfigurationError, InvalidInputError
 
 
@@ -37,8 +37,8 @@ def _mean_confidence(result: PipelineInferenceResult) -> float:
 class ShadowPipelineRunner:
     def __init__(
         self,
-        primary: PlateVisionPipeline,
-        candidate: PlateVisionPipeline,
+        primary: PlatePipelineProtocol,
+        candidate: PlatePipelineProtocol,
         *,
         min_agreement_rate: float = 0.90,
         max_latency_regression_ms: float = 15.0,
@@ -59,18 +59,12 @@ class ShadowPipelineRunner:
         self.max_latency_regression_ms = max_latency_regression_ms
         self._records: list[ShadowComparisonRecord] = []
 
-    def predict_and_compare(
+    def _build_record(
         self,
-        sample_id: str,
-        image_bytes: bytes,
-    ) -> tuple[PipelineInferenceResult, ShadowComparisonRecord]:
-        clean_id = sample_id.strip()
-        if not clean_id:
-            raise InvalidInputError("sample_id must not be empty")
-
-        primary_res = self.primary.predict_bytes(image_bytes)
-        candidate_res = self.candidate.predict_bytes(image_bytes)
-
+        clean_id: str,
+        primary_res: PipelineInferenceResult,
+        candidate_res: PipelineInferenceResult,
+    ) -> ShadowComparisonRecord:
         primary_plates = tuple(p.plate_text for p in primary_res.plates)
         candidate_plates = tuple(p.plate_text for p in candidate_res.plates)
         record = ShadowComparisonRecord(
@@ -84,7 +78,32 @@ class ShadowPipelineRunner:
             candidate_latency_ms=candidate_res.latency_ms,
         )
         self._records.append(record)
-        return primary_res, record
+        return record
+
+    def predict_and_compare(
+        self,
+        sample_id: str,
+        image_bytes: bytes,
+    ) -> tuple[PipelineInferenceResult, ShadowComparisonRecord]:
+        clean_id = sample_id.strip()
+        if not clean_id:
+            raise InvalidInputError("sample_id must not be empty")
+
+        primary_res = self.primary.predict_bytes(image_bytes)
+        candidate_res = self.candidate.predict_bytes(image_bytes)
+        return primary_res, self._build_record(clean_id, primary_res, candidate_res)
+
+    def record_external_comparison(
+        self,
+        sample_id: str,
+        primary_result: PipelineInferenceResult,
+        image_bytes: bytes,
+    ) -> ShadowComparisonRecord:
+        clean_id = sample_id.strip()
+        if not clean_id:
+            raise InvalidInputError("sample_id must not be empty")
+        candidate_res = self.candidate.predict_bytes(image_bytes)
+        return self._build_record(clean_id, primary_result, candidate_res)
 
     def summarize(self) -> ShadowEvaluationSummary:
         total = len(self._records)
@@ -129,6 +148,11 @@ class ShadowPipelineRunner:
 
     def clear(self) -> None:
         self._records.clear()
+
+    def clear_records(self) -> int:
+        cleared = len(self._records)
+        self._records.clear()
+        return cleared
 
 
 __all__ = [
