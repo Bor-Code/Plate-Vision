@@ -5,6 +5,7 @@ import os
 import time
 import uuid
 from collections.abc import Mapping, MutableMapping
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -77,9 +78,14 @@ from plate_vision.utils.exceptions import (
     PlateVisionError,
 )
 from plate_vision.utils.storage import (
+    AuditStorageSummary,
     InMemoryPredictionStore,
+    LocalJsonlPredictionStore,
     PredictionStorageProtocol,
+    SqlitePredictionStore,
     build_audit_record,
+    search_audit_records,
+    summarize_audit_records,
 )
 from plate_vision.video.corridor import (
     CorridorAnalyticsSummary,
@@ -402,18 +408,20 @@ def create_app(
     if config is not None:
         active_config = config
     else:
+        cfg_kwargs: dict[str, Any] = {}
         backend_env = os.environ.get("PLATE_VISION_INFERENCE_BACKEND", "").strip().lower()
         if backend_env == "fast_alpr":
-            cfg_kwargs: dict[str, Any] = {"inference_backend": "fast_alpr"}
+            cfg_kwargs["inference_backend"] = "fast_alpr"
             det_env = os.environ.get("PLATE_VISION_FAST_ALPR_DETECTOR_MODEL", "").strip()
             ocr_env = os.environ.get("PLATE_VISION_FAST_ALPR_OCR_MODEL", "").strip()
             if det_env:
                 cfg_kwargs["fast_alpr_detector_model"] = det_env
             if ocr_env:
                 cfg_kwargs["fast_alpr_ocr_model"] = ocr_env
-            active_config = ServingConfig(**cfg_kwargs)
-        else:
-            active_config = ServingConfig()
+        sqlite_env = os.environ.get("PLATE_VISION_AUDIT_SQLITE_PATH", "").strip()
+        if sqlite_env:
+            cfg_kwargs["audit_sqlite_path"] = Path(sqlite_env)
+        active_config = ServingConfig(**cfg_kwargs)
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (
         rate_limiter
@@ -423,15 +431,15 @@ def create_app(
             window_seconds=60.0,
         )
     )
-    active_storage: PredictionStorageProtocol = (
-        storage
-        if storage is not None
-        else (
-            pipeline.storage
-            if pipeline is not None and pipeline.storage is not None
-            else InMemoryPredictionStore()
-        )
-    )
+    active_storage: PredictionStorageProtocol
+    if storage is not None:
+        active_storage = storage
+    elif pipeline is not None and pipeline.storage is not None:
+        active_storage = pipeline.storage
+    elif active_config.audit_sqlite_path is not None:
+        active_storage = SqlitePredictionStore(active_config.audit_sqlite_path)
+    else:
+        active_storage = InMemoryPredictionStore()
     active_watchlist = watchlist if watchlist is not None else WatchlistMatcher()
     active_parking = (
         parking_manager
@@ -776,6 +784,42 @@ def create_app(
         records = active_storage.list_records(limit=limit)
         active_metrics.record_request("/v1/audit/recent", 200, 0.1)
         return AuditLogResponse(records=records, count=len(records))
+
+    @app.get("/v1/audit/search", response_model=AuditLogResponse)
+    async def audit_search(
+        plate: str = "",
+        country_code: str | None = None,
+        limit: int = 50,
+    ) -> AuditLogResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if isinstance(
+            active_storage,
+            InMemoryPredictionStore | LocalJsonlPredictionStore | SqlitePredictionStore,
+        ):
+            matched = active_storage.search_by_plate(
+                plate,
+                country_code=country_code,
+                limit=limit,
+            )
+        else:
+            matched = search_audit_records(
+                active_storage.list_records(),
+                plate,
+                country_code=country_code,
+                limit=limit,
+            )
+        active_metrics.record_request("/v1/audit/search", 200, 0.1)
+        return AuditLogResponse(records=matched, count=len(matched))
+
+    @app.get("/v1/audit/summary", response_model=AuditStorageSummary)
+    async def audit_summary() -> AuditStorageSummary:
+        summary = summarize_audit_records(active_storage.list_records())
+        active_metrics.record_request("/v1/audit/summary", 200, 0.1)
+        return summary
 
     @app.post("/v1/watchlist/check", response_model=WatchlistCheckResponse)
     async def check_watchlist(
