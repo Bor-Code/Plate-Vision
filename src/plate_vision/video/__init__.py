@@ -4,6 +4,11 @@ from plate_vision.video.analytics import (
     TrafficAnalyticsReport,
     VideoTrafficAnalyzer,
 )
+from plate_vision.video.annotator import (
+    AnnotatedFrameConfig,
+    annotate_frame_bytes,
+    export_annotated_frames,
+)
 from plate_vision.video.cli import (
     build_video_predict_parser,
     run_predict_video_cli,
@@ -100,6 +105,7 @@ from plate_vision.video.voting import (
 __all__ = [
     "IMAGE_FRAME_EXTENSIONS",
     "VIDEO_FILE_EXTENSIONS",
+    "AnnotatedFrameConfig",
     "CalibrationZone",
     "CameraHealthThresholds",
     "CameraNode",
@@ -164,7 +170,9 @@ __all__ = [
     "ViolationObservation",
     "ViolationType",
     "VoteObservation",
+    "annotate_frame_bytes",
     "build_video_predict_parser",
+    "export_annotated_frames",
     "haversine_distance_km",
     "load_video_frames",
     "run_predict_video_cli",

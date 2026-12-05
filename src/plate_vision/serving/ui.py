@@ -388,6 +388,14 @@ def render_scanner_html(
           <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
         </div>
       </div>
+      <div id="auditSummaryStrip" class="meta" style="margin-bottom: 8px;">
+        Total: 0 | Unique: 0 | Avg latency: 0.0 ms
+      </div>
+      <div class="controls-row" style="margin-bottom: 8px;">
+        <input id="auditSearchPlate" type="text" placeholder="Search plate (e.g. 34ABC)">
+        <button id="searchAuditBtn" type="button" class="secondary">Search</button>
+        <button id="clearAuditSearchBtn" type="button" class="secondary">Clear</button>
+      </div>
       <div id="auditList" class="meta">Loading...</div>
     </section>
   </main>
@@ -424,6 +432,10 @@ def render_scanner_html(
     const refreshWlBtn = document.getElementById("refreshWlBtn");
     const wlList = document.getElementById("wlList");
     const exportAuditCsvBtn = document.getElementById("exportAuditCsvBtn");
+    const auditSummaryStrip = document.getElementById("auditSummaryStrip");
+    const auditSearchPlate = document.getElementById("auditSearchPlate");
+    const searchAuditBtn = document.getElementById("searchAuditBtn");
+    const clearAuditSearchBtn = document.getElementById("clearAuditSearchBtn");
     const auditList = document.getElementById("auditList");
     const refreshAuditBtn = document.getElementById("refreshAuditBtn");
 
@@ -460,6 +472,38 @@ def render_scanner_html(
       }}
     }}
 
+    function renderAuditRecords(records) {{
+      lastAuditRecords = records || [];
+      if (lastAuditRecords.length === 0) {{
+        auditList.textContent = "No matching scans recorded.";
+        return;
+      }}
+      auditList.innerHTML = lastAuditRecords
+        .slice()
+        .reverse()
+        .map((rec) => {{
+          const text = (rec.plate_texts || []).join(", ") || "(none)";
+          const ms = rec.latency_ms.toFixed(1);
+          return (
+            `<div class="audit-item"><strong>${{text}}</strong>`
+            + ` | ${{rec.country_code}} | ${{ms}} ms | cached: ${{rec.cached}}</div>`
+          );
+        }})
+        .join("");
+    }}
+
+    async function loadAuditSummary() {{
+      try {{
+        const resp = await fetch("/v1/audit/summary");
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const avgMs = (data.mean_latency_ms || 0).toFixed(1);
+        auditSummaryStrip.textContent =
+          `Total: ${{data.total_records}} | Unique: ${{data.unique_plates}}`
+          + ` | Avg latency: ${{avgMs}} ms`;
+      }} catch (_err) {{}}
+    }}
+
     async function loadRecentAudit() {{
       try {{
         const resp = await fetch("/v1/audit/recent?limit=10");
@@ -468,25 +512,29 @@ def render_scanner_html(
           return;
         }}
         const data = await resp.json();
-        lastAuditRecords = data.records || [];
-        if (lastAuditRecords.length === 0) {{
-          auditList.textContent = "No scans recorded yet.";
-          return;
-        }}
-        auditList.innerHTML = lastAuditRecords
-          .slice()
-          .reverse()
-          .map((rec) => {{
-            const text = (rec.plate_texts || []).join(", ") || "(none)";
-            const ms = rec.latency_ms.toFixed(1);
-            return (
-              `<div class="audit-item"><strong>${{text}}</strong>`
-              + ` | ${{rec.country_code}} | ${{ms}} ms | cached: ${{rec.cached}}</div>`
-            );
-          }})
-          .join("");
+        renderAuditRecords(data.records || []);
       }} catch (_err) {{
         auditList.textContent = "Failed to load audit records.";
+      }}
+    }}
+
+    async function searchAuditScans() {{
+      const query = (auditSearchPlate.value || "").trim();
+      if (!query) {{
+        await loadRecentAudit();
+        return;
+      }}
+      try {{
+        const encoded = encodeURIComponent(query);
+        const resp = await fetch(`/v1/audit/search?plate=${{encoded}}&limit=20`);
+        if (!resp.ok) {{
+          auditList.textContent = "Audit search failed.";
+          return;
+        }}
+        const data = await resp.json();
+        renderAuditRecords(data.records || []);
+      }} catch (_err) {{
+        auditList.textContent = "Audit search failed.";
       }}
     }}
 
@@ -676,6 +724,7 @@ def render_scanner_html(
       }}
       renderImageResult(data, imgSource);
       await checkWatchlistMatches(data.plates || []);
+      loadAuditSummary();
       loadRecentAudit();
     }}
 
@@ -925,9 +974,18 @@ def render_scanner_html(
     }});
 
     refreshWlBtn.addEventListener("click", loadWatchlist);
-    refreshAuditBtn.addEventListener("click", loadRecentAudit);
+    refreshAuditBtn.addEventListener("click", () => {{
+      loadAuditSummary();
+      searchAuditScans();
+    }});
+    searchAuditBtn.addEventListener("click", searchAuditScans);
+    clearAuditSearchBtn.addEventListener("click", () => {{
+      auditSearchPlate.value = "";
+      loadRecentAudit();
+    }});
     checkReadiness();
     loadWatchlist();
+    loadAuditSummary();
     loadRecentAudit();
   </script>
 </body>

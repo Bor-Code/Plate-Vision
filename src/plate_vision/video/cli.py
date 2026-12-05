@@ -14,6 +14,7 @@ from plate_vision.pipeline.fast_alpr_backend import (
 from plate_vision.pipeline.runner import PlatePipelineProtocol, PlateVisionPipeline
 from plate_vision.utils.exceptions import InvalidInputError
 from plate_vision.video.analytics import CalibrationZone, VideoTrafficAnalyzer
+from plate_vision.video.annotator import export_annotated_frames
 from plate_vision.video.io import (
     IMAGE_FRAME_EXTENSIONS,
     VideoDecoderProtocol,
@@ -127,6 +128,12 @@ def build_video_predict_parser() -> argparse.ArgumentParser:
         "--check-tamper",
         action="store_true",
         help="Enable camera blackout, occlusion, glare, and defocus health checks",
+    )
+    parser.add_argument(
+        "--save-annotated-dir",
+        type=Path,
+        default=None,
+        help="Optional directory to write annotated PNG frames",
     )
     parser.add_argument(
         "--output-json",
@@ -271,6 +278,14 @@ def run_predict_video_cli(
         "tamper_alerted_cameras": tamper_alerted,
         "tamper_assessments": tamper_assessments,
     }
+    if args.save_annotated_dir is not None:
+        written_paths = export_annotated_frames(
+            frame_inputs,
+            summary.frame_results,
+            args.save_annotated_dir,
+        )
+        payload["annotated_dir"] = str(args.save_annotated_dir)
+        payload["annotated_frames_count"] = len(written_paths)
 
     out_path: Path = args.output_json
     out_path.parent.mkdir(parents=True, exist_ok=True)
