@@ -5,7 +5,13 @@ from pathlib import Path
 from typing import Any, Final
 
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
-from plate_vision.pipeline.runner import PlateVisionPipeline
+from plate_vision.pipeline.fast_alpr_backend import (
+    DEFAULT_FAST_ALPR_DETECTOR_MODEL,
+    DEFAULT_FAST_ALPR_OCR_MODEL,
+    FastAlprConfig,
+    FastAlprPipeline,
+)
+from plate_vision.pipeline.runner import PlatePipelineProtocol, PlateVisionPipeline
 from plate_vision.utils.exceptions import InvalidInputError
 from plate_vision.video.analytics import CalibrationZone, VideoTrafficAnalyzer
 from plate_vision.video.io import (
@@ -28,14 +34,33 @@ def build_video_predict_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--detector-onnx",
         type=Path,
-        required=True,
-        help="Path to detector.onnx",
+        default=None,
+        help="Path to detector.onnx (required for onnx backend)",
     )
     parser.add_argument(
         "--recognizer-onnx",
         type=Path,
-        required=True,
-        help="Path to recognizer.onnx",
+        default=None,
+        help="Path to recognizer.onnx (required for onnx backend)",
+    )
+    parser.add_argument(
+        "--backend",
+        type=str,
+        choices=("onnx", "fast_alpr"),
+        default="onnx",
+        help="Inference backend engine",
+    )
+    parser.add_argument(
+        "--fast-alpr-detector-model",
+        type=str,
+        default=None,
+        help="Optional fast-alpr detector model name",
+    )
+    parser.add_argument(
+        "--fast-alpr-ocr-model",
+        type=str,
+        default=None,
+        help="Optional fast-alpr OCR model name",
     )
     parser.add_argument(
         "--frames-dir",
@@ -143,6 +168,7 @@ def run_predict_video_cli(
     argv: Sequence[str] | None = None,
     *,
     video_decoder: VideoDecoderProtocol | None = None,
+    pipeline_override: PlatePipelineProtocol | None = None,
 ) -> dict[str, Any]:
     parser = build_video_predict_parser()
     args = parser.parse_args(list(argv) if argv is not None else None)
@@ -189,13 +215,30 @@ def run_predict_video_cli(
             for idx, path in sampled_paths
         ]
 
-    detector = OnnxDetectorRuntime(args.detector_onnx)
-    recognizer = OnnxRecognizerRuntime(args.recognizer_onnx)
-    pipeline = PlateVisionPipeline(
-        detector=detector,
-        recognizer=recognizer,
-        country_code=args.country_code,
-    )
+    backend = str(args.backend)
+    pipeline: PlatePipelineProtocol
+    if pipeline_override is not None:
+        pipeline = pipeline_override
+    elif backend == "fast_alpr":
+        cfg = FastAlprConfig(
+            detector_model=args.fast_alpr_detector_model or DEFAULT_FAST_ALPR_DETECTOR_MODEL,
+            ocr_model=args.fast_alpr_ocr_model or DEFAULT_FAST_ALPR_OCR_MODEL,
+            country_code=str(args.country_code),
+        )
+        pipeline = FastAlprPipeline(config=cfg)
+    else:
+        if args.detector_onnx is None or args.recognizer_onnx is None:
+            raise InvalidInputError(
+                "--detector-onnx and --recognizer-onnx are required when backend is onnx",
+                details={"backend": backend},
+            )
+        detector = OnnxDetectorRuntime(args.detector_onnx)
+        recognizer = OnnxRecognizerRuntime(args.recognizer_onnx)
+        pipeline = PlateVisionPipeline(
+            detector=detector,
+            recognizer=recognizer,
+            country_code=args.country_code,
+        )
 
     processor = VideoStreamProcessor(pipeline=pipeline)
     summary = processor.process_stream(frame_inputs)
@@ -217,6 +260,7 @@ def run_predict_video_cli(
         tamper_alerted = list(tamper_monitor.alerted_cameras())
 
     payload: dict[str, Any] = {
+        "backend": backend,
         "camera_id": str(args.camera_id),
         "fps": fps,
         "frame_stride": frame_stride,
