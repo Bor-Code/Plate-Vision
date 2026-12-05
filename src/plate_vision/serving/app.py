@@ -14,6 +14,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
 from plate_vision import __version__
 from plate_vision.config.schema import ServingConfig
+from plate_vision.data.active_learning import ActiveLearningQueue
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY, get_country_profile
 from plate_vision.evaluation.monitoring import DriftDetector, DriftReport
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
@@ -39,6 +40,10 @@ from plate_vision.pipeline.runner import (
 from plate_vision.pipeline.watchlist import WatchlistEntry, WatchlistMatcher
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
+    ActiveLearningClearResponse,
+    ActiveLearningExportRequest,
+    ActiveLearningExportResponse,
+    ActiveLearningQueueResponse,
     AnnotatedPredictRequest,
     AnnotatedPredictResponse,
     AuditLogResponse,
@@ -112,6 +117,7 @@ from plate_vision.utils.storage import (
     PredictionStorageProtocol,
     SqlitePredictionStore,
     build_audit_record,
+    compute_payload_sha256,
     format_audit_records_csv,
     search_audit_records,
     summarize_audit_records,
@@ -316,6 +322,17 @@ def _dispatch_watchlist_webhooks(
         dispatcher.dispatch(event)
 
 
+def _capture_active_learning(
+    queue: ActiveLearningQueue,
+    raw_bytes: bytes,
+    result: PipelineInferenceResult,
+) -> None:
+    if not result.plates:
+        return
+    sample_id = compute_payload_sha256(raw_bytes)[:16]
+    queue.enqueue_plates(sample_id, result.plates)
+
+
 class SecurityAndAuditMiddleware:
     def __init__(
         self,
@@ -464,6 +481,7 @@ def create_app(
     toll_engine: TollGantryEngine | None = None,
     enforcement_engine: TrafficEnforcementEngine | None = None,
     webhook_dispatcher: WebhookAlertDispatcher | None = None,
+    active_learning_queue: ActiveLearningQueue | None = None,
 ) -> FastAPI:
     if config is not None:
         active_config = config
@@ -545,6 +563,9 @@ def create_app(
         )
     else:
         active_webhook_dispatcher = None
+    active_al_queue = (
+        active_learning_queue if active_learning_queue is not None else ActiveLearningQueue()
+    )
     active_pipeline = pipeline
 
     app = FastAPI(
@@ -703,6 +724,7 @@ def create_app(
             dispatcher=active_webhook_dispatcher,
             route="/v1/predict",
         )
+        _capture_active_learning(active_al_queue, raw_bytes, result)
         active_metrics.record_request(
             route="/v1/predict",
             status_code=200,
@@ -741,6 +763,7 @@ def create_app(
             dispatcher=active_webhook_dispatcher,
             route="/v1/predict/annotated",
         )
+        _capture_active_learning(active_al_queue, raw_bytes, result)
         annotated_png = annotate_frame_bytes(
             raw_bytes,
             result.plates,
@@ -813,6 +836,7 @@ def create_app(
             dispatcher=active_webhook_dispatcher,
             route="/v1/privacy/redact",
         )
+        _capture_active_learning(active_al_queue, raw_bytes, result)
         redacted_png = redact_image_bytes(
             raw_bytes,
             [plate.bbox for plate in result.plates],
@@ -885,6 +909,7 @@ def create_app(
             dispatcher=active_webhook_dispatcher,
             route="/v1/predict/upload",
         )
+        _capture_active_learning(active_al_queue, raw_bytes, result)
         active_metrics.record_request(
             route="/v1/predict/upload",
             status_code=200,
@@ -935,6 +960,7 @@ def create_app(
                 dispatcher=active_webhook_dispatcher,
                 route="/v1/predict/batch",
             )
+            _capture_active_learning(active_al_queue, raw_bytes, res)
             results.append(res)
             total_plates += len(res.plates)
 
@@ -1583,6 +1609,41 @@ def create_app(
         summary = active_enforcement.summary()
         active_metrics.record_request("/v1/enforcement/summary", 200, 0.1)
         return summary
+
+    @app.get("/v1/active-learning/queue", response_model=ActiveLearningQueueResponse)
+    async def active_learning_queue_list(limit: int = 50) -> ActiveLearningQueueResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        candidates = active_al_queue.top_candidates(limit=limit)
+        active_metrics.record_request("/v1/active-learning/queue", 200, 0.1)
+        return ActiveLearningQueueResponse(
+            candidates=candidates,
+            count=len(candidates),
+            total_enqueued=active_al_queue.size,
+        )
+
+    @app.post("/v1/active-learning/export", response_model=ActiveLearningExportResponse)
+    async def active_learning_queue_export(
+        payload: ActiveLearningExportRequest,
+    ) -> ActiveLearningExportResponse:
+        written_path, exported_count = active_al_queue.export_top_manifest(
+            Path(payload.output_path),
+            limit=payload.limit,
+        )
+        active_metrics.record_request("/v1/active-learning/export", 200, 0.1)
+        return ActiveLearningExportResponse(
+            output_path=str(written_path),
+            exported_count=exported_count,
+        )
+
+    @app.delete("/v1/active-learning/queue", response_model=ActiveLearningClearResponse)
+    async def active_learning_queue_clear() -> ActiveLearningClearResponse:
+        cleared_count = active_al_queue.clear()
+        active_metrics.record_request("/v1/active-learning/queue", 200, 0.1)
+        return ActiveLearningClearResponse(cleared_count=cleared_count)
 
     return app
 

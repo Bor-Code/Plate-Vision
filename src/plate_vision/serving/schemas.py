@@ -2,6 +2,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from plate_vision.data.active_learning import HardExampleCandidate
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
@@ -407,6 +408,34 @@ class WebhookTestRequest(BaseModel):
     note: str = Field(default="manual_test")
 
 
+class ActiveLearningQueueResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    candidates: tuple[HardExampleCandidate, ...]
+    count: int = Field(ge=0)
+    total_enqueued: int = Field(ge=0)
+
+
+class ActiveLearningExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    output_path: str = Field(min_length=1)
+    limit: int | None = Field(default=None, ge=1)
+
+
+class ActiveLearningExportResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    output_path: str
+    exported_count: int = Field(ge=0)
+
+
+class ActiveLearningClearResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cleared_count: int = Field(ge=0)
+
+
 class WebhookReplayResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -417,6 +446,10 @@ class WebhookReplayResponse(BaseModel):
 
 
 __all__ = [
+    "ActiveLearningClearResponse",
+    "ActiveLearningExportRequest",
+    "ActiveLearningExportResponse",
+    "ActiveLearningQueueResponse",
     "AnnotatedPredictRequest",
     "AnnotatedPredictResponse",
     "AuditLogResponse",
