@@ -59,6 +59,7 @@ from plate_vision.serving.ui import DEFAULT_UI_COUNTRY_CODES, render_scanner_htm
 from plate_vision.serving.webhooks import (
     AlertEventType,
     InMemoryWebhookTransport,
+    UrllibWebhookTransport,
     WebhookAlertDispatcher,
     WebhookAlertEvent,
     WebhookDeliveryRecord,
@@ -109,6 +110,7 @@ __all__ = [
     "TollAccountRegisterRequest",
     "TollPassageRequest",
     "TollTopUpRequest",
+    "UrllibWebhookTransport",
     "VideoPredictRequest",
     "WatchlistBulkCreateRequest",
     "WatchlistCheckRequest",

@@ -140,6 +140,10 @@ class ServingConfig(BaseModel):
     fast_alpr_ocr_model: str | None = Field(default="cct-s-v2-global-model")
     audit_sqlite_path: Path | None = Field(default=None)
     watchlist_json_path: Path | None = Field(default=None)
+    webhook_endpoint_url: str | None = Field(default=None)
+    webhook_signing_secret: str | None = Field(default=None)
+    webhook_max_retries: int = Field(default=2, ge=0)
+    webhook_timeout_seconds: float = Field(default=5.0, gt=0.0)
 
 
 class AppSettings(BaseSettings):

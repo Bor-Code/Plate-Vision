@@ -79,6 +79,7 @@ from plate_vision.serving.security import SlidingWindowRateLimiter, verify_api_k
 from plate_vision.serving.ui import render_scanner_html
 from plate_vision.serving.webhooks import (
     AlertEventType,
+    UrllibWebhookTransport,
     WebhookAlertDispatcher,
     WebhookAlertEvent,
     WebhookDeliveryRecord,
@@ -469,6 +470,12 @@ def create_app(
         wl_env = os.environ.get("PLATE_VISION_WATCHLIST_PATH", "").strip()
         if wl_env:
             cfg_kwargs["watchlist_json_path"] = Path(wl_env)
+        wh_url_env = os.environ.get("PLATE_VISION_WEBHOOK_URL", "").strip()
+        wh_secret_env = os.environ.get("PLATE_VISION_WEBHOOK_SECRET", "").strip()
+        if wh_url_env:
+            cfg_kwargs["webhook_endpoint_url"] = wh_url_env
+        if wh_secret_env:
+            cfg_kwargs["webhook_signing_secret"] = wh_secret_env
         active_config = ServingConfig(**cfg_kwargs)
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (
@@ -509,6 +516,21 @@ def create_app(
     active_enforcement = (
         enforcement_engine if enforcement_engine is not None else TrafficEnforcementEngine()
     )
+    active_webhook_dispatcher: WebhookAlertDispatcher | None
+    if webhook_dispatcher is not None:
+        active_webhook_dispatcher = webhook_dispatcher
+    elif (
+        active_config.webhook_endpoint_url is not None
+        and active_config.webhook_signing_secret is not None
+    ):
+        active_webhook_dispatcher = WebhookAlertDispatcher(
+            active_config.webhook_endpoint_url,
+            active_config.webhook_signing_secret,
+            transport=UrllibWebhookTransport(timeout_seconds=active_config.webhook_timeout_seconds),
+            max_retries=active_config.webhook_max_retries,
+        )
+    else:
+        active_webhook_dispatcher = None
     active_pipeline = pipeline
 
     app = FastAPI(
@@ -633,7 +655,7 @@ def create_app(
         _dispatch_watchlist_webhooks(
             result,
             watchlist=active_watchlist,
-            dispatcher=webhook_dispatcher,
+            dispatcher=active_webhook_dispatcher,
             route="/v1/predict",
         )
         active_metrics.record_request(
@@ -671,7 +693,7 @@ def create_app(
         _dispatch_watchlist_webhooks(
             result,
             watchlist=active_watchlist,
-            dispatcher=webhook_dispatcher,
+            dispatcher=active_webhook_dispatcher,
             route="/v1/privacy/redact",
         )
         redacted_png = redact_image_bytes(
@@ -743,7 +765,7 @@ def create_app(
         _dispatch_watchlist_webhooks(
             result,
             watchlist=active_watchlist,
-            dispatcher=webhook_dispatcher,
+            dispatcher=active_webhook_dispatcher,
             route="/v1/predict/upload",
         )
         active_metrics.record_request(
@@ -793,7 +815,7 @@ def create_app(
             _dispatch_watchlist_webhooks(
                 res,
                 watchlist=active_watchlist,
-                dispatcher=webhook_dispatcher,
+                dispatcher=active_webhook_dispatcher,
                 route="/v1/predict/batch",
             )
             results.append(res)
@@ -992,7 +1014,7 @@ def create_app(
                 "limit must be >= 1",
                 details={"limit": limit},
             )
-        if webhook_dispatcher is None:
+        if active_webhook_dispatcher is None:
             active_metrics.record_request("/v1/webhooks/deliveries", 200, 0.1)
             return WebhookDeliveriesResponse(
                 deliveries=(),
@@ -1001,8 +1023,8 @@ def create_app(
                 delivered_count=0,
                 dead_letter_count=0,
             )
-        deliveries = webhook_dispatcher.list_deliveries(limit=limit)
-        history = webhook_dispatcher.delivery_history
+        deliveries = active_webhook_dispatcher.list_deliveries(limit=limit)
+        history = active_webhook_dispatcher.delivery_history
         delivered_count = sum(1 for item in history if item.delivered)
         active_metrics.record_request("/v1/webhooks/deliveries", 200, 0.1)
         return WebhookDeliveriesResponse(
@@ -1010,12 +1032,12 @@ def create_app(
             count=len(deliveries),
             total_dispatched=len(history),
             delivered_count=delivered_count,
-            dead_letter_count=len(webhook_dispatcher.dead_letter_queue),
+            dead_letter_count=len(active_webhook_dispatcher.dead_letter_queue),
         )
 
     @app.post("/v1/webhooks/test", response_model=WebhookDeliveryRecord)
     async def send_test_webhook(payload: WebhookTestRequest) -> WebhookDeliveryRecord:
-        if webhook_dispatcher is None:
+        if active_webhook_dispatcher is None:
             raise ModelLoadError(
                 "Webhook dispatcher is not configured",
                 details={"endpoint": "/v1/webhooks/test"},
@@ -1028,24 +1050,24 @@ def create_app(
             plate_text=payload.plate_text,
             payload={"route": "/v1/webhooks/test", "note": payload.note},
         )
-        record = webhook_dispatcher.dispatch(event)
+        record = active_webhook_dispatcher.dispatch(event)
         active_metrics.record_request("/v1/webhooks/test", 200, 0.1)
         return record
 
     @app.post("/v1/webhooks/replay", response_model=WebhookReplayResponse)
     async def replay_webhook_dead_letters() -> WebhookReplayResponse:
-        if webhook_dispatcher is None:
+        if active_webhook_dispatcher is None:
             raise ModelLoadError(
                 "Webhook dispatcher is not configured",
                 details={"endpoint": "/v1/webhooks/replay"},
             )
-        records = webhook_dispatcher.replay_dead_letters()
+        records = active_webhook_dispatcher.replay_dead_letters()
         succeeded_count = sum(1 for item in records if item.delivered)
         active_metrics.record_request("/v1/webhooks/replay", 200, 0.1)
         return WebhookReplayResponse(
             replayed_count=len(records),
             succeeded_count=succeeded_count,
-            remaining_dead_letters=len(webhook_dispatcher.dead_letter_queue),
+            remaining_dead_letters=len(active_webhook_dispatcher.dead_letter_queue),
             deliveries=records,
         )
 
