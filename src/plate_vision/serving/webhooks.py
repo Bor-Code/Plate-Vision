@@ -1,7 +1,9 @@
 import hashlib
 import hmac
 import json
-from collections.abc import Mapping, Sequence
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Mapping, Sequence
 from enum import StrEnum
 from typing import Any, Protocol, runtime_checkable
 
@@ -77,6 +79,56 @@ class InMemoryWebhookTransport:
             )
         idx = min(attempt_no - 1, len(self._status_codes) - 1)
         return self._status_codes[idx]
+
+
+class UrllibWebhookTransport:
+    def __init__(
+        self,
+        *,
+        timeout_seconds: float = 5.0,
+        opener: Callable[[urllib.request.Request, float], Any] | None = None,
+    ) -> None:
+        if timeout_seconds <= 0.0:
+            raise ConfigurationError(
+                "timeout_seconds must be > 0.0",
+                details={"timeout_seconds": timeout_seconds},
+            )
+        self.timeout_seconds = timeout_seconds
+        self._opener = opener
+
+    def send(
+        self,
+        url: str,
+        body: bytes,
+        headers: Mapping[str, str],
+    ) -> int:
+        req = urllib.request.Request(
+            url=url,
+            data=body,
+            headers=dict(headers),
+            method="POST",
+        )
+        try:
+            resp = (
+                self._opener(req, self.timeout_seconds)
+                if self._opener is not None
+                else urllib.request.urlopen(req, timeout=self.timeout_seconds)
+            )
+        except urllib.error.HTTPError as exc:
+            return int(exc.code)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise DataIOError(
+                f"Webhook HTTP delivery failed for {url}",
+                details={"url": url, "reason": str(exc)},
+            ) from exc
+        try:
+            raw_status = getattr(resp, "status", None)
+            if raw_status is None and hasattr(resp, "getcode"):
+                raw_status = resp.getcode()
+            return int(raw_status) if raw_status is not None else 200
+        finally:
+            if hasattr(resp, "close"):
+                resp.close()
 
 
 def compute_hmac_sha256_signature(secret: str, payload_bytes: bytes) -> str:
@@ -183,6 +235,7 @@ class WebhookAlertDispatcher:
 __all__ = [
     "AlertEventType",
     "InMemoryWebhookTransport",
+    "UrllibWebhookTransport",
     "WebhookAlertDispatcher",
     "WebhookAlertEvent",
     "WebhookDeliveryRecord",
