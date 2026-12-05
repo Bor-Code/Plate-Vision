@@ -27,7 +27,7 @@ from plate_vision.pipeline.runner import (
     PlatePipelineProtocol,
     PlateVisionPipeline,
 )
-from plate_vision.pipeline.watchlist import WatchlistMatcher
+from plate_vision.pipeline.watchlist import WatchlistEntry, WatchlistMatcher
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
     AuditLogResponse,
@@ -59,6 +59,9 @@ from plate_vision.serving.schemas import (
     VideoPredictRequest,
     WatchlistCheckRequest,
     WatchlistCheckResponse,
+    WatchlistEntriesResponse,
+    WatchlistEntryCreateRequest,
+    WatchlistRemoveResponse,
 )
 from plate_vision.serving.security import SlidingWindowRateLimiter, verify_api_key
 from plate_vision.serving.ui import render_scanner_html
@@ -731,6 +734,36 @@ def create_app(
         )
         active_metrics.record_request("/v1/watchlist/check", 200, 0.1)
         return WatchlistCheckResponse(matches=matches, matched=bool(matches))
+
+    @app.post("/v1/watchlist/entry", response_model=WatchlistEntry)
+    async def add_watchlist_entry(
+        payload: WatchlistEntryCreateRequest,
+    ) -> WatchlistEntry:
+        entry = WatchlistEntry(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            category=payload.category,
+            note=payload.note,
+        )
+        added = active_watchlist.add_entry(entry)
+        active_metrics.record_request("/v1/watchlist/entry", 200, 0.1)
+        return added
+
+    @app.get("/v1/watchlist/entries", response_model=WatchlistEntriesResponse)
+    async def list_watchlist_entries() -> WatchlistEntriesResponse:
+        entries = active_watchlist.list_entries()
+        active_metrics.record_request("/v1/watchlist/entries", 200, 0.1)
+        return WatchlistEntriesResponse(entries=entries, count=len(entries))
+
+    @app.delete("/v1/watchlist/entry", response_model=WatchlistRemoveResponse)
+    async def remove_watchlist_entry(
+        plate_text: str,
+        country_code: str = "TR",
+    ) -> WatchlistRemoveResponse:
+        removed = active_watchlist.remove_entry(plate_text, country_code=country_code)
+        remaining = len(active_watchlist.list_entries())
+        active_metrics.record_request("/v1/watchlist/entry", 200, 0.1)
+        return WatchlistRemoveResponse(removed=removed, remaining_count=remaining)
 
     @app.post("/v1/monitoring/drift", response_model=DriftReport)
     async def evaluate_drift(

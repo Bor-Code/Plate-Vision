@@ -166,12 +166,21 @@ def render_scanner_html(
       flex-direction: column;
       gap: 4px;
     }}
-    select, input[type="number"] {{
+    select, input[type="number"], input[type="text"] {{
       padding: 8px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: #0f172a;
       color: var(--text);
+    }}
+    .alert-banner {{
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--err);
+      background: rgba(239, 68, 68, 0.16);
+      color: #fecaca;
+      font-weight: 700;
+      margin-bottom: 10px;
     }}
     button.primary {{
       padding: 10px 16px;
@@ -323,8 +332,13 @@ def render_scanner_html(
       <div id="cameraTab" class="tab-panel hidden">
         <video id="webcamVideo" autoplay muted playsinline></video>
         <div class="controls-row" style="margin-top: 12px;">
+          <label>
+            Auto-Scan Interval (ms)
+            <input id="camIntervalMs" type="number" min="300" max="10000" value="1500">
+          </label>
           <button id="startCamBtn" type="button" class="secondary">Start Camera</button>
           <button id="captureCamBtn" type="button" class="primary">Capture and Scan</button>
+          <button id="autoCamBtn" type="button" class="secondary">Start Auto-Scan</button>
           <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
         </div>
       </div>
@@ -334,6 +348,7 @@ def render_scanner_html(
 
     <section class="card">
       <h2 style="margin-top: 0;">Scan Results</h2>
+      <div id="wlAlertBanner" class="alert-banner hidden"></div>
       <div id="statusMsg" class="meta">Select an image, video, or camera frame to scan.</div>
       <div id="platesContainer" style="margin-top: 12px;"></div>
 
@@ -341,8 +356,28 @@ def render_scanner_html(
       <pre id="rawJson">{{}}</pre>
 
       <div class="controls-row" style="justify-content: space-between; margin-top: 16px;">
+        <h3 style="margin: 0;">Watchlist</h3>
+        <button id="refreshWlBtn" type="button" class="secondary">Refresh</button>
+      </div>
+      <div class="controls-row" style="margin-top: 8px;">
+        <input id="wlPlate" type="text" placeholder="34ABC123">
+        <select id="wlCategory">
+          <option value="stolen">stolen</option>
+          <option value="blocklist">blocklist</option>
+          <option value="vip">vip</option>
+          <option value="allowlist">allowlist</option>
+        </select>
+        <input id="wlNote" type="text" placeholder="Note (optional)">
+        <button id="addWlBtn" type="button" class="primary">Add Entry</button>
+      </div>
+      <div id="wlList" class="meta">Loading watchlist...</div>
+
+      <div class="controls-row" style="justify-content: space-between; margin-top: 16px;">
         <h3 style="margin: 0;">Recent Audit Scans</h3>
-        <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
+        <div class="controls-row" style="margin: 0;">
+          <button id="exportAuditCsvBtn" type="button" class="secondary">Export CSV</button>
+          <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
+        </div>
       </div>
       <div id="auditList" class="meta">Loading...</div>
     </section>
@@ -359,19 +394,32 @@ def render_scanner_html(
     const scanVideoBtn = document.getElementById("scanVideoBtn");
     const hiddenVideo = document.getElementById("hiddenVideo");
     const webcamVideo = document.getElementById("webcamVideo");
+    const camIntervalMs = document.getElementById("camIntervalMs");
     const startCamBtn = document.getElementById("startCamBtn");
     const captureCamBtn = document.getElementById("captureCamBtn");
+    const autoCamBtn = document.getElementById("autoCamBtn");
     const stopCamBtn = document.getElementById("stopCamBtn");
     const previewCanvas = document.getElementById("previewCanvas");
     const ctx = previewCanvas.getContext("2d");
+    const wlAlertBanner = document.getElementById("wlAlertBanner");
     const statusMsg = document.getElementById("statusMsg");
     const platesContainer = document.getElementById("platesContainer");
     const rawJson = document.getElementById("rawJson");
+    const wlPlate = document.getElementById("wlPlate");
+    const wlCategory = document.getElementById("wlCategory");
+    const wlNote = document.getElementById("wlNote");
+    const addWlBtn = document.getElementById("addWlBtn");
+    const refreshWlBtn = document.getElementById("refreshWlBtn");
+    const wlList = document.getElementById("wlList");
+    const exportAuditCsvBtn = document.getElementById("exportAuditCsvBtn");
     const auditList = document.getElementById("auditList");
     const refreshAuditBtn = document.getElementById("refreshAuditBtn");
 
     let selectedImageFile = null;
     let mediaStream = null;
+    let autoScanTimer = null;
+    let scanBusy = false;
+    let lastAuditRecords = [];
 
     document.querySelectorAll(".tab-btn").forEach((btn) => {{
       btn.addEventListener("click", () => {{
@@ -407,11 +455,12 @@ def render_scanner_html(
           return;
         }}
         const data = await resp.json();
-        if (!data.records || data.records.length === 0) {{
+        lastAuditRecords = data.records || [];
+        if (lastAuditRecords.length === 0) {{
           auditList.textContent = "No scans recorded yet.";
           return;
         }}
-        auditList.innerHTML = data.records
+        auditList.innerHTML = lastAuditRecords
           .slice()
           .reverse()
           .map((rec) => {{
@@ -425,6 +474,76 @@ def render_scanner_html(
           .join("");
       }} catch (_err) {{
         auditList.textContent = "Failed to load audit records.";
+      }}
+    }}
+
+    async function loadWatchlist() {{
+      try {{
+        const resp = await fetch("/v1/watchlist/entries");
+        if (!resp.ok) {{
+          wlList.textContent = "Watchlist unavailable.";
+          return;
+        }}
+        const data = await resp.json();
+        const entries = data.entries || [];
+        if (entries.length === 0) {{
+          wlList.textContent = "No watchlist entries yet.";
+          return;
+        }}
+        wlList.innerHTML = entries
+          .map((e) => {{
+            const noteText = e.note ? ` (${{e.note}})` : "";
+            const p = encodeURIComponent(e.plate_text);
+            const c = encodeURIComponent(e.country_code);
+            return (
+              `<div class="audit-item" style="display:flex;justify-content:space-between;">`
+              + `<span><strong>${{e.plate_text}}</strong> [${{e.category}}]`
+              + ` ${{e.country_code}}${{noteText}}</span>`
+              + `<button type="button" class="secondary"`
+              + ` onclick="removeWlEntry('${{p}}','${{c}}')">Remove</button></div>`
+            );
+          }})
+          .join("");
+      }} catch (_err) {{
+        wlList.textContent = "Failed to load watchlist.";
+      }}
+    }}
+
+    async function removeWlEntry(plateEnc, countryEnc) {{
+      await fetch(`/v1/watchlist/entry?plate_text=${{plateEnc}}&country_code=${{countryEnc}}`, {{
+        method: "DELETE",
+      }});
+      await loadWatchlist();
+    }}
+    window.removeWlEntry = removeWlEntry;
+
+    async function checkWatchlistMatches(plates) {{
+      wlAlertBanner.classList.add("hidden");
+      wlAlertBanner.textContent = "";
+      if (!plates || plates.length === 0) return;
+      const alerts = [];
+      for (const p of plates) {{
+        try {{
+          const resp = await fetch("/v1/watchlist/check", {{
+            method: "POST",
+            headers: {{ "Content-Type": "application/json" }},
+            body: JSON.stringify({{
+              plate_text: p.plate_text,
+              country_code: p.country_code || "TR",
+            }}),
+          }});
+          if (resp.ok) {{
+            const data = await resp.json();
+            if (data.matched) {{
+              const cats = (data.matches || []).map((m) => m.entry.category).join(", ");
+              alerts.push(`${{p.plate_text}} [${{cats}}]`);
+            }}
+          }}
+        }} catch (_err) {{}}
+      }}
+      if (alerts.length > 0) {{
+        wlAlertBanner.textContent = `WATCHLIST ALERT: ${{alerts.join(" | ")}}`;
+        wlAlertBanner.classList.remove("hidden");
       }}
     }}
 
@@ -543,6 +662,7 @@ def render_scanner_html(
         return;
       }}
       renderImageResult(data, imgSource);
+      await checkWatchlistMatches(data.plates || []);
       loadRecentAudit();
     }}
 
@@ -636,7 +756,16 @@ def render_scanner_html(
       }}
     }});
 
+    function stopAutoScan() {{
+      if (autoScanTimer !== null) {{
+        clearInterval(autoScanTimer);
+        autoScanTimer = null;
+      }}
+      autoCamBtn.textContent = "Start Auto-Scan";
+    }}
+
     stopCamBtn.addEventListener("click", () => {{
+      stopAutoScan();
       if (mediaStream) {{
         mediaStream.getTracks().forEach((t) => t.stop());
         mediaStream = null;
@@ -645,20 +774,91 @@ def render_scanner_html(
       }}
     }});
 
+    async function captureAndScanFrame() {{
+      if (!webcamVideo.videoWidth || scanBusy) return;
+      scanBusy = true;
+      try {{
+        previewCanvas.width = webcamVideo.videoWidth;
+        previewCanvas.height = webcamVideo.videoHeight;
+        ctx.drawImage(webcamVideo, 0, 0);
+        const b64 = previewCanvas.toDataURL("image/png").split(",")[1];
+        await sendBase64Predict(b64, "image/png", previewCanvas);
+      }} finally {{
+        scanBusy = false;
+      }}
+    }}
+
     captureCamBtn.addEventListener("click", async () => {{
       if (!webcamVideo.videoWidth) {{
         statusMsg.textContent = "Start camera before capturing.";
         return;
       }}
-      previewCanvas.width = webcamVideo.videoWidth;
-      previewCanvas.height = webcamVideo.videoHeight;
-      ctx.drawImage(webcamVideo, 0, 0);
-      const b64 = previewCanvas.toDataURL("image/png").split(",")[1];
-      await sendBase64Predict(b64, "image/png", previewCanvas);
+      await captureAndScanFrame();
     }});
 
+    autoCamBtn.addEventListener("click", () => {{
+      if (autoScanTimer !== null) {{
+        stopAutoScan();
+        statusMsg.textContent = "Auto-scan paused.";
+        return;
+      }}
+      if (!webcamVideo.videoWidth) {{
+        statusMsg.textContent = "Start camera before auto-scanning.";
+        return;
+      }}
+      const ms = Math.min(10000, Math.max(300, parseInt(camIntervalMs.value || "1500", 10)));
+      autoCamBtn.textContent = "Stop Auto-Scan";
+      autoScanTimer = setInterval(captureAndScanFrame, ms);
+      statusMsg.textContent = `Auto-scan active every ${{ms}} ms.`;
+    }});
+
+    addWlBtn.addEventListener("click", async () => {{
+      const plate = (wlPlate.value || "").trim();
+      if (plate.length < 2) {{
+        statusMsg.textContent = "Enter at least 2 characters for watchlist plate.";
+        return;
+      }}
+      const country = countrySelect.value || "TR";
+      const resp = await fetch("/v1/watchlist/entry", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          plate_text: plate,
+          country_code: country,
+          category: wlCategory.value,
+          note: (wlNote.value || "").trim(),
+        }}),
+      }});
+      if (resp.ok) {{
+        wlPlate.value = "";
+        wlNote.value = "";
+        await loadWatchlist();
+      }}
+    }});
+
+    exportAuditCsvBtn.addEventListener("click", () => {{
+      const rows = ["timestamp_epoch_ms,country_code,plate_texts,confidences,latency_ms,cached"];
+      for (const rec of lastAuditRecords) {{
+        const plates = `"${{(rec.plate_texts || []).join(";")}}"`;
+        const confs = `"${{(rec.confidences || []).join(";")}}"`;
+        rows.push(
+          `${{rec.timestamp_epoch_ms}},${{rec.country_code}},${{plates}},`
+          + `${{confs}},${{rec.latency_ms}},${{rec.cached}}`
+        );
+      }}
+      const blob = new Blob([rows.join("\n")], {{ type: "text/csv;charset=utf-8;" }});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "plate_audit_scans.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    }});
+
+    refreshWlBtn.addEventListener("click", loadWatchlist);
     refreshAuditBtn.addEventListener("click", loadRecentAudit);
     checkReadiness();
+    loadWatchlist();
     loadRecentAudit();
   </script>
 </body>
