@@ -164,6 +164,21 @@ class WebhookAlertDispatcher:
         self.delivery_history.append(record)
         return record
 
+    def list_deliveries(self, limit: int | None = None) -> tuple[WebhookDeliveryRecord, ...]:
+        if limit is None:
+            return tuple(self.delivery_history)
+        if limit <= 0:
+            return ()
+        return tuple(self.delivery_history[-limit:])
+
+    def replay_dead_letters(self) -> tuple[WebhookDeliveryRecord, ...]:
+        pending = list(self.dead_letter_queue)
+        self.dead_letter_queue.clear()
+        replayed: list[WebhookDeliveryRecord] = []
+        for event in pending:
+            replayed.append(self.dispatch(event))
+        return tuple(replayed)
+
 
 __all__ = [
     "AlertEventType",
