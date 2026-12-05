@@ -18,11 +18,16 @@ from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY, get_country_pro
 from plate_vision.evaluation.monitoring import DriftDetector, DriftReport
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
 from plate_vision.pipeline.fast_alpr_backend import (
+    DEFAULT_FAST_ALPR_DETECTOR_MODEL,
+    DEFAULT_FAST_ALPR_OCR_MODEL,
     FastAlprConfig,
     FastAlprPipeline,
     is_fast_alpr_available,
 )
-from plate_vision.pipeline.postprocess import postprocess_plate_text
+from plate_vision.pipeline.postprocess import (
+    MultiCountryPostProcessor,
+    postprocess_plate_text,
+)
 from plate_vision.pipeline.privacy import RedactionConfig, redact_image_bytes
 from plate_vision.pipeline.quality import ImageQualityReport, assess_image_bytes_quality
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
@@ -42,6 +47,7 @@ from plate_vision.serving.schemas import (
     CameraTamperAlertsResponse,
     CameraTamperCheckRequest,
     CorridorCheckpointEventRequest,
+    CountryAutoDetectRequest,
     CountryProfilesResponse,
     DriftEvaluationRequest,
     EnforcementEvaluateRequest,
@@ -63,6 +69,7 @@ from plate_vision.serving.schemas import (
     PrivacyRedactRequest,
     PrivacyRedactResponse,
     ReadinessStatusResponse,
+    ServiceInfoResponse,
     SinglePredictRequest,
     StructuredErrorResponse,
     TollAccountRegisterRequest,
@@ -594,6 +601,37 @@ def create_app(
             version=__version__,
         )
 
+    @app.get("/v1/info", response_model=ServiceInfoResponse)
+    async def service_info() -> ServiceInfoResponse:
+        if isinstance(active_storage, SqlitePredictionStore):
+            storage_backend = "sqlite"
+        elif isinstance(active_storage, LocalJsonlPredictionStore):
+            storage_backend = "jsonl"
+        elif isinstance(active_storage, InMemoryPredictionStore):
+            storage_backend = "memory"
+        else:
+            storage_backend = "custom"
+        if active_config.inference_backend == "fast_alpr":
+            detector_model = (
+                active_config.fast_alpr_detector_model or DEFAULT_FAST_ALPR_DETECTOR_MODEL
+            )
+            ocr_model = active_config.fast_alpr_ocr_model or DEFAULT_FAST_ALPR_OCR_MODEL
+        else:
+            detector_model = str(active_config.detector_onnx_path)
+            ocr_model = str(active_config.recognizer_onnx_path)
+        active_metrics.record_request("/v1/info", 200, 0.1)
+        return ServiceInfoResponse(
+            service="plate-vision",
+            version=__version__,
+            inference_backend=active_config.inference_backend,
+            detector_model=detector_model,
+            ocr_model=ocr_model,
+            audit_storage_backend=storage_backend,
+            watchlist_persistent=(active_watchlist.storage_path is not None),
+            webhook_configured=(active_webhook_dispatcher is not None),
+            registered_countries_count=len(DEFAULT_PROFILE_REGISTRY.available_codes()),
+        )
+
     @app.get("/readyz", response_model=ReadinessStatusResponse)
     async def readyz(response: Response) -> ReadinessStatusResponse:
         if active_pipeline is not None:
@@ -1082,6 +1120,30 @@ def create_app(
             corrected_text=checked.corrected_text,
             is_valid_format=checked.is_valid_format,
             was_corrected=checked.was_corrected,
+        )
+
+    @app.post("/v1/profiles/detect", response_model=PlateFormatValidateResponse)
+    async def detect_plate_country(
+        payload: CountryAutoDetectRequest,
+    ) -> PlateFormatValidateResponse:
+        candidates = (
+            payload.candidate_countries
+            if payload.candidate_countries is not None
+            else DEFAULT_PROFILE_REGISTRY.available_codes()
+        )
+        try:
+            processor = MultiCountryPostProcessor(country_codes=candidates)
+        except ConfigurationError as exc:
+            raise InvalidInputError(exc.message, details=exc.details) from exc
+        resolved = processor.resolve(payload.plate_text)
+        active_metrics.record_request("/v1/profiles/detect", 200, 0.1)
+        return PlateFormatValidateResponse(
+            country_code=resolved.country_code,
+            raw_text=resolved.raw_text,
+            normalized_text=resolved.normalized_text,
+            corrected_text=resolved.corrected_text,
+            is_valid_format=resolved.is_valid_format,
+            was_corrected=resolved.was_corrected,
         )
 
     @app.get("/v1/webhooks/deliveries", response_model=WebhookDeliveriesResponse)

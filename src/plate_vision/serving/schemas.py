@@ -145,6 +145,27 @@ class PlateFormatValidateResponse(BaseModel):
     was_corrected: bool
 
 
+class CountryAutoDetectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=1)
+    candidate_countries: tuple[str, ...] | None = Field(default=None)
+
+
+class ServiceInfoResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    service: str
+    version: str
+    inference_backend: str
+    detector_model: str
+    ocr_model: str
+    audit_storage_backend: str
+    watchlist_persistent: bool
+    webhook_configured: bool
+    registered_countries_count: int = Field(ge=0)
+
+
 class PrivacyRedactRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -396,6 +417,7 @@ __all__ = [
     "CameraTamperAlertsResponse",
     "CameraTamperCheckRequest",
     "CorridorCheckpointEventRequest",
+    "CountryAutoDetectRequest",
     "CountryProfilesResponse",
     "DriftEvaluationRequest",
     "EnforcementEvaluateRequest",
@@ -417,6 +439,7 @@ __all__ = [
     "PrivacyRedactRequest",
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
+    "ServiceInfoResponse",
     "SinglePredictRequest",
     "StructuredErrorResponse",
     "TollAccountRegisterRequest",
