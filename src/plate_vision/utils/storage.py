@@ -3,6 +3,7 @@ import json
 import sqlite3
 import time
 from collections import OrderedDict
+from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
 from typing import Generic, Protocol, TypeVar, runtime_checkable
@@ -28,6 +29,81 @@ class PredictionAuditRecord(BaseModel):
     latency_ms: float = Field(ge=0.0)
     cached: bool
     timestamp_epoch_ms: int = Field(ge=0)
+
+
+class AuditStorageSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    total_records: int = Field(ge=0)
+    unique_plates: int = Field(ge=0)
+    total_plates_detected: int = Field(ge=0)
+    cached_records: int = Field(ge=0)
+    cache_hit_rate: float = Field(ge=0.0, le=1.0)
+    mean_latency_ms: float = Field(ge=0.0)
+    country_counts: dict[str, int] = Field(default_factory=dict)
+
+
+def search_audit_records(
+    records: Sequence[PredictionAuditRecord],
+    plate_query: str,
+    *,
+    country_code: str | None = None,
+    limit: int = 50,
+) -> tuple[PredictionAuditRecord, ...]:
+    if limit <= 0:
+        return ()
+    needle = plate_query.strip().upper()
+    target_country = (
+        country_code.strip().upper() if country_code is not None and country_code.strip() else None
+    )
+    matched: list[PredictionAuditRecord] = []
+    for record in records:
+        if target_country is not None and record.country_code.strip().upper() != target_country:
+            continue
+        if needle and not any(needle in plate.upper() for plate in record.plate_texts):
+            continue
+        matched.append(record)
+    return tuple(matched[-limit:])
+
+
+def summarize_audit_records(records: Sequence[PredictionAuditRecord]) -> AuditStorageSummary:
+    total_records = len(records)
+    if total_records == 0:
+        return AuditStorageSummary(
+            total_records=0,
+            unique_plates=0,
+            total_plates_detected=0,
+            cached_records=0,
+            cache_hit_rate=0.0,
+            mean_latency_ms=0.0,
+            country_counts={},
+        )
+    unique_plate_set: set[str] = set()
+    total_plates_detected = 0
+    cached_records = 0
+    total_latency_ms = 0.0
+    country_totals: dict[str, int] = {}
+    for record in records:
+        total_latency_ms += record.latency_ms
+        if record.cached:
+            cached_records += 1
+        code = record.country_code.strip().upper()
+        country_totals[code] = country_totals.get(code, 0) + 1
+        total_plates_detected += len(record.plate_texts)
+        for plate in record.plate_texts:
+            normalized = plate.strip().upper()
+            if normalized:
+                unique_plate_set.add(normalized)
+    sorted_countries = {k: country_totals[k] for k in sorted(country_totals)}
+    return AuditStorageSummary(
+        total_records=total_records,
+        unique_plates=len(unique_plate_set),
+        total_plates_detected=total_plates_detected,
+        cached_records=cached_records,
+        cache_hit_rate=round(cached_records / total_records, 4),
+        mean_latency_ms=round(total_latency_ms / total_records, 4),
+        country_counts=sorted_countries,
+    )
 
 
 @runtime_checkable
@@ -58,6 +134,23 @@ class InMemoryPredictionStore:
         if limit <= 0:
             return ()
         return tuple(self._records[-limit:])
+
+    def search_by_plate(
+        self,
+        plate_query: str,
+        *,
+        country_code: str | None = None,
+        limit: int = 50,
+    ) -> tuple[PredictionAuditRecord, ...]:
+        return search_audit_records(
+            self._records,
+            plate_query,
+            country_code=country_code,
+            limit=limit,
+        )
+
+    def summarize(self) -> AuditStorageSummary:
+        return summarize_audit_records(self._records)
 
 
 class LocalJsonlPredictionStore:
@@ -96,6 +189,23 @@ class LocalJsonlPredictionStore:
         if limit <= 0:
             return ()
         return tuple(records[-limit:])
+
+    def search_by_plate(
+        self,
+        plate_query: str,
+        *,
+        country_code: str | None = None,
+        limit: int = 50,
+    ) -> tuple[PredictionAuditRecord, ...]:
+        return search_audit_records(
+            self.list_records(),
+            plate_query,
+            country_code=country_code,
+            limit=limit,
+        )
+
+    def summarize(self) -> AuditStorageSummary:
+        return summarize_audit_records(self.list_records())
 
 
 class SqlitePredictionStore:
@@ -256,6 +366,35 @@ class SqlitePredictionStore:
                 details={"path": str(self.db_path), "reason": str(exc)},
             ) from exc
 
+    def search_by_plate(
+        self,
+        plate_query: str,
+        *,
+        country_code: str | None = None,
+        limit: int = 50,
+    ) -> tuple[PredictionAuditRecord, ...]:
+        if limit <= 0:
+            return ()
+        target_country = (
+            country_code.strip().upper()
+            if country_code is not None and country_code.strip()
+            else None
+        )
+        base_records = (
+            self.query_by_country(target_country, limit=self.max_records)
+            if target_country is not None
+            else self.list_records()
+        )
+        return search_audit_records(
+            base_records,
+            plate_query,
+            country_code=target_country,
+            limit=limit,
+        )
+
+    def summarize(self) -> AuditStorageSummary:
+        return summarize_audit_records(self.list_records())
+
 
 class PredictionCache(Generic[T]):
     def __init__(self, max_entries: int = 256) -> None:
@@ -315,6 +454,7 @@ def build_audit_record(
 
 
 __all__ = [
+    "AuditStorageSummary",
     "InMemoryPredictionStore",
     "LocalJsonlPredictionStore",
     "PredictionAuditRecord",
@@ -323,4 +463,6 @@ __all__ = [
     "SqlitePredictionStore",
     "build_audit_record",
     "compute_payload_sha256",
+    "search_audit_records",
+    "summarize_audit_records",
 ]

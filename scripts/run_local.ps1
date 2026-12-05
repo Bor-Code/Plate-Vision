@@ -176,6 +176,9 @@ function Start-ApiServer {
     if ($env:PLATE_VISION_INFERENCE_BACKEND -ne "fast_alpr") {
         Ensure-LocalModels
     }
+    if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_AUDIT_SQLITE_PATH)) {
+        $env:PLATE_VISION_AUDIT_SQLITE_PATH = "artifacts/local_audit.db"
+    }
     $activePort = Find-AvailablePort -StartPort $Port
     if ($activePort -ne $Port) {
         Write-Host ""

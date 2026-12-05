@@ -26,6 +26,7 @@ from plate_vision.utils.release import (
     validate_release_tag,
 )
 from plate_vision.utils.storage import (
+    AuditStorageSummary,
     InMemoryPredictionStore,
     LocalJsonlPredictionStore,
     PredictionAuditRecord,
@@ -34,6 +35,8 @@ from plate_vision.utils.storage import (
     SqlitePredictionStore,
     build_audit_record,
     compute_payload_sha256,
+    search_audit_records,
+    summarize_audit_records,
 )
 from plate_vision.utils.tracking import (
     ExperimentTrackerProtocol,
@@ -43,6 +46,7 @@ from plate_vision.utils.tracking import (
 )
 
 __all__ = [
+    "AuditStorageSummary",
     "ChangelogSection",
     "ConfigurationError",
     "CorruptedImageError",
@@ -75,5 +79,7 @@ __all__ = [
     "log_environment_info",
     "parse_semantic_version",
     "resolve_git_commit_hash",
+    "search_audit_records",
+    "summarize_audit_records",
     "validate_release_tag",
 ]

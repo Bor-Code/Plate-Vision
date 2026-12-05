@@ -138,6 +138,7 @@ class ServingConfig(BaseModel):
     inference_backend: Literal["onnx", "fast_alpr"] = Field(default="onnx")
     fast_alpr_detector_model: str | None = Field(default="yolo-v9-s-608-license-plate-end2end")
     fast_alpr_ocr_model: str | None = Field(default="cct-s-v2-global-model")
+    audit_sqlite_path: Path | None = Field(default=None)
 
 
 class AppSettings(BaseSettings):
