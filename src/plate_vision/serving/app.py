@@ -22,6 +22,7 @@ from plate_vision.pipeline.fast_alpr_backend import (
     FastAlprPipeline,
     is_fast_alpr_available,
 )
+from plate_vision.pipeline.postprocess import postprocess_plate_text
 from plate_vision.pipeline.privacy import RedactionConfig, redact_image_bytes
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.pipeline.runner import (
@@ -38,6 +39,7 @@ from plate_vision.serving.schemas import (
     CameraTamperAlertsResponse,
     CameraTamperCheckRequest,
     CorridorCheckpointEventRequest,
+    CountryProfilesResponse,
     DriftEvaluationRequest,
     EnforcementEvaluateRequest,
     EnforcementEvaluateResponse,
@@ -52,6 +54,8 @@ from plate_vision.serving.schemas import (
     LezInspectRequest,
     ParkingGateEventRequest,
     ParkingStatusResponse,
+    PlateFormatValidateRequest,
+    PlateFormatValidateResponse,
     PrivacyRedactRequest,
     PrivacyRedactResponse,
     ReadinessStatusResponse,
@@ -61,6 +65,7 @@ from plate_vision.serving.schemas import (
     TollPassageRequest,
     TollTopUpRequest,
     VideoPredictRequest,
+    WatchlistBulkCreateRequest,
     WatchlistCheckRequest,
     WatchlistCheckResponse,
     WatchlistEntriesResponse,
@@ -79,6 +84,7 @@ from plate_vision.serving.webhooks import (
     WebhookDeliveryRecord,
 )
 from plate_vision.utils.exceptions import (
+    ConfigurationError,
     CorruptedImageError,
     EmptyDetectionError,
     InferenceTimeoutError,
@@ -460,6 +466,9 @@ def create_app(
         sqlite_env = os.environ.get("PLATE_VISION_AUDIT_SQLITE_PATH", "").strip()
         if sqlite_env:
             cfg_kwargs["audit_sqlite_path"] = Path(sqlite_env)
+        wl_env = os.environ.get("PLATE_VISION_WATCHLIST_PATH", "").strip()
+        if wl_env:
+            cfg_kwargs["watchlist_json_path"] = Path(wl_env)
         active_config = ServingConfig(**cfg_kwargs)
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (
@@ -479,7 +488,13 @@ def create_app(
         active_storage = SqlitePredictionStore(active_config.audit_sqlite_path)
     else:
         active_storage = InMemoryPredictionStore()
-    active_watchlist = watchlist if watchlist is not None else WatchlistMatcher()
+    active_watchlist: WatchlistMatcher
+    if watchlist is not None:
+        active_watchlist = watchlist
+    elif active_config.watchlist_json_path is not None:
+        active_watchlist = WatchlistMatcher.from_json(active_config.watchlist_json_path)
+    else:
+        active_watchlist = WatchlistMatcher()
     active_parking = (
         parking_manager
         if parking_manager is not None
@@ -924,6 +939,51 @@ def create_app(
         remaining = len(active_watchlist.list_entries())
         active_metrics.record_request("/v1/watchlist/entry", 200, 0.1)
         return WatchlistRemoveResponse(removed=removed, remaining_count=remaining)
+
+    @app.post("/v1/watchlist/bulk", response_model=WatchlistEntriesResponse)
+    async def bulk_add_watchlist_entries(
+        payload: WatchlistBulkCreateRequest,
+    ) -> WatchlistEntriesResponse:
+        new_entries = [
+            WatchlistEntry(
+                plate_text=item.plate_text,
+                country_code=item.country_code,
+                category=item.category,
+                note=item.note,
+            )
+            for item in payload.entries
+        ]
+        active_watchlist.bulk_add_entries(new_entries)
+        entries = active_watchlist.list_entries()
+        active_metrics.record_request("/v1/watchlist/bulk", 200, 0.1)
+        return WatchlistEntriesResponse(entries=entries, count=len(entries))
+
+    @app.get("/v1/profiles", response_model=CountryProfilesResponse)
+    async def list_country_profiles() -> CountryProfilesResponse:
+        codes = DEFAULT_PROFILE_REGISTRY.available_codes()
+        active_metrics.record_request("/v1/profiles", 200, 0.1)
+        return CountryProfilesResponse(country_codes=codes, count=len(codes))
+
+    @app.post("/v1/profiles/validate", response_model=PlateFormatValidateResponse)
+    async def validate_plate_format(
+        payload: PlateFormatValidateRequest,
+    ) -> PlateFormatValidateResponse:
+        try:
+            checked = postprocess_plate_text(
+                payload.plate_text,
+                country_code=payload.country_code,
+            )
+        except ConfigurationError as exc:
+            raise InvalidInputError(exc.message, details=exc.details) from exc
+        active_metrics.record_request("/v1/profiles/validate", 200, 0.1)
+        return PlateFormatValidateResponse(
+            country_code=checked.country_code,
+            raw_text=checked.raw_text,
+            normalized_text=checked.normalized_text,
+            corrected_text=checked.corrected_text,
+            is_valid_format=checked.is_valid_format,
+            was_corrected=checked.was_corrected,
+        )
 
     @app.get("/v1/webhooks/deliveries", response_model=WebhookDeliveriesResponse)
     async def list_webhook_deliveries(limit: int = 50) -> WebhookDeliveriesResponse:
