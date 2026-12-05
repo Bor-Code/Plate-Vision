@@ -3,7 +3,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.pipeline.runner import PipelineInferenceResult
-from plate_vision.pipeline.watchlist import WatchlistMatch
+from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
@@ -59,6 +59,29 @@ class WatchlistCheckResponse(BaseModel):
 
     matches: tuple[WatchlistMatch, ...]
     matched: bool
+
+
+class WatchlistEntryCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(default="TR", min_length=2)
+    category: WatchlistCategory
+    note: str = Field(default="")
+
+
+class WatchlistEntriesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    entries: tuple[WatchlistEntry, ...]
+    count: int = Field(ge=0)
+
+
+class WatchlistRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    removed: bool
+    remaining_count: int = Field(ge=0)
 
 
 class DriftEvaluationRequest(BaseModel):
@@ -283,4 +306,7 @@ __all__ = [
     "VideoPredictRequest",
     "WatchlistCheckRequest",
     "WatchlistCheckResponse",
+    "WatchlistEntriesResponse",
+    "WatchlistEntryCreateRequest",
+    "WatchlistRemoveResponse",
 ]

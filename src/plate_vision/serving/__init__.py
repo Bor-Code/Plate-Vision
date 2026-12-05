@@ -37,6 +37,9 @@ from plate_vision.serving.schemas import (
     VideoPredictRequest,
     WatchlistCheckRequest,
     WatchlistCheckResponse,
+    WatchlistEntriesResponse,
+    WatchlistEntryCreateRequest,
+    WatchlistRemoveResponse,
 )
 from plate_vision.serving.security import (
     RateLimitDecision,
@@ -95,6 +98,9 @@ __all__ = [
     "VideoPredictRequest",
     "WatchlistCheckRequest",
     "WatchlistCheckResponse",
+    "WatchlistEntriesResponse",
+    "WatchlistEntryCreateRequest",
+    "WatchlistRemoveResponse",
     "WebhookAlertDispatcher",
     "WebhookAlertEvent",
     "WebhookDeliveryRecord",

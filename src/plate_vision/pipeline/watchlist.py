@@ -75,6 +75,41 @@ class WatchlistMatcher:
             normalized_plate = profile.normalize(entry.plate_text)
             self._normalized_entries.append((code, normalized_plate, entry))
 
+    def add_entry(self, entry: WatchlistEntry) -> WatchlistEntry:
+        code = entry.country_code.strip().upper()
+        profile = get_country_profile(code)
+        normalized_plate = profile.normalize(entry.plate_text)
+        self._normalized_entries = [
+            item
+            for item in self._normalized_entries
+            if not (
+                item[0] == code
+                and item[1] == normalized_plate
+                and item[2].category == entry.category
+            )
+        ]
+        self._normalized_entries.append((code, normalized_plate, entry))
+        return entry
+
+    def list_entries(self) -> tuple[WatchlistEntry, ...]:
+        return tuple(item[2] for item in self._normalized_entries)
+
+    def remove_entry(
+        self,
+        plate_text: str,
+        country_code: str = "TR",
+    ) -> bool:
+        target_code = country_code.strip().upper()
+        profile = get_country_profile(target_code)
+        query_norm = profile.normalize(plate_text)
+        before = len(self._normalized_entries)
+        self._normalized_entries = [
+            item
+            for item in self._normalized_entries
+            if not (item[0] == target_code and item[1] == query_norm)
+        ]
+        return len(self._normalized_entries) < before
+
     def check(
         self,
         plate_text: str,
