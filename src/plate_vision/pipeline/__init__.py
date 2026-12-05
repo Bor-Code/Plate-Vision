@@ -20,6 +20,7 @@ from plate_vision.pipeline.quality import (
     ImageQualityReport,
     QualityIssue,
     QualityThresholds,
+    assess_image_bytes_quality,
     assess_image_quality,
 )
 from plate_vision.pipeline.rectification import (
@@ -63,6 +64,7 @@ __all__ = [
     "WatchlistEntry",
     "WatchlistMatch",
     "WatchlistMatcher",
+    "assess_image_bytes_quality",
     "assess_image_quality",
     "decode_image_to_grayscale",
     "extract_plate_crop",

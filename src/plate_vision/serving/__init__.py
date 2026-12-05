@@ -8,6 +8,8 @@ from plate_vision.serving.app import (
 )
 from plate_vision.serving.metrics import MetricsSnapshot, PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
+    AnnotatedPredictRequest,
+    AnnotatedPredictResponse,
     AuditLogResponse,
     BatchPredictRequest,
     BatchPredictResponse,
@@ -25,6 +27,7 @@ from plate_vision.serving.schemas import (
     FleetCheckInRequest,
     FleetCheckOutRequest,
     HealthStatusResponse,
+    ImageQualityAssessRequest,
     JourneyQueryRequest,
     LezInspectRequest,
     ParkingGateEventRequest,
@@ -71,6 +74,8 @@ from plate_vision.serving.webhooks import (
 __all__ = [
     "DEFAULT_UI_COUNTRY_CODES",
     "AlertEventType",
+    "AnnotatedPredictRequest",
+    "AnnotatedPredictResponse",
     "AsgiResponse",
     "AsgiTestClient",
     "AuditLogResponse",
@@ -90,6 +95,7 @@ __all__ = [
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
     "HealthStatusResponse",
+    "ImageQualityAssessRequest",
     "InMemoryWebhookTransport",
     "JourneyQueryRequest",
     "LezInspectRequest",

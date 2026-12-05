@@ -24,6 +24,7 @@ from plate_vision.pipeline.fast_alpr_backend import (
 )
 from plate_vision.pipeline.postprocess import postprocess_plate_text
 from plate_vision.pipeline.privacy import RedactionConfig, redact_image_bytes
+from plate_vision.pipeline.quality import ImageQualityReport, assess_image_bytes_quality
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.pipeline.runner import (
     PipelineInferenceResult,
@@ -33,6 +34,8 @@ from plate_vision.pipeline.runner import (
 from plate_vision.pipeline.watchlist import WatchlistEntry, WatchlistMatcher
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
+    AnnotatedPredictRequest,
+    AnnotatedPredictResponse,
     AuditLogResponse,
     BatchPredictRequest,
     BatchPredictResponse,
@@ -50,6 +53,7 @@ from plate_vision.serving.schemas import (
     FleetCheckInRequest,
     FleetCheckOutRequest,
     HealthStatusResponse,
+    ImageQualityAssessRequest,
     JourneyQueryRequest,
     LezInspectRequest,
     ParkingGateEventRequest,
@@ -103,6 +107,7 @@ from plate_vision.utils.storage import (
     search_audit_records,
     summarize_audit_records,
 )
+from plate_vision.video.annotator import AnnotatedFrameConfig, annotate_frame_bytes
 from plate_vision.video.corridor import (
     CorridorAnalyticsSummary,
     CorridorEntryObservation,
@@ -665,6 +670,78 @@ def create_app(
             plates_detected=len(result.plates),
         )
         return result
+
+    @app.post("/v1/predict/annotated", response_model=AnnotatedPredictResponse)
+    async def predict_annotated_json(
+        payload: AnnotatedPredictRequest,
+    ) -> AnnotatedPredictResponse:
+        start = time.perf_counter()
+        raw_bytes = _decode_base64_payload(
+            payload.image_base64,
+            payload.mime_type,
+            active_config,
+        )
+        runner = _resolve_pipeline()
+        result, cached = _predict_bytes_with_optional_country(
+            runner,
+            raw_bytes,
+            payload.country_code,
+        )
+        _persist_audit_if_needed(
+            runner=runner,
+            active_storage=active_storage,
+            raw_bytes=raw_bytes,
+            result=result,
+            country_code=payload.country_code,
+            cached=cached,
+        )
+        _dispatch_watchlist_webhooks(
+            result,
+            watchlist=active_watchlist,
+            dispatcher=active_webhook_dispatcher,
+            route="/v1/predict/annotated",
+        )
+        annotated_png = annotate_frame_bytes(
+            raw_bytes,
+            result.plates,
+            config=AnnotatedFrameConfig(
+                line_thickness=payload.line_thickness,
+                draw_label=payload.draw_label,
+            ),
+        )
+        encoded = base64.b64encode(annotated_png).decode("ascii")
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request(
+            route="/v1/predict/annotated",
+            status_code=200,
+            latency_ms=elapsed_ms,
+            plates_detected=len(result.plates),
+        )
+        return AnnotatedPredictResponse(
+            annotated_image_base64=encoded,
+            mime_type="image/png",
+            plates=result.plates,
+            latency_ms=round(elapsed_ms, 4),
+        )
+
+    @app.post("/v1/quality/assess", response_model=ImageQualityReport)
+    async def assess_quality_endpoint(
+        payload: ImageQualityAssessRequest,
+    ) -> ImageQualityReport:
+        start = time.perf_counter()
+        raw_bytes = _decode_base64_payload(
+            payload.image_base64,
+            payload.mime_type,
+            active_config,
+        )
+        report = assess_image_bytes_quality(raw_bytes, thresholds=payload.thresholds)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request(
+            route="/v1/quality/assess",
+            status_code=200,
+            latency_ms=elapsed_ms,
+        )
+        return report
 
     @app.post("/v1/privacy/redact", response_model=PrivacyRedactResponse)
     async def redact_plate_privacy(
