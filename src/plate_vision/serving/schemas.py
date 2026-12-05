@@ -2,7 +2,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from plate_vision.pipeline.runner import PipelineInferenceResult
+from plate_vision.pipeline.privacy import RedactionMode
+from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
@@ -82,6 +83,28 @@ class WatchlistRemoveResponse(BaseModel):
 
     removed: bool
     remaining_count: int = Field(ge=0)
+
+
+class PrivacyRedactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    image_base64: str = Field(min_length=1)
+    mime_type: str = Field(default="image/png", min_length=1)
+    country_code: str | None = Field(default=None)
+    mode: RedactionMode = Field(default=RedactionMode.BLUR)
+    block_size: int = Field(default=8, ge=2, le=32)
+    fill_value: int = Field(default=0, ge=0, le=255)
+
+
+class PrivacyRedactResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    redacted_image_base64: str
+    mime_type: str
+    redacted_count: int = Field(ge=0)
+    mode: RedactionMode
+    plates: tuple[PlatePredictionResult, ...]
+    latency_ms: float = Field(ge=0.0)
 
 
 class DriftEvaluationRequest(BaseModel):
@@ -297,6 +320,8 @@ __all__ = [
     "LezInspectRequest",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
+    "PrivacyRedactRequest",
+    "PrivacyRedactResponse",
     "ReadinessStatusResponse",
     "SinglePredictRequest",
     "StructuredErrorResponse",

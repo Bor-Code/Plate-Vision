@@ -21,6 +21,7 @@ from plate_vision.pipeline.fast_alpr_backend import (
     FastAlprPipeline,
     is_fast_alpr_available,
 )
+from plate_vision.pipeline.privacy import RedactionConfig, redact_image_bytes
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.pipeline.runner import (
     PipelineInferenceResult,
@@ -50,6 +51,8 @@ from plate_vision.serving.schemas import (
     LezInspectRequest,
     ParkingGateEventRequest,
     ParkingStatusResponse,
+    PrivacyRedactRequest,
+    PrivacyRedactResponse,
     ReadinessStatusResponse,
     SinglePredictRequest,
     StructuredErrorResponse,
@@ -572,6 +575,56 @@ def create_app(
             plates_detected=len(result.plates),
         )
         return result
+
+    @app.post("/v1/privacy/redact", response_model=PrivacyRedactResponse)
+    async def redact_plate_privacy(
+        payload: PrivacyRedactRequest,
+    ) -> PrivacyRedactResponse:
+        start = time.perf_counter()
+        raw_bytes = _decode_base64_payload(
+            payload.image_base64,
+            payload.mime_type,
+            active_config,
+        )
+        runner = _resolve_pipeline()
+        result, cached = _predict_bytes_with_optional_country(
+            runner,
+            raw_bytes,
+            payload.country_code,
+        )
+        _persist_audit_if_needed(
+            runner=runner,
+            active_storage=active_storage,
+            raw_bytes=raw_bytes,
+            result=result,
+            country_code=payload.country_code,
+            cached=cached,
+        )
+        redacted_png = redact_image_bytes(
+            raw_bytes,
+            [plate.bbox for plate in result.plates],
+            config=RedactionConfig(
+                mode=payload.mode,
+                block_size=payload.block_size,
+                fill_value=payload.fill_value,
+            ),
+        )
+        encoded = base64.b64encode(redacted_png).decode("ascii")
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request(
+            route="/v1/privacy/redact",
+            status_code=200,
+            latency_ms=elapsed_ms,
+            plates_detected=len(result.plates),
+        )
+        return PrivacyRedactResponse(
+            redacted_image_base64=encoded,
+            mime_type="image/png",
+            redacted_count=len(result.plates),
+            mode=payload.mode,
+            plates=result.plates,
+            latency_ms=round(elapsed_ms, 4),
+        )
 
     @app.post("/v1/predict/upload", response_model=PipelineInferenceResult)
     async def predict_single_upload(

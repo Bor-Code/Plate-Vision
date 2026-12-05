@@ -309,6 +309,15 @@ def render_scanner_html(
         </div>
         <div class="controls-row">
           <button id="scanImageBtn" type="button" class="primary">Scan Selected Image</button>
+          <select id="redactMode">
+            <option value="blur">Blur Plates</option>
+            <option value="pixelate">Pixelate Plates</option>
+            <option value="solid_fill">Solid Fill</option>
+          </select>
+          <button id="redactImageBtn" type="button" class="secondary">Redact Plates</button>
+          <button id="downloadRedactedBtn" type="button" class="secondary hidden">
+            Download Redacted PNG
+          </button>
         </div>
       </div>
 
@@ -389,6 +398,9 @@ def render_scanner_html(
     const dropZone = document.getElementById("dropZone");
     const imageInput = document.getElementById("imageInput");
     const scanImageBtn = document.getElementById("scanImageBtn");
+    const redactMode = document.getElementById("redactMode");
+    const redactImageBtn = document.getElementById("redactImageBtn");
+    const downloadRedactedBtn = document.getElementById("downloadRedactedBtn");
     const videoInput = document.getElementById("videoInput");
     const maxVideoFramesInput = document.getElementById("maxVideoFrames");
     const scanVideoBtn = document.getElementById("scanVideoBtn");
@@ -416,6 +428,7 @@ def render_scanner_html(
     const refreshAuditBtn = document.getElementById("refreshAuditBtn");
 
     let selectedImageFile = null;
+    let lastRedactedDataUrl = null;
     let mediaStream = null;
     let autoScanTimer = null;
     let scanBusy = false;
@@ -666,11 +679,7 @@ def render_scanner_html(
       loadRecentAudit();
     }}
 
-    scanImageBtn.addEventListener("click", async () => {{
-      if (!selectedImageFile) {{
-        statusMsg.textContent = "Please choose an image file first.";
-        return;
-      }}
+    async function readSelectedImagePayload() {{
       const allowed = ["image/png", "image/jpeg", "image/webp"];
       const dataUrl = await new Promise((resolve) => {{
         const r = new FileReader();
@@ -692,7 +701,67 @@ def render_scanner_html(
         base64Payload = temp.toDataURL("image/png").split(",")[1];
         mime = "image/png";
       }}
+      return {{ base64Payload, mime, img }};
+    }}
+
+    scanImageBtn.addEventListener("click", async () => {{
+      if (!selectedImageFile) {{
+        statusMsg.textContent = "Please choose an image file first.";
+        return;
+      }}
+      const {{ base64Payload, mime, img }} = await readSelectedImagePayload();
       await sendBase64Predict(base64Payload, mime, img);
+    }});
+
+    redactImageBtn.addEventListener("click", async () => {{
+      if (!selectedImageFile) {{
+        statusMsg.textContent = "Please choose an image file first.";
+        return;
+      }}
+      statusMsg.textContent = "Redacting plates...";
+      const {{ base64Payload, mime }} = await readSelectedImagePayload();
+      const country = countrySelect.value ? countrySelect.value : null;
+      const resp = await fetch("/v1/privacy/redact", {{
+        method: "POST",
+        headers: {{ "Content-Type": "application/json" }},
+        body: JSON.stringify({{
+          image_base64: base64Payload,
+          mime_type: mime,
+          country_code: country,
+          mode: redactMode.value,
+        }}),
+      }});
+      const data = await resp.json();
+      if (!resp.ok) {{
+        statusMsg.textContent = `Error ${{resp.status}}: ${{data.message || "Redaction failed"}}`;
+        rawJson.textContent = JSON.stringify(data, null, 2);
+        return;
+      }}
+      lastRedactedDataUrl = `data:image/png;base64,${{data.redacted_image_base64}}`;
+      const redactedImg = await new Promise((resolve) => {{
+        const i = new Image();
+        i.onload = () => resolve(i);
+        i.src = lastRedactedDataUrl;
+      }});
+      previewCanvas.width = redactedImg.naturalWidth;
+      previewCanvas.height = redactedImg.naturalHeight;
+      ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
+      ctx.drawImage(redactedImg, 0, 0);
+      rawJson.textContent = JSON.stringify(
+        {{ ...data, redacted_image_base64: "(base64 png omitted)" }},
+        null,
+        2
+      );
+      statusMsg.textContent = `Redacted ${{data.redacted_count}} plate(s) (${{data.mode}}).`;
+      downloadRedactedBtn.classList.remove("hidden");
+    }});
+
+    downloadRedactedBtn.addEventListener("click", () => {{
+      if (!lastRedactedDataUrl) return;
+      const a = document.createElement("a");
+      a.href = lastRedactedDataUrl;
+      a.download = "redacted_plate.png";
+      a.click();
     }});
 
     scanVideoBtn.addEventListener("click", async () => {{
