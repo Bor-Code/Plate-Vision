@@ -65,7 +65,9 @@ from plate_vision.serving.schemas import (
 from plate_vision.serving.security import (
     RateLimitDecision,
     SlidingWindowRateLimiter,
+    resolve_cors_origin,
     verify_api_key,
+    verify_client_ip,
 )
 from plate_vision.serving.ui import DEFAULT_UI_COUNTRY_CODES, render_scanner_html
 from plate_vision.serving.webhooks import (
@@ -154,6 +156,8 @@ __all__ = [
     "load_pipeline_from_config",
     "map_error_to_status_code",
     "render_scanner_html",
+    "resolve_cors_origin",
     "verify_api_key",
+    "verify_client_ip",
     "verify_hmac_sha256_signature",
 ]

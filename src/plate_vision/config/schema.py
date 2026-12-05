@@ -144,6 +144,8 @@ class ServingConfig(BaseModel):
     webhook_signing_secret: str | None = Field(default=None)
     webhook_max_retries: int = Field(default=2, ge=0)
     webhook_timeout_seconds: float = Field(default=5.0, gt=0.0)
+    cors_allowed_origins: tuple[str, ...] = Field(default=())
+    allowed_client_ips: tuple[str, ...] = Field(default=())
 
 
 class AppSettings(BaseSettings):
