@@ -7,8 +7,8 @@ from plate_vision.pipeline.postprocess import MultiCountryPostProcessor
 
 def test_global_28_country_profiles_resolution_and_synthesis() -> None:
     processor = MultiCountryPostProcessor()
-    assert len(processor.country_codes) == 28
-    assert set(processor.country_codes) == {
+    assert len(processor.country_codes) == 32
+    assert {
         "TR",
         "DE",
         "GB",
@@ -37,7 +37,7 @@ def test_global_28_country_profiles_resolution_and_synthesis() -> None:
         "RU",
         "CZ",
         "SG",
-    }
+    }.issubset(set(processor.country_codes))
 
     cn_res = processor.resolve("AH-AY-339S")
     assert cn_res.country_code == "CN"

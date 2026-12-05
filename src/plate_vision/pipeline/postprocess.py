@@ -73,6 +73,10 @@ class MultiCountryPostProcessor:
             "RU",
             "CZ",
             "SG",
+            "IE",
+            "ZA",
+            "ID",
+            "VN",
         ),
         registry: CountryProfileRegistry | None = None,
     ) -> None:
