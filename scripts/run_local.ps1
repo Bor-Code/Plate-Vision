@@ -179,6 +179,9 @@ function Start-ApiServer {
     if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_AUDIT_SQLITE_PATH)) {
         $env:PLATE_VISION_AUDIT_SQLITE_PATH = "artifacts/local_audit.db"
     }
+    if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_WATCHLIST_PATH)) {
+        $env:PLATE_VISION_WATCHLIST_PATH = "artifacts/local_watchlist.json"
+    }
     $activePort = Find-AvailablePort -StartPort $Port
     if ($activePort -ne $Port) {
         Write-Host ""

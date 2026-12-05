@@ -86,6 +86,37 @@ class WatchlistRemoveResponse(BaseModel):
     remaining_count: int = Field(ge=0)
 
 
+class WatchlistBulkCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    entries: tuple[WatchlistEntryCreateRequest, ...] = Field(min_length=1)
+
+
+class CountryProfilesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    country_codes: tuple[str, ...]
+    count: int = Field(ge=0)
+
+
+class PlateFormatValidateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=1)
+    country_code: str = Field(default="TR", min_length=2)
+
+
+class PlateFormatValidateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    country_code: str
+    raw_text: str
+    normalized_text: str
+    corrected_text: str
+    is_valid_format: bool
+    was_corrected: bool
+
+
 class PrivacyRedactRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -335,6 +366,7 @@ __all__ = [
     "CameraTamperAlertsResponse",
     "CameraTamperCheckRequest",
     "CorridorCheckpointEventRequest",
+    "CountryProfilesResponse",
     "DriftEvaluationRequest",
     "EnforcementEvaluateRequest",
     "EnforcementEvaluateResponse",
@@ -349,6 +381,8 @@ __all__ = [
     "LezInspectRequest",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
+    "PlateFormatValidateRequest",
+    "PlateFormatValidateResponse",
     "PrivacyRedactRequest",
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
@@ -358,6 +392,7 @@ __all__ = [
     "TollPassageRequest",
     "TollTopUpRequest",
     "VideoPredictRequest",
+    "WatchlistBulkCreateRequest",
     "WatchlistCheckRequest",
     "WatchlistCheckResponse",
     "WatchlistEntriesResponse",
