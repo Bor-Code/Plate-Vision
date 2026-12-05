@@ -17,6 +17,7 @@ from plate_vision.config.schema import ServingConfig
 from plate_vision.data.active_learning import ActiveLearningQueue
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY, get_country_profile
 from plate_vision.evaluation.monitoring import DriftDetector, DriftReport
+from plate_vision.evaluation.shadow import ShadowEvaluationSummary, ShadowPipelineRunner
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
 from plate_vision.pipeline.fast_alpr_backend import (
     DEFAULT_FAST_ALPR_DETECTOR_MODEL,
@@ -76,6 +77,8 @@ from plate_vision.serving.schemas import (
     PrivacyRedactResponse,
     ReadinessStatusResponse,
     ServiceInfoResponse,
+    ShadowClearResponse,
+    ShadowRecordsResponse,
     SinglePredictRequest,
     StructuredErrorResponse,
     TollAccountRegisterRequest,
@@ -333,6 +336,17 @@ def _capture_active_learning(
     queue.enqueue_plates(sample_id, result.plates)
 
 
+def _record_shadow_comparison(
+    shadow_runner: ShadowPipelineRunner | None,
+    raw_bytes: bytes,
+    primary_result: PipelineInferenceResult,
+) -> None:
+    if shadow_runner is None:
+        return
+    sample_id = compute_payload_sha256(raw_bytes)[:16]
+    shadow_runner.record_external_comparison(sample_id, primary_result, raw_bytes)
+
+
 class SecurityAndAuditMiddleware:
     def __init__(
         self,
@@ -482,6 +496,7 @@ def create_app(
     enforcement_engine: TrafficEnforcementEngine | None = None,
     webhook_dispatcher: WebhookAlertDispatcher | None = None,
     active_learning_queue: ActiveLearningQueue | None = None,
+    shadow_runner: ShadowPipelineRunner | None = None,
 ) -> FastAPI:
     if config is not None:
         active_config = config
@@ -725,6 +740,7 @@ def create_app(
             route="/v1/predict",
         )
         _capture_active_learning(active_al_queue, raw_bytes, result)
+        _record_shadow_comparison(shadow_runner, raw_bytes, result)
         active_metrics.record_request(
             route="/v1/predict",
             status_code=200,
@@ -910,6 +926,7 @@ def create_app(
             route="/v1/predict/upload",
         )
         _capture_active_learning(active_al_queue, raw_bytes, result)
+        _record_shadow_comparison(shadow_runner, raw_bytes, result)
         active_metrics.record_request(
             route="/v1/predict/upload",
             status_code=200,
@@ -1644,6 +1661,36 @@ def create_app(
         cleared_count = active_al_queue.clear()
         active_metrics.record_request("/v1/active-learning/queue", 200, 0.1)
         return ActiveLearningClearResponse(cleared_count=cleared_count)
+
+    @app.get("/v1/shadow/summary", response_model=ShadowEvaluationSummary)
+    async def shadow_summary() -> ShadowEvaluationSummary:
+        if shadow_runner is None:
+            raise ModelLoadError("Shadow pipeline runner is not configured")
+        summary = shadow_runner.summarize()
+        active_metrics.record_request("/v1/shadow/summary", 200, 0.1)
+        return summary
+
+    @app.get("/v1/shadow/records", response_model=ShadowRecordsResponse)
+    async def shadow_records(limit: int = 50) -> ShadowRecordsResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if shadow_runner is None:
+            active_metrics.record_request("/v1/shadow/records", 200, 0.1)
+            return ShadowRecordsResponse(records=(), count=0)
+        records = shadow_runner.records()[-limit:]
+        active_metrics.record_request("/v1/shadow/records", 200, 0.1)
+        return ShadowRecordsResponse(records=records, count=len(records))
+
+    @app.delete("/v1/shadow/records", response_model=ShadowClearResponse)
+    async def shadow_records_clear() -> ShadowClearResponse:
+        if shadow_runner is None:
+            raise ModelLoadError("Shadow pipeline runner is not configured")
+        cleared_count = shadow_runner.clear_records()
+        active_metrics.record_request("/v1/shadow/records", 200, 0.1)
+        return ShadowClearResponse(cleared_count=cleared_count)
 
     return app
 
