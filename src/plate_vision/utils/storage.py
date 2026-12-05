@@ -1,4 +1,6 @@
+import csv
 import hashlib
+import io
 import json
 import sqlite3
 import time
@@ -10,7 +12,7 @@ from typing import Generic, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from plate_vision.utils.exceptions import ConfigurationError, DataIOError
+from plate_vision.utils.exceptions import ConfigurationError, DataIOError, InvalidInputError
 
 T = TypeVar("T")
 
@@ -106,6 +108,35 @@ def summarize_audit_records(records: Sequence[PredictionAuditRecord]) -> AuditSt
     )
 
 
+def format_audit_records_csv(records: Sequence[PredictionAuditRecord]) -> str:
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(
+        [
+            "timestamp_epoch_ms",
+            "country_code",
+            "plate_texts",
+            "confidences",
+            "latency_ms",
+            "cached",
+            "payload_sha256",
+        ]
+    )
+    for record in records:
+        writer.writerow(
+            [
+                str(record.timestamp_epoch_ms),
+                record.country_code,
+                ";".join(record.plate_texts),
+                ";".join(f"{conf:.4f}" for conf in record.confidences),
+                f"{record.latency_ms:.4f}",
+                "true" if record.cached else "false",
+                record.payload_sha256,
+            ]
+        )
+    return buffer.getvalue()
+
+
 @runtime_checkable
 class PredictionStorageProtocol(Protocol):
     def save(self, record: PredictionAuditRecord) -> None: ...
@@ -151,6 +182,16 @@ class InMemoryPredictionStore:
 
     def summarize(self) -> AuditStorageSummary:
         return summarize_audit_records(self._records)
+
+    def prune_older_than(self, cutoff_epoch_ms: int) -> int:
+        if cutoff_epoch_ms < 0:
+            raise InvalidInputError(
+                "cutoff_epoch_ms must be non-negative",
+                details={"cutoff_epoch_ms": cutoff_epoch_ms},
+            )
+        before_count = len(self._records)
+        self._records = [r for r in self._records if r.timestamp_epoch_ms >= cutoff_epoch_ms]
+        return before_count - len(self._records)
 
 
 class LocalJsonlPredictionStore:
@@ -206,6 +247,35 @@ class LocalJsonlPredictionStore:
 
     def summarize(self) -> AuditStorageSummary:
         return summarize_audit_records(self.list_records())
+
+    def prune_older_than(self, cutoff_epoch_ms: int) -> int:
+        if cutoff_epoch_ms < 0:
+            raise InvalidInputError(
+                "cutoff_epoch_ms must be non-negative",
+                details={"cutoff_epoch_ms": cutoff_epoch_ms},
+            )
+        if not self.file_path.exists():
+            return 0
+        all_records = self.list_records()
+        kept_records = [r for r in all_records if r.timestamp_epoch_ms >= cutoff_epoch_ms]
+        deleted_count = len(all_records) - len(kept_records)
+        if deleted_count == 0:
+            return 0
+        tmp_path = self.file_path.with_suffix(f"{self.file_path.suffix}.tmp")
+        try:
+            self.file_path.parent.mkdir(parents=True, exist_ok=True)
+            lines = [
+                json.dumps(record.model_dump(mode="json"), sort_keys=True) + "\n"
+                for record in kept_records
+            ]
+            tmp_path.write_text("".join(lines), encoding="utf-8")
+            tmp_path.replace(self.file_path)
+        except OSError as exc:
+            raise DataIOError(
+                f"Failed to prune prediction audit records in {self.file_path}",
+                details={"path": str(self.file_path), "reason": str(exc)},
+            ) from exc
+        return deleted_count
 
 
 class SqlitePredictionStore:
@@ -395,6 +465,26 @@ class SqlitePredictionStore:
     def summarize(self) -> AuditStorageSummary:
         return summarize_audit_records(self.list_records())
 
+    def prune_older_than(self, cutoff_epoch_ms: int) -> int:
+        if cutoff_epoch_ms < 0:
+            raise InvalidInputError(
+                "cutoff_epoch_ms must be non-negative",
+                details={"cutoff_epoch_ms": cutoff_epoch_ms},
+            )
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                cursor = conn.execute(
+                    "DELETE FROM prediction_audit WHERE timestamp_epoch_ms < ?;",
+                    (cutoff_epoch_ms,),
+                )
+                conn.commit()
+                return int(cursor.rowcount) if cursor.rowcount is not None else 0
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to prune prediction audit records in {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
 
 class PredictionCache(Generic[T]):
     def __init__(self, max_entries: int = 256) -> None:
@@ -463,6 +553,7 @@ __all__ = [
     "SqlitePredictionStore",
     "build_audit_record",
     "compute_payload_sha256",
+    "format_audit_records_csv",
     "search_audit_records",
     "summarize_audit_records",
 ]
