@@ -714,16 +714,26 @@ def render_scanner_html(
 
     function handleImageFile(file) {{
       selectedImageFile = file;
+      statusMsg.textContent = `Selected image: ${{file.name}}. Click Scan Selected Image.`;
       const reader = new FileReader();
       reader.onload = () => {{
         const img = new Image();
         img.onload = () => drawImageWithDetections(img, []);
+        img.onerror = () => {{
+          statusMsg.textContent = `Unable to preview selected image: ${{file.name}}`;
+        }};
         img.src = reader.result;
       }};
       reader.readAsDataURL(file);
     }}
 
-    dropZone.addEventListener("click", () => imageInput.click());
+    imageInput.addEventListener("click", (e) => e.stopPropagation());
+    dropZone.addEventListener("click", (e) => {{
+      if (e.target !== imageInput) {{
+        imageInput.value = "";
+        imageInput.click();
+      }}
+    }});
     dropZone.addEventListener("dragover", (e) => {{
       e.preventDefault();
       dropZone.classList.add("dragover");
@@ -998,7 +1008,7 @@ def render_scanner_html(
           + `${{confs}},${{rec.latency_ms}},${{rec.cached}}`
         );
       }}
-      const blob = new Blob([rows.join("\n")], {{ type: "text/csv;charset=utf-8;" }});
+      const blob = new Blob([rows.join("\\n")], {{ type: "text/csv;charset=utf-8;" }});
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;

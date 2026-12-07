@@ -1,6 +1,4 @@
-import builtins
 import sys
-from collections.abc import Mapping, Sequence
 from types import SimpleNamespace
 
 import pytest
@@ -143,21 +141,7 @@ def test_fast_alpr_pipeline_error_handling(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(InferenceTimeoutError):
         timeout_pipe.predict_bytes(b"slow")
 
-    monkeypatch.setattr(sys, "modules", dict(sys.modules))
-    real_import = builtins.__import__
-
-    def _fail_import(
-        name: str,
-        globals_dict: Mapping[str, object] | None = None,
-        locals_dict: Mapping[str, object] | None = None,
-        fromlist: Sequence[str] = (),
-        level: int = 0,
-    ) -> object:
-        if name == "fast_alpr":
-            raise ImportError("missing fast_alpr")
-        return real_import(name, globals_dict, locals_dict, fromlist, level)
-
-    monkeypatch.setattr(builtins, "__import__", _fail_import)
+    monkeypatch.setitem(sys.modules, "fast_alpr", None)
     no_engine_pipe = FastAlprPipeline(image_decoder=_fake_decoder)
     with pytest.raises(ModelLoadError):
         no_engine_pipe.predict_bytes(b"ok")
