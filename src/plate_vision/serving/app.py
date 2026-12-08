@@ -39,7 +39,7 @@ from plate_vision.pipeline.runner import (
     PlateVisionPipeline,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry, WatchlistMatcher
-from plate_vision.serving.metrics import PrometheusMetricsRegistry
+from plate_vision.serving.metrics import MetricsSnapshot, PrometheusMetricsRegistry
 from plate_vision.serving.schemas import (
     ActiveLearningClearResponse,
     ActiveLearningExportRequest,
@@ -51,6 +51,8 @@ from plate_vision.serving.schemas import (
     AuditPruneResponse,
     BatchPredictRequest,
     BatchPredictResponse,
+    CacheClearResponse,
+    CacheStatsResponse,
     CameraTamperAlertsResponse,
     CameraTamperCheckRequest,
     CorridorCheckpointEventRequest,
@@ -1819,6 +1821,45 @@ def create_app(
         cleared_count = shadow_runner.clear_records()
         active_metrics.record_request("/v1/shadow/records", 200, 0.1)
         return ShadowClearResponse(cleared_count=cleared_count)
+
+    @app.get("/v1/metrics/summary", response_model=MetricsSnapshot)
+    async def metrics_summary() -> MetricsSnapshot:
+        active_metrics.record_request("/v1/metrics/summary", 200, 0.1)
+        return active_metrics.snapshot()
+
+    @app.get("/v1/cache/stats", response_model=CacheStatsResponse)
+    async def cache_stats() -> CacheStatsResponse:
+        cache = active_pipeline.cache if active_pipeline is not None else None
+        active_metrics.record_request("/v1/cache/stats", 200, 0.1)
+        if cache is None:
+            return CacheStatsResponse(
+                enabled=False,
+                size=0,
+                max_entries=0,
+                hits=0,
+                misses=0,
+                hit_rate=0.0,
+            )
+        total_lookups = cache.hits + cache.misses
+        hit_rate = round(cache.hits / float(total_lookups), 4) if total_lookups > 0 else 0.0
+        return CacheStatsResponse(
+            enabled=True,
+            size=cache.size,
+            max_entries=cache.max_entries,
+            hits=cache.hits,
+            misses=cache.misses,
+            hit_rate=hit_rate,
+        )
+
+    @app.delete("/v1/cache", response_model=CacheClearResponse)
+    async def cache_clear() -> CacheClearResponse:
+        cache = active_pipeline.cache if active_pipeline is not None else None
+        active_metrics.record_request("/v1/cache", 200, 0.1)
+        if cache is None:
+            return CacheClearResponse(cleared_entries=0, cache_enabled=False)
+        cleared_entries = cache.size
+        cache.clear()
+        return CacheClearResponse(cleared_entries=cleared_entries, cache_enabled=True)
 
     return app
 

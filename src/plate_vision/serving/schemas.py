@@ -105,6 +105,24 @@ class AuditPruneResponse(BaseModel):
     cutoff_epoch_ms: int = Field(ge=0)
 
 
+class CacheStatsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool
+    size: int = Field(ge=0)
+    max_entries: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    misses: int = Field(ge=0)
+    hit_rate: float = Field(ge=0.0, le=1.0)
+
+
+class CacheClearResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cleared_entries: int = Field(ge=0)
+    cache_enabled: bool
+
+
 class WatchlistCheckRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -488,6 +506,8 @@ __all__ = [
     "AuditPruneResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
+    "CacheClearResponse",
+    "CacheStatsResponse",
     "CameraTamperAlertsResponse",
     "CameraTamperCheckRequest",
     "CorridorCheckpointEventRequest",
