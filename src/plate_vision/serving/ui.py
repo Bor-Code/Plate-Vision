@@ -401,6 +401,8 @@ def render_scanner_html(
         <h3 style="margin: 0;">Recent Audit Scans</h3>
         <div class="controls-row" style="margin: 0;">
           <button id="exportAuditCsvBtn" type="button" class="secondary">Export CSV</button>
+          <button id="downloadServerCsvBtn" type="button" class="secondary">Server CSV</button>
+          <button id="pruneAuditBtn" type="button" class="secondary">Prune All</button>
           <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
         </div>
       </div>
@@ -413,6 +415,16 @@ def render_scanner_html(
         <button id="clearAuditSearchBtn" type="button" class="secondary">Clear</button>
       </div>
       <div id="auditList" class="meta">Loading...</div>
+
+      <div class="controls-row" style="justify-content: space-between; margin-top: 16px;">
+        <h3 style="margin: 0;">Active Learning Queue</h3>
+        <div class="controls-row" style="margin: 0;">
+          <button id="refreshAlBtn" type="button" class="secondary">Refresh</button>
+          <button id="clearAlBtn" type="button" class="secondary">Clear Queue</button>
+        </div>
+      </div>
+      <div id="alQueueSummary" class="meta" style="margin-bottom: 8px;">Queued: 0</div>
+      <div id="alQueueList" class="meta">No hard examples queued.</div>
     </section>
   </main>
 
@@ -456,12 +468,18 @@ def render_scanner_html(
     const detectCountryBtn = document.getElementById("detectCountryBtn");
     const validatorResult = document.getElementById("validatorResult");
     const exportAuditCsvBtn = document.getElementById("exportAuditCsvBtn");
+    const downloadServerCsvBtn = document.getElementById("downloadServerCsvBtn");
+    const pruneAuditBtn = document.getElementById("pruneAuditBtn");
     const auditSummaryStrip = document.getElementById("auditSummaryStrip");
     const auditSearchPlate = document.getElementById("auditSearchPlate");
     const searchAuditBtn = document.getElementById("searchAuditBtn");
     const clearAuditSearchBtn = document.getElementById("clearAuditSearchBtn");
     const auditList = document.getElementById("auditList");
     const refreshAuditBtn = document.getElementById("refreshAuditBtn");
+    const refreshAlBtn = document.getElementById("refreshAlBtn");
+    const clearAlBtn = document.getElementById("clearAlBtn");
+    const alQueueSummary = document.getElementById("alQueueSummary");
+    const alQueueList = document.getElementById("alQueueList");
 
     let selectedImageFile = null;
     let lastRedactedDataUrl = null;
@@ -770,6 +788,7 @@ def render_scanner_html(
       await checkWatchlistMatches(data.plates || []);
       loadAuditSummary();
       loadRecentAudit();
+      loadActiveLearningQueue();
     }}
 
     async function readSelectedImagePayload() {{
@@ -1084,6 +1103,7 @@ def render_scanner_html(
       statusMsg.textContent = `Exported annotated PNG (${{(data.plates || []).length}} plates).`;
       loadAuditSummary();
       loadRecentAudit();
+      loadActiveLearningQueue();
     }});
     validatePlateBtn.addEventListener("click", async () => {{
       const raw = (validatorPlateInput.value || "").trim();
@@ -1121,6 +1141,62 @@ def render_scanner_html(
         + ` (valid: ${{data.is_valid_format}})`
         : `Detect error: ${{data.message || resp.status}}`;
     }});
+    async function loadActiveLearningQueue() {{
+      try {{
+        const resp = await fetch("/v1/active-learning/queue?limit=10");
+        if (!resp.ok) {{
+          alQueueList.textContent = "Active learning queue unavailable.";
+          return;
+        }}
+        const data = await resp.json();
+        alQueueSummary.textContent = `Queued: ${{data.total_enqueued}} (showing ${{data.count}})`;
+        const candidates = data.candidates || [];
+        if (candidates.length === 0) {{
+          alQueueList.textContent = "No hard examples queued.";
+          return;
+        }}
+        alQueueList.innerHTML = candidates
+          .map((c) => {{
+            const reasons = (c.reasons || []).join(", ");
+            const score = (c.priority_score || 0).toFixed(2);
+            return (
+              `<div class="audit-item"><strong>${{c.plate_text || "(empty)"}}</strong>`
+              + ` | ${{c.country_code}} | score: ${{score}} | ${{reasons}}</div>`
+            );
+          }})
+          .join("");
+      }} catch (_err) {{
+        alQueueList.textContent = "Failed to load active learning queue.";
+      }}
+    }}
+
+    downloadServerCsvBtn.addEventListener("click", () => {{
+      const a = document.createElement("a");
+      a.href = "/v1/audit/export.csv?limit=500";
+      a.download = "plate_audit_export.csv";
+      a.click();
+    }});
+    pruneAuditBtn.addEventListener("click", async () => {{
+      const cutoff = Date.now() + 1000;
+      const resp = await fetch(`/v1/audit/prune?older_than_epoch_ms=${{cutoff}}`, {{
+        method: "DELETE",
+      }});
+      if (resp.ok) {{
+        const data = await resp.json();
+        statusMsg.textContent = `Pruned ${{data.deleted_count}} audit record(s).`;
+        loadAuditSummary();
+        loadRecentAudit();
+      }}
+    }});
+    refreshAlBtn.addEventListener("click", loadActiveLearningQueue);
+    clearAlBtn.addEventListener("click", async () => {{
+      const resp = await fetch("/v1/active-learning/queue", {{ method: "DELETE" }});
+      if (resp.ok) {{
+        const data = await resp.json();
+        statusMsg.textContent = `Cleared ${{data.cleared_count}} active learning candidate(s).`;
+        await loadActiveLearningQueue();
+      }}
+    }});
     searchAuditBtn.addEventListener("click", searchAuditScans);
     clearAuditSearchBtn.addEventListener("click", () => {{
       auditSearchPlate.value = "";
@@ -1131,6 +1207,7 @@ def render_scanner_html(
     loadWatchlist();
     loadAuditSummary();
     loadRecentAudit();
+    loadActiveLearningQueue();
   </script>
 </body>
 </html>
