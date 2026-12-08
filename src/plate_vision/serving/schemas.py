@@ -10,9 +10,11 @@ from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictio
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
+from plate_vision.video.analytics import TrafficAnalyticsReport
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
 from plate_vision.video.parking import ParkingSession
+from plate_vision.video.processor import VideoStreamSummary
 from plate_vision.video.toll import VehicleTollClass
 
 
@@ -62,6 +64,22 @@ class VideoPredictRequest(BaseModel):
 
     frames: tuple[SinglePredictRequest, ...] = Field(min_length=1)
     fps: float = Field(default=30.0, gt=0.0)
+
+
+class VideoAnalyticsPredictRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    frames: tuple[SinglePredictRequest, ...] = Field(min_length=1)
+    fps: float = Field(default=30.0, gt=0.0)
+    pixels_per_meter: float = Field(default=25.0, gt=0.0)
+    speed_limit_kmh: float = Field(default=90.0, gt=0.0)
+
+
+class VideoAnalyticsPredictResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    stream_summary: VideoStreamSummary
+    analytics: TrafficAnalyticsReport
 
 
 class BatchPredictResponse(BaseModel):
@@ -503,6 +521,8 @@ __all__ = [
     "TollAccountRegisterRequest",
     "TollPassageRequest",
     "TollTopUpRequest",
+    "VideoAnalyticsPredictRequest",
+    "VideoAnalyticsPredictResponse",
     "VideoPredictRequest",
     "WatchlistBulkCreateRequest",
     "WatchlistCheckRequest",

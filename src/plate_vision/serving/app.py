@@ -84,6 +84,8 @@ from plate_vision.serving.schemas import (
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
+    VideoAnalyticsPredictRequest,
+    VideoAnalyticsPredictResponse,
     VideoPredictRequest,
     WatchlistBulkCreateRequest,
     WatchlistCheckRequest,
@@ -130,6 +132,7 @@ from plate_vision.utils.storage import (
     search_audit_records,
     summarize_audit_records,
 )
+from plate_vision.video.analytics import CalibrationZone, VideoTrafficAnalyzer
 from plate_vision.video.annotator import AnnotatedFrameConfig, annotate_frame_bytes
 from plate_vision.video.corridor import (
     CorridorAnalyticsSummary,
@@ -1086,23 +1089,20 @@ def create_app(
             batch_latency_ms=round(elapsed_ms, 4),
         )
 
-    @app.post("/v1/predict/video", response_model=VideoStreamSummary)
-    async def predict_video(
-        payload: VideoPredictRequest,
-    ) -> VideoStreamSummary:
-        if len(payload.frames) > active_config.max_batch_size:
+    def _decode_video_frames(
+        frames: tuple[SinglePredictRequest, ...],
+        fps: float,
+    ) -> list[VideoFrameInput]:
+        if len(frames) > active_config.max_batch_size:
             raise InvalidInputError(
-                f"Video frame count {len(payload.frames)} exceeds limit "
-                f"{active_config.max_batch_size}",
+                f"Video frame count {len(frames)} exceeds limit {active_config.max_batch_size}",
                 details={
-                    "frame_count": len(payload.frames),
+                    "frame_count": len(frames),
                     "max_batch_size": active_config.max_batch_size,
                 },
             )
-        start = time.perf_counter()
-        runner = _resolve_pipeline()
         frame_inputs: list[VideoFrameInput] = []
-        for idx, frame_req in enumerate(payload.frames):
+        for idx, frame_req in enumerate(frames):
             raw_bytes = _decode_base64_payload(
                 frame_req.image_base64,
                 frame_req.mime_type,
@@ -1111,10 +1111,19 @@ def create_app(
             frame_inputs.append(
                 VideoFrameInput(
                     frame_index=idx,
-                    timestamp_ms=round((idx * 1000.0) / payload.fps, 4),
+                    timestamp_ms=round((idx * 1000.0) / fps, 4),
                     image_bytes=raw_bytes,
                 )
             )
+        return frame_inputs
+
+    @app.post("/v1/predict/video", response_model=VideoStreamSummary)
+    async def predict_video(
+        payload: VideoPredictRequest,
+    ) -> VideoStreamSummary:
+        frame_inputs = _decode_video_frames(payload.frames, payload.fps)
+        start = time.perf_counter()
+        runner = _resolve_pipeline()
         processor = VideoStreamProcessor(pipeline=runner)
         summary = processor.process_stream(frame_inputs)
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
@@ -1125,6 +1134,33 @@ def create_app(
             plates_detected=summary.unique_tracks,
         )
         return summary
+
+    @app.post("/v1/predict/video/analytics", response_model=VideoAnalyticsPredictResponse)
+    async def predict_video_analytics(
+        payload: VideoAnalyticsPredictRequest,
+    ) -> VideoAnalyticsPredictResponse:
+        frame_inputs = _decode_video_frames(payload.frames, payload.fps)
+        start = time.perf_counter()
+        runner = _resolve_pipeline()
+        summary = VideoStreamProcessor(pipeline=runner).process_stream(frame_inputs)
+        analyzer = VideoTrafficAnalyzer(
+            zone=CalibrationZone(
+                pixels_per_meter=payload.pixels_per_meter,
+                speed_limit_kmh=payload.speed_limit_kmh,
+            )
+        )
+        report = analyzer.analyze(summary)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        active_metrics.record_request(
+            route="/v1/predict/video/analytics",
+            status_code=200,
+            latency_ms=elapsed_ms,
+            plates_detected=report.total_vehicles,
+        )
+        return VideoAnalyticsPredictResponse(
+            stream_summary=summary,
+            analytics=report,
+        )
 
     @app.get("/v1/audit/recent", response_model=AuditLogResponse)
     async def audit_recent(limit: int = 50) -> AuditLogResponse:
