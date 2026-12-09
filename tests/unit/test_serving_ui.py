@@ -49,3 +49,17 @@ def test_root_ui_endpoint_sets_no_cache_headers_and_serves_light_theme() -> None
     assert "--header-bg: #0f172a;" in response.text
     assert 'class="plate-visual"' in response.text
     assert 'class="view-nav"' in response.text
+
+
+def test_render_scanner_html_exposes_live_video_tracking_controls() -> None:
+    html_text = render_scanner_html()
+    for expected in (
+        'id="playTrackVideoBtn"',
+        'id="pauseVideoBtn"',
+        'id="restartVideoBtn"',
+        'id="videoSeekBar"',
+        'id="videoSpeedSelect"',
+        "requestAnimationFrame",
+        "renderLiveVideoDetections",
+    ):
+        assert expected in html_text

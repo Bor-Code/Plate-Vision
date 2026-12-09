@@ -1,3 +1,4 @@
+import math
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -38,6 +39,41 @@ class MultiObjectTrackerProtocol(Protocol):
     def active_tracks(self) -> tuple[TrackState, ...]: ...
 
 
+def _predict_bbox(
+    bbox: BoundingBox,
+    velocity: tuple[float, float],
+    steps: int,
+) -> BoundingBox:
+    dx = velocity[0] * float(steps)
+    dy = velocity[1] * float(steps)
+    width = bbox.x_max - bbox.x_min
+    height = bbox.y_max - bbox.y_min
+    x_min = max(0.0, bbox.x_min + dx)
+    y_min = max(0.0, bbox.y_min + dy)
+    return BoundingBox(
+        x_min=round(x_min, 4),
+        y_min=round(y_min, 4),
+        x_max=round(x_min + max(1.0, width), 4),
+        y_max=round(y_min + max(1.0, height), 4),
+        class_id=bbox.class_id,
+    )
+
+
+def _center_distance_ratio(a: BoundingBox, b: BoundingBox) -> tuple[float, float]:
+    ax = (a.x_min + a.x_max) * 0.5
+    ay = (a.y_min + a.y_max) * 0.5
+    bx = (b.x_min + b.x_max) * 0.5
+    by = (b.y_min + b.y_max) * 0.5
+    dist = math.hypot(ax - bx, ay - by)
+    diag_a = math.hypot(a.x_max - a.x_min, a.y_max - a.y_min)
+    diag_b = math.hypot(b.x_max - b.x_min, b.y_max - b.y_min)
+    avg_diag = max(1.0, (diag_a + diag_b) * 0.5)
+    area_a = max(1.0, a.width * a.height)
+    area_b = max(1.0, b.width * b.height)
+    area_ratio = max(area_a, area_b) / min(area_a, area_b)
+    return (dist / avg_diag, area_ratio)
+
+
 class PlateTracker:
     def __init__(
         self,
@@ -45,6 +81,7 @@ class PlateTracker:
         iou_threshold: float = 0.30,
         max_missed_frames: int = 5,
         smoothing_alpha: float = 0.70,
+        max_center_distance_ratio: float = 1.6,
     ) -> None:
         if not 0.0 < iou_threshold <= 1.0:
             msg = "iou_threshold must be in (0.0, 1.0]"
@@ -55,12 +92,18 @@ class PlateTracker:
         if not 0.0 < smoothing_alpha <= 1.0:
             msg = "smoothing_alpha must be in (0.0, 1.0]"
             raise ValueError(msg)
+        if max_center_distance_ratio < 0.0:
+            msg = "max_center_distance_ratio must be >= 0.0"
+            raise ValueError(msg)
 
         self.iou_threshold = iou_threshold
         self.max_missed_frames = max_missed_frames
         self.smoothing_alpha = smoothing_alpha
+        self.max_center_distance_ratio = max_center_distance_ratio
         self._next_track_id = 1
         self._tracks: dict[int, TrackState] = {}
+        self._velocities: dict[int, tuple[float, float]] = {}
+        self._last_texts: dict[int, str] = {}
 
     def _smooth_bbox(self, prev: BoundingBox, current: BoundingBox) -> BoundingBox:
         a = self.smoothing_alpha
@@ -79,10 +122,35 @@ class PlateTracker:
     ) -> tuple[TrackedPlateDetection, ...]:
         candidate_pairs: list[tuple[float, int, int]] = []
         for track_id, track in self._tracks.items():
+            steps = max(1, frame_index - track.last_frame_index)
+            predicted_bbox = _predict_bbox(
+                track.bbox,
+                self._velocities.get(track_id, (0.0, 0.0)),
+                steps,
+            )
             for det_idx, pred in enumerate(predictions):
-                iou = compute_iou(track.bbox, pred.bbox)
+                iou = max(
+                    compute_iou(track.bbox, pred.bbox),
+                    compute_iou(predicted_bbox, pred.bbox),
+                )
                 if iou >= self.iou_threshold:
-                    candidate_pairs.append((iou, track_id, det_idx))
+                    candidate_pairs.append((1.0 + iou, track_id, det_idx))
+                elif self.max_center_distance_ratio > 0.0:
+                    dist_ratio, area_ratio = _center_distance_ratio(predicted_bbox, pred.bbox)
+                    last_text = self._last_texts.get(track_id, "")
+                    if (
+                        pred.plate_text
+                        and last_text
+                        and pred.plate_text == last_text
+                        and dist_ratio <= self.max_center_distance_ratio * 2.0
+                    ):
+                        candidate_pairs.append((0.95, track_id, det_idx))
+                    elif dist_ratio <= self.max_center_distance_ratio and area_ratio <= 4.0:
+                        score = max(
+                            0.01,
+                            1.0 - (dist_ratio / (self.max_center_distance_ratio + 1.0)),
+                        )
+                        candidate_pairs.append((score, track_id, det_idx))
 
         candidate_pairs.sort(key=lambda item: (-item[0], item[1], item[2]))
         matched_tracks: set[int] = set()
@@ -107,12 +175,31 @@ class PlateTracker:
                         missed_frames=missed,
                         last_frame_index=prev_track.last_frame_index,
                     )
+                else:
+                    self._velocities.pop(track_id, None)
+                    self._last_texts.pop(track_id, None)
 
         outputs: list[TrackedPlateDetection] = []
         for det_idx, pred in enumerate(predictions):
             if det_idx in matched_dets:
                 tid = matched_dets[det_idx]
                 prev = self._tracks[tid]
+                dt_frames = max(1, frame_index - prev.last_frame_index)
+                prev_cx = (prev.bbox.x_min + prev.bbox.x_max) * 0.5
+                prev_cy = (prev.bbox.y_min + prev.bbox.y_max) * 0.5
+                pred_cx = (pred.bbox.x_min + pred.bbox.x_max) * 0.5
+                pred_cy = (pred.bbox.y_min + pred.bbox.y_max) * 0.5
+                new_vx = (pred_cx - prev_cx) / float(dt_frames)
+                new_vy = (pred_cy - prev_cy) / float(dt_frames)
+                if tid in self._velocities:
+                    old_vx, old_vy = self._velocities[tid]
+                    self._velocities[tid] = (
+                        0.6 * new_vx + 0.4 * old_vx,
+                        0.6 * new_vy + 0.4 * old_vy,
+                    )
+                else:
+                    self._velocities[tid] = (new_vx, new_vy)
+                self._last_texts[tid] = pred.plate_text
                 smoothed = self._smooth_bbox(prev.bbox, pred.bbox)
                 new_state = TrackState(
                     track_id=tid,
@@ -125,6 +212,8 @@ class PlateTracker:
             else:
                 tid = self._next_track_id
                 self._next_track_id += 1
+                self._velocities[tid] = (0.0, 0.0)
+                self._last_texts[tid] = pred.plate_text
                 new_state = TrackState(
                     track_id=tid,
                     bbox=pred.bbox,

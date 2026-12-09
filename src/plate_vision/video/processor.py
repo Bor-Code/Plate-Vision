@@ -2,6 +2,7 @@ from collections.abc import Iterable
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from plate_vision.pipeline.fast_alpr_backend import FastAlprPipeline
 from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.video.tracker import (
     MultiObjectTrackerProtocol,
@@ -17,6 +18,7 @@ class VideoFrameInput(BaseModel):
     frame_index: int = Field(ge=0)
     timestamp_ms: float = Field(ge=0.0)
     image_bytes: bytes
+    country_code: str | None = Field(default=None)
 
 
 class VideoFrameResult(BaseModel):
@@ -51,7 +53,13 @@ class VideoStreamProcessor:
         self._seen_track_ids: set[int] = set()
 
     def process_frame(self, frame: VideoFrameInput) -> VideoFrameResult:
-        infer_res = self.pipeline.predict_bytes(frame.image_bytes)
+        if frame.country_code is not None and isinstance(self.pipeline, FastAlprPipeline):
+            infer_res = self.pipeline.predict_bytes(
+                frame.image_bytes,
+                country_code=frame.country_code,
+            )
+        else:
+            infer_res = self.pipeline.predict_bytes(frame.image_bytes)
         tracked = self.tracker.update(frame.frame_index, infer_res.plates)
         stabilized: list[StabilizedTrackPrediction] = []
         for item in tracked:

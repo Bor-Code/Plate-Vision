@@ -541,6 +541,67 @@ def render_scanner_html(
       gap: 12px;
       box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
     }}
+    .plate-card-live {{
+      border-color: #10b981;
+      border-left: 4px solid #10b981;
+      background: #f0fdf4;
+    }}
+    .detected-badge {{
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }}
+    .tracking-badge {{
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.68rem;
+      font-weight: 800;
+      background: #dbeafe;
+      color: #1e40af;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      margin-left: 4px;
+    }}
+    .video-playback-bar {{
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      margin-bottom: 12px;
+    }}
+    .video-playback-bar input[type="range"] {{
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }}
+    .video-time-readout {{
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #cbd5e1;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }}
+    .video-batch-row {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      margin-bottom: 10px;
+    }}
     .plate-empty {{
       border: 1px dashed var(--border-strong);
       background: var(--surface-hover);
@@ -774,15 +835,36 @@ def render_scanner_html(
 
             <div id="videoTab" class="tab-panel hidden">
               <div class="controls-row">
-                <label>
+                <label style="flex: 1; min-width: 220px;">
                   Video File (.mp4, .avi, .mov, .webm)
                   <input id="videoInput" type="file" accept="video/*">
                 </label>
                 <label>
-                  Max Sample Frames (1-16)
+                  Playback Speed
+                  <select id="videoSpeedSelect">
+                    <option value="0.5">0.5x (Max Accuracy)</option>
+                    <option value="0.75">0.75x</option>
+                    <option value="1" selected>1.0x (Normal)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="controls-row">
+                <button id="playTrackVideoBtn" type="button" class="primary">
+                  Play &amp; Track Live
+                </button>
+                <button id="pauseVideoBtn" type="button" class="secondary">Pause</button>
+                <button id="restartVideoBtn" type="button" class="secondary">Restart</button>
+              </div>
+              <div id="videoProgressRow" class="video-playback-bar">
+                <input id="videoSeekBar" type="range" min="0" max="1000" value="0">
+                <span id="videoTimeLabel" class="video-time-readout">00:00 / 00:00</span>
+              </div>
+              <div class="video-batch-row">
+                <label class="inline-select">
+                  Batch Frames
                   <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
                 </label>
-                <button id="scanVideoBtn" type="button" class="primary">Scan Video Frames</button>
+                <button id="scanVideoBtn" type="button" class="secondary">Batch Analyze</button>
               </div>
               <video id="hiddenVideo" class="hidden" muted playsinline></video>
             </div>
@@ -990,6 +1072,12 @@ def render_scanner_html(
     const redactImageBtn = document.getElementById("redactImageBtn");
     const downloadRedactedBtn = document.getElementById("downloadRedactedBtn");
     const videoInput = document.getElementById("videoInput");
+    const videoSpeedSelect = document.getElementById("videoSpeedSelect");
+    const playTrackVideoBtn = document.getElementById("playTrackVideoBtn");
+    const pauseVideoBtn = document.getElementById("pauseVideoBtn");
+    const restartVideoBtn = document.getElementById("restartVideoBtn");
+    const videoSeekBar = document.getElementById("videoSeekBar");
+    const videoTimeLabel = document.getElementById("videoTimeLabel");
     const maxVideoFramesInput = document.getElementById("maxVideoFrames");
     const scanVideoBtn = document.getElementById("scanVideoBtn");
     const hiddenVideo = document.getElementById("hiddenVideo");
@@ -1036,6 +1124,15 @@ def render_scanner_html(
     let autoScanTimer = null;
     let scanBusy = false;
     let lastAuditRecords = [];
+    let videoObjectUrl = null;
+    let liveVideoPlaying = false;
+    let liveVideoRafId = null;
+    let liveInferenceActive = false;
+    let liveTrackNextId = 1;
+    let liveVideoTracks = [];
+    let liveWatchlistCheckedPlates = new Set();
+    const liveCaptureCanvas = document.createElement("canvas");
+    const liveCaptureCtx = liveCaptureCanvas.getContext("2d");
 
     document.querySelectorAll(".view-nav-btn").forEach((btn) => {{
       btn.addEventListener("click", () => {{
@@ -1052,6 +1149,9 @@ def render_scanner_html(
         document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
         btn.classList.add("active");
         document.getElementById(btn.dataset.tab).classList.remove("hidden");
+        if (btn.dataset.tab !== "videoTab") {{
+          stopLiveVideoPlayback();
+        }}
       }});
     }});
 
@@ -1492,6 +1592,480 @@ def render_scanner_html(
       a.href = lastRedactedDataUrl;
       a.download = "redacted_plate.png";
       a.click();
+    }});
+
+    function formatVideoTime(sec) {{
+      if (!Number.isFinite(sec) || sec < 0) return "00:00";
+      const total = Math.floor(sec);
+      const mins = String(Math.floor(total / 60)).padStart(2, "0");
+      const secs = String(total % 60).padStart(2, "0");
+      return `${{mins}}:${{secs}}`;
+    }}
+
+    function updateVideoSeekReadout() {{
+      const cur = hiddenVideo.currentTime || 0;
+      const dur = Number.isFinite(hiddenVideo.duration) ? hiddenVideo.duration : 0;
+      videoTimeLabel.textContent = `${{formatVideoTime(cur)}} / ${{formatVideoTime(dur)}}`;
+      if (dur > 0) {{
+        videoSeekBar.value = String(Math.round((cur / dur) * 1000));
+      }}
+    }}
+
+    function boxIoU(a, b) {{
+      const ix1 = Math.max(a.x_min, b.x_min);
+      const iy1 = Math.max(a.y_min, b.y_min);
+      const ix2 = Math.min(a.x_max, b.x_max);
+      const iy2 = Math.min(a.y_max, b.y_max);
+      const iw = Math.max(0, ix2 - ix1);
+      const ih = Math.max(0, iy2 - iy1);
+      const inter = iw * ih;
+      if (inter <= 0) return 0;
+      const areaA = Math.max(1, (a.x_max - a.x_min) * (a.y_max - a.y_min));
+      const areaB = Math.max(1, (b.x_max - b.x_min) * (b.y_max - b.y_min));
+      return inter / (areaA + areaB - inter);
+    }}
+
+    function isNearPlateText(a, b) {{
+      if (!a || !b) return false;
+      if (a === b) return true;
+      if (a.length !== b.length || a.length < 5) return false;
+      let diffs = 0;
+      for (let i = 0; i < a.length; i++) {{
+        if (a[i] !== b[i]) diffs += 1;
+        if (diffs > 1) return false;
+      }}
+      return diffs <= 1;
+    }}
+
+    function drawTrackingOverlay(tracks, nowMs, vw, vh) {{
+      ctx.lineWidth = Math.max(3, Math.round(vw / 240));
+      const fontSize = Math.max(15, Math.round(vw / 34));
+      ctx.font = `bold ${{fontSize}}px sans-serif`;
+      for (const t of tracks) {{
+        if (!t.consensusText) continue;
+        const ageMs = nowMs - t.lastSeenPerfMs;
+        if (ageMs > 850) continue;
+        const fade = ageMs <= 500 ? 1.0 : Math.max(0.15, 1.0 - (ageMs - 500) / 350);
+        const dtSec = Math.min(0.4, Math.max(0, (nowMs - t.lastCapturePerfMs) / 1000));
+        const bw = t.bbox.x_max - t.bbox.x_min;
+        const bh = t.bbox.y_max - t.bbox.y_min;
+        const bx = Math.max(0, Math.min(vw - bw, t.bbox.x_min + t.vx * dtSec));
+        const by = Math.max(0, Math.min(vh - bh, t.bbox.y_min + t.vy * dtSec));
+        ctx.save();
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = "#22c55e";
+        ctx.strokeRect(bx, by, bw, bh);
+        const cLen = Math.max(8, Math.min(20, bw * 0.18));
+        ctx.lineWidth = Math.max(4, Math.round(vw / 180));
+        ctx.beginPath();
+        ctx.moveTo(bx, by + cLen);
+        ctx.lineTo(bx, by);
+        ctx.lineTo(bx + cLen, by);
+        ctx.moveTo(bx + bw - cLen, by);
+        ctx.lineTo(bx + bw, by);
+        ctx.lineTo(bx + bw, by + cLen);
+        ctx.moveTo(bx, by + bh - cLen);
+        ctx.lineTo(bx, by + bh);
+        ctx.lineTo(bx + cLen, by + bh);
+        ctx.moveTo(bx + bw - cLen, by + bh);
+        ctx.lineTo(bx + bw, by + bh);
+        ctx.lineTo(bx + bw, by + bh - cLen);
+        ctx.stroke();
+        const pct = Math.round(t.consensusConf * 100);
+        const label = `${{t.consensusText}} (${{pct}}%)`;
+        const boxH = fontSize + 10;
+        const textW = ctx.measureText(label).width + 18;
+        const labelY = by > boxH + 6 ? by - boxH - 4 : by + bh + 4;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.fillRect(bx, labelY, textW, boxH);
+        ctx.fillStyle = "#22c55e";
+        ctx.fillRect(bx, labelY, 5, boxH);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillText(label, bx + 11, labelY + fontSize + 1);
+        ctx.restore();
+      }}
+    }}
+
+    function renderLiveVideoDetections(nowMs) {{
+      const visibleTracks = liveVideoTracks.filter(
+        (t) => t.confirmed || t.consensusConf >= 0.35
+      );
+      const activeCount = visibleTracks.filter(
+        (t) => nowMs - t.lastSeenPerfMs <= 900
+      ).length;
+      const confirmedCount = visibleTracks.filter((t) => t.confirmed).length;
+      scanSummaryPill.textContent = `${{confirmedCount}} detected | ${{activeCount}} active`;
+      if (visibleTracks.length === 0) {{
+        platesContainer.innerHTML =
+          '<div class="meta">Scanning playing video for license plates...</div>';
+        return;
+      }}
+      const ordered = visibleTracks
+        .slice()
+        .sort((a, b) => b.lastSeenPerfMs - a.lastSeenPerfMs);
+      platesContainer.innerHTML = ordered
+        .map((t) => {{
+          const pct = Math.round(t.consensusConf * 100);
+          const isActive = nowMs - t.lastSeenPerfMs <= 900;
+          const cardCls = isActive ? "plate-card plate-card-live" : "plate-card";
+          const validCls = t.isValidFormat ? "valid-ok" : "valid-warn";
+          const validTxt = t.isValidFormat ? "VALID" : "REVIEW";
+          const liveBadge = isActive ? '<span class="tracking-badge">TRACKING</span>' : "";
+          const timeStamp = formatVideoTime(t.lastVideoTime);
+          return `
+          <div class="${{cardCls}}">
+            <div>
+              <div style="margin-bottom:6px;">
+                <span class="detected-badge">DETECTED</span>
+                ${{liveBadge}}
+                <span class="meta" style="margin-left:6px;">@ ${{timeStamp}}</span>
+              </div>
+              <div class="plate-visual">
+                <span class="plate-eu-band">${{t.countryCode}}</span>
+                <span class="plate-number">${{t.consensusText}}</span>
+              </div>
+              <div class="meta">
+                ${{t.totalVotes}} frames
+                <span class="valid-pill ${{validCls}}">${{validTxt}}</span>
+              </div>
+            </div>
+            <div style="text-align:right;">
+              <span class="badge">${{pct}}%</span>
+              <div class="conf-track"><div class="conf-fill" style="width:${{pct}}%"></div></div>
+            </div>
+          </div>
+        `;
+        }})
+        .join("");
+    }}
+
+    function matchAndUpdateLiveTracks(plates, scaleX, scaleY, capturePerfMs, captureVideoTime) {{
+      const usedTrackIds = new Set();
+      for (const p of plates) {{
+        const sb = {{
+          x_min: p.bbox.x_min * scaleX,
+          y_min: p.bbox.y_min * scaleY,
+          x_max: p.bbox.x_max * scaleX,
+          y_max: p.bbox.y_max * scaleY,
+        }};
+        const area = Math.max(1, (sb.x_max - sb.x_min) * (sb.y_max - sb.y_min));
+        const cx = (sb.x_min + sb.x_max) * 0.5;
+        const cy = (sb.y_min + sb.y_max) * 0.5;
+        const diagDet = Math.hypot(sb.x_max - sb.x_min, sb.y_max - sb.y_min);
+
+        let bestTrack = null;
+        let bestScore = 0;
+        for (const t of liveVideoTracks) {{
+          if (usedTrackIds.has(t.id)) continue;
+          if (capturePerfMs - t.lastSeenPerfMs > 1800) continue;
+          const dtSec = Math.max(0, (capturePerfMs - t.lastCapturePerfMs) / 1000);
+          const predBox = {{
+            x_min: t.bbox.x_min + t.vx * dtSec,
+            y_min: t.bbox.y_min + t.vy * dtSec,
+            x_max: t.bbox.x_max + t.vx * dtSec,
+            y_max: t.bbox.y_max + t.vy * dtSec,
+          }};
+          const iou = boxIoU(predBox, sb);
+          const pcx = (predBox.x_min + predBox.x_max) * 0.5;
+          const pcy = (predBox.y_min + predBox.y_max) * 0.5;
+          const dist = Math.hypot(cx - pcx, cy - pcy);
+          const diagTrack = Math.hypot(
+            t.bbox.x_max - t.bbox.x_min,
+            t.bbox.y_max - t.bbox.y_min
+          );
+          const avgDiag = Math.max(1, (diagDet + diagTrack) * 0.5);
+          const distRatio = dist / avgDiag;
+          const tArea = Math.max(
+            1,
+            (t.bbox.x_max - t.bbox.x_min) * (t.bbox.y_max - t.bbox.y_min)
+          );
+          const areaRatio = Math.max(area, tArea) / Math.min(area, tArea);
+
+          let score = 0;
+          if (iou >= 0.15) {{
+            score = 1.0 + iou;
+          }} else if (isNearPlateText(t.consensusText, p.plate_text) && distRatio <= 3.5) {{
+            score = 0.92;
+          }} else if (distRatio <= 2.2 && areaRatio <= 4.0) {{
+            score = Math.max(0.05, 0.9 - distRatio / 3.2);
+          }}
+          if (score > bestScore) {{
+            bestScore = score;
+            bestTrack = t;
+          }}
+        }}
+
+        if (bestTrack === null) {{
+          bestTrack = {{
+            id: liveTrackNextId++,
+            bbox: sb,
+            vx: 0,
+            vy: 0,
+            votesByText: {{}},
+            totalVotes: 0,
+            consensusText: p.plate_text,
+            consensusConf: p.combined_confidence,
+            isValidFormat: Boolean(p.is_valid_format),
+            countryCode: p.country_code || "TR",
+            confirmed: false,
+            lastCapturePerfMs: capturePerfMs,
+            lastSeenPerfMs: capturePerfMs,
+            lastVideoTime: captureVideoTime,
+          }};
+          liveVideoTracks.push(bestTrack);
+        }} else {{
+          const dtSec = Math.max(0.05, (capturePerfMs - bestTrack.lastCapturePerfMs) / 1000);
+          const prevCx = (bestTrack.bbox.x_min + bestTrack.bbox.x_max) * 0.5;
+          const prevCy = (bestTrack.bbox.y_min + bestTrack.bbox.y_max) * 0.5;
+          const instVx = (cx - prevCx) / dtSec;
+          const instVy = (cy - prevCy) / dtSec;
+          bestTrack.vx = 0.6 * instVx + 0.4 * bestTrack.vx;
+          bestTrack.vy = 0.6 * instVy + 0.4 * bestTrack.vy;
+          bestTrack.bbox = {{
+            x_min: 0.72 * sb.x_min + 0.28 * bestTrack.bbox.x_min,
+            y_min: 0.72 * sb.y_min + 0.28 * bestTrack.bbox.y_min,
+            x_max: 0.72 * sb.x_max + 0.28 * bestTrack.bbox.x_max,
+            y_max: 0.72 * sb.y_max + 0.28 * bestTrack.bbox.y_max,
+          }};
+          bestTrack.lastCapturePerfMs = capturePerfMs;
+          bestTrack.lastSeenPerfMs = capturePerfMs;
+          bestTrack.lastVideoTime = captureVideoTime;
+        }}
+        usedTrackIds.add(bestTrack.id);
+
+        const areaWeight = Math.min(4.0, Math.max(0.5, Math.sqrt(area) / 40.0));
+        const validBonus = p.is_valid_format ? 1.5 : 1.0;
+        const voteWeight = Math.max(1e-4, p.combined_confidence) * validBonus * areaWeight;
+        const existing = bestTrack.votesByText[p.plate_text] || {{
+          score: 0,
+          confSum: 0,
+          count: 0,
+          isValid: Boolean(p.is_valid_format),
+          country: p.country_code || "TR",
+        }};
+        existing.score += voteWeight;
+        existing.confSum += p.combined_confidence;
+        existing.count += 1;
+        existing.isValid = Boolean(p.is_valid_format);
+        existing.country = p.country_code || existing.country;
+        bestTrack.votesByText[p.plate_text] = existing;
+        bestTrack.totalVotes += 1;
+
+        let winnerText = bestTrack.consensusText;
+        let winnerEntry = existing;
+        let bestVoteScore = -1;
+        for (const [txt, entry] of Object.entries(bestTrack.votesByText)) {{
+          if (entry.score > bestVoteScore) {{
+            bestVoteScore = entry.score;
+            winnerText = txt;
+            winnerEntry = entry;
+          }}
+        }}
+        bestTrack.consensusText = winnerText;
+        bestTrack.consensusConf = Math.min(
+          1,
+          Math.max(0, winnerEntry.confSum / Math.max(1, winnerEntry.count))
+        );
+        bestTrack.isValidFormat = winnerEntry.isValid;
+        bestTrack.countryCode = winnerEntry.country;
+        if (
+          (bestTrack.isValidFormat && bestTrack.consensusConf >= 0.45)
+          || (bestTrack.totalVotes >= 2 && bestTrack.consensusConf >= 0.55)
+          || bestTrack.consensusConf >= 0.72
+        ) {{
+          bestTrack.confirmed = true;
+        }}
+      }}
+
+      renderLiveVideoDetections(capturePerfMs);
+      const newlyConfirmed = liveVideoTracks.filter(
+        (t) => t.confirmed && !liveWatchlistCheckedPlates.has(t.consensusText)
+      );
+      if (newlyConfirmed.length > 0) {{
+        newlyConfirmed.forEach((t) => liveWatchlistCheckedPlates.add(t.consensusText));
+        checkWatchlistMatches(
+          newlyConfirmed.map((t) => ({{
+            plate_text: t.consensusText,
+            country_code: t.countryCode,
+          }}))
+        );
+      }}
+    }}
+
+    function drawCurrentVideoFrameWithOverlay() {{
+      const vw = hiddenVideo.videoWidth;
+      const vh = hiddenVideo.videoHeight;
+      if (!vw || !vh) return;
+      canvasPlaceholder.classList.add("hidden");
+      if (previewCanvas.width !== vw || previewCanvas.height !== vh) {{
+        previewCanvas.width = vw;
+        previewCanvas.height = vh;
+      }}
+      ctx.drawImage(hiddenVideo, 0, 0, vw, vh);
+      drawTrackingOverlay(liveVideoTracks, performance.now(), vw, vh);
+      updateVideoSeekReadout();
+    }}
+
+    function renderLiveVideoFrame() {{
+      if (!liveVideoPlaying) return;
+      drawCurrentVideoFrameWithOverlay();
+      if (!hiddenVideo.paused && !hiddenVideo.ended) {{
+        liveVideoRafId = requestAnimationFrame(renderLiveVideoFrame);
+      }}
+    }}
+
+    async function runLiveVideoInferenceLoop() {{
+      if (liveInferenceActive) return;
+      liveInferenceActive = true;
+      try {{
+        while (liveVideoPlaying && !hiddenVideo.paused && !hiddenVideo.ended) {{
+          const tickStart = performance.now();
+          const vw = hiddenVideo.videoWidth;
+          const vh = hiddenVideo.videoHeight;
+          let waitMs = 120;
+          if (vw > 1 && vh > 1) {{
+            const maxW = 1280;
+            const targetW = vw > maxW ? maxW : vw;
+            const targetH = Math.max(2, Math.round((vh * targetW) / vw));
+            liveCaptureCanvas.width = targetW;
+            liveCaptureCanvas.height = targetH;
+            liveCaptureCtx.drawImage(hiddenVideo, 0, 0, targetW, targetH);
+            const b64 = liveCaptureCanvas.toDataURL("image/jpeg", 0.85).split(",")[1];
+            const captureVideoTime = hiddenVideo.currentTime || 0;
+            const country = countrySelect.value ? countrySelect.value : null;
+            try {{
+              const resp = await fetch("/v1/predict", {{
+                method: "POST",
+                headers: {{ "Content-Type": "application/json" }},
+                body: JSON.stringify({{
+                  image_base64: b64,
+                  mime_type: "image/jpeg",
+                  country_code: country,
+                }}),
+              }});
+              if (resp.status === 429) {{
+                waitMs = 350;
+              }} else if (resp.ok) {{
+                const data = await resp.json();
+                rawJson.textContent = JSON.stringify(data, null, 2);
+                const scaleX = vw / targetW;
+                const scaleY = vh / targetH;
+                matchAndUpdateLiveTracks(
+                  data.plates || [],
+                  scaleX,
+                  scaleY,
+                  tickStart,
+                  captureVideoTime
+                );
+              }}
+            }} catch (_err) {{}}
+          }}
+          const elapsed = performance.now() - tickStart;
+          const remaining = Math.max(20, waitMs - elapsed);
+          await new Promise((resolve) => setTimeout(resolve, remaining));
+        }}
+      }} finally {{
+        liveInferenceActive = false;
+      }}
+    }}
+
+    function stopLiveVideoPlayback() {{
+      liveVideoPlaying = false;
+      if (liveVideoRafId !== null) {{
+        cancelAnimationFrame(liveVideoRafId);
+        liveVideoRafId = null;
+      }}
+      if (!hiddenVideo.paused) {{
+        hiddenVideo.pause();
+      }}
+    }}
+
+    videoInput.addEventListener("change", () => {{
+      if (!videoInput.files || videoInput.files.length === 0) return;
+      stopLiveVideoPlayback();
+      if (videoObjectUrl) {{
+        URL.revokeObjectURL(videoObjectUrl);
+        videoObjectUrl = null;
+      }}
+      liveVideoTracks = [];
+      liveTrackNextId = 1;
+      liveWatchlistCheckedPlates = new Set();
+      wlAlertBanner.classList.add("hidden");
+      const file = videoInput.files[0];
+      videoObjectUrl = URL.createObjectURL(file);
+      hiddenVideo.src = videoObjectUrl;
+      hiddenVideo.playbackRate = parseFloat(videoSpeedSelect.value || "1");
+      hiddenVideo.onloadeddata = () => {{
+        drawCurrentVideoFrameWithOverlay();
+        statusMsg.textContent = `Loaded video: ${{file.name}}. Click Play & Track Live.`;
+        scanSummaryPill.textContent = "Video Ready";
+      }};
+    }});
+
+    videoSpeedSelect.addEventListener("change", () => {{
+      hiddenVideo.playbackRate = parseFloat(videoSpeedSelect.value || "1");
+    }});
+
+    videoSeekBar.addEventListener("input", () => {{
+      if (!Number.isFinite(hiddenVideo.duration) || hiddenVideo.duration <= 0) return;
+      hiddenVideo.currentTime = (parseFloat(videoSeekBar.value) / 1000) * hiddenVideo.duration;
+      hiddenVideo.onseeked = () => {{
+        drawCurrentVideoFrameWithOverlay();
+      }};
+    }});
+
+    playTrackVideoBtn.addEventListener("click", async () => {{
+      if (!videoInput.files || videoInput.files.length === 0) {{
+        statusMsg.textContent = "Please select a video file first.";
+        return;
+      }}
+      if (hiddenVideo.ended) {{
+        hiddenVideo.currentTime = 0;
+      }}
+      hiddenVideo.playbackRate = parseFloat(videoSpeedSelect.value || "1");
+      try {{
+        await hiddenVideo.play();
+      }} catch (_err) {{
+        statusMsg.textContent = "Unable to play selected video in browser.";
+        return;
+      }}
+      liveVideoPlaying = true;
+      statusMsg.textContent = "Playing video with live plate tracking...";
+      liveVideoRafId = requestAnimationFrame(renderLiveVideoFrame);
+      runLiveVideoInferenceLoop();
+    }});
+
+    pauseVideoBtn.addEventListener("click", () => {{
+      stopLiveVideoPlayback();
+      drawCurrentVideoFrameWithOverlay();
+      statusMsg.textContent = "Video paused.";
+    }});
+
+    restartVideoBtn.addEventListener("click", async () => {{
+      if (!videoInput.files || videoInput.files.length === 0) {{
+        statusMsg.textContent = "Please select a video file first.";
+        return;
+      }}
+      stopLiveVideoPlayback();
+      liveVideoTracks = [];
+      liveTrackNextId = 1;
+      liveWatchlistCheckedPlates = new Set();
+      wlAlertBanner.classList.add("hidden");
+      platesContainer.innerHTML =
+        '<div class="meta">Scanning playing video for license plates...</div>';
+      hiddenVideo.currentTime = 0;
+      playTrackVideoBtn.click();
+    }});
+
+    hiddenVideo.addEventListener("ended", () => {{
+      stopLiveVideoPlayback();
+      drawCurrentVideoFrameWithOverlay();
+      renderLiveVideoDetections(performance.now());
+      statusMsg.textContent = `Video completed (${{liveVideoTracks.length}} plate track(s)).`;
+      loadAuditSummary();
+      loadRecentAudit();
+      loadActiveLearningQueue();
+      loadRuntimeTelemetry();
     }});
 
     scanVideoBtn.addEventListener("click", async () => {{
