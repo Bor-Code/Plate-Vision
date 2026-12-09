@@ -49,25 +49,30 @@ def render_scanner_html(
   <title>{safe_title}</title>
   <style>
     :root {{
-      --bg: #f7f8fa;
+      --bg: #dfe5ee;
+      --header-bg: #0f172a;
+      --header-border: #2563eb;
       --surface: #ffffff;
-      --surface-subtle: #f3f4f6;
-      --surface-hover: #f9fafb;
-      --border: #e5e7eb;
-      --border-strong: #d1d5db;
-      --ink: #111827;
-      --muted: #6b7280;
-      --brand: #111827;
-      --accent: #4f46e5;
-      --accent-soft: rgba(79, 70, 229, 0.14);
-      --ok-bg: #ecfdf5;
-      --ok-ink: #047857;
-      --warn-bg: #fffbeb;
-      --warn-ink: #b45309;
-      --err-bg: #fef2f2;
-      --err-ink: #b91c1c;
+      --surface-header: #f1f5f9;
+      --surface-subtle: #e9eef5;
+      --surface-hover: #f8fafc;
+      --stage-bg: #0f172a;
+      --border: #cbd5e1;
+      --border-strong: #94a3b8;
+      --ink: #0f172a;
+      --muted: #475569;
+      --brand: #0f172a;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --accent-soft: rgba(37, 99, 235, 0.18);
+      --ok-bg: #d1fae5;
+      --ok-ink: #065f46;
+      --warn-bg: #fef3c7;
+      --warn-ink: #92400e;
+      --err-bg: #fee2e2;
+      --err-ink: #991b1b;
       --radius: 12px;
-      --shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 20px rgba(15, 23, 42, 0.03);
+      --shadow: 0 4px 14px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.06);
     }}
     * {{ box-sizing: border-box; }}
     html, body {{
@@ -89,16 +94,17 @@ def render_scanner_html(
       position: sticky;
       top: 0;
       z-index: 20;
-      min-height: 58px;
+      min-height: 60px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
       padding: 10px 28px;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(10px);
-      border-bottom: 1px solid var(--border);
+      background: var(--header-bg);
+      color: #f8fafc;
+      border-bottom: 3px solid var(--header-border);
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.24);
     }}
     .brand {{
       display: flex;
@@ -107,29 +113,30 @@ def render_scanner_html(
       gap: 10px;
     }}
     .brand-logo {{
-      width: 30px;
-      height: 30px;
+      width: 32px;
+      height: 32px;
       border-radius: 8px;
-      background: #111827;
+      background: var(--accent);
       color: #ffffff;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       font-weight: 800;
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       letter-spacing: 0.04em;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4);
     }}
     .brand h1 {{
       margin: 0;
-      font-size: 1rem;
+      font-size: 1.02rem;
       font-weight: 700;
       letter-spacing: -0.02em;
-      color: var(--ink);
+      color: #ffffff;
     }}
     .version-tag {{
       font-size: 0.78rem;
-      font-weight: 500;
-      color: var(--muted);
+      font-weight: 600;
+      color: #94a3b8;
     }}
     .badge {{
       padding: 3px 10px;
@@ -137,25 +144,35 @@ def render_scanner_html(
       font-size: 0.75rem;
       font-weight: 600;
       background: var(--surface-subtle);
-      color: var(--muted);
+      color: var(--ink);
       border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+    }}
+    .header-chip {{
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: #1e293b;
+      color: #cbd5e1;
+      border: 1px solid #334155;
       font-variant-numeric: tabular-nums;
     }}
     .status-pill {{
       padding: 3px 10px;
       border-radius: 999px;
-      font-size: 0.75rem;
-      font-weight: 600;
+      font-size: 0.74rem;
+      font-weight: 700;
     }}
-    .status-ok {{ background: var(--ok-bg); color: var(--ok-ink); }}
-    .status-warn {{ background: var(--warn-bg); color: var(--warn-ink); }}
+    .status-ok {{ background: #10b981; color: #022c22; }}
+    .status-warn {{ background: #f59e0b; color: #451a03; }}
     .view-nav {{
       display: inline-flex;
       gap: 4px;
       padding: 4px;
       border-radius: 10px;
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
+      background: #1e293b;
+      border: 1px solid #334155;
       flex-wrap: wrap;
     }}
     .view-nav-btn {{
@@ -163,16 +180,20 @@ def render_scanner_html(
       border-radius: 7px;
       border: none;
       background: transparent;
-      color: var(--muted);
-      font-size: 0.84rem;
+      color: #cbd5e1;
+      font-size: 0.83rem;
       font-weight: 600;
       cursor: pointer;
-      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+      transition: background 0.15s ease, color 0.15s ease;
+    }}
+    .view-nav-btn:hover {{
+      color: #ffffff;
+      background: #273549;
     }}
     .view-nav-btn.active {{
-      background: var(--surface);
-      color: var(--ink);
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: 0 1px 4px rgba(37, 99, 235, 0.45);
     }}
     .nav-actions {{
       display: flex;
@@ -181,22 +202,24 @@ def render_scanner_html(
       flex-wrap: wrap;
     }}
     a.btn-link {{
-      color: var(--muted);
+      color: #cbd5e1;
       text-decoration: none;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 600;
       padding: 5px 10px;
       border-radius: 8px;
-      border: 1px solid transparent;
-      transition: color 0.15s ease, background 0.15s ease;
+      border: 1px solid #334155;
+      background: #1e293b;
+      transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
     }}
     a.btn-link:hover {{
-      color: var(--ink);
-      background: var(--surface-subtle);
+      color: #ffffff;
+      background: #334155;
+      border-color: #475569;
     }}
     main.dashboard {{
-      max-width: 1320px;
-      margin: 24px auto 40px;
+      max-width: 1380px;
+      margin: 22px auto 36px;
       padding: 0 24px;
       display: flex;
       flex-direction: column;
@@ -211,56 +234,55 @@ def render_scanner_html(
     .kpi-grid {{
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
-      overflow: hidden;
+      gap: 14px;
     }}
     .kpi-card {{
-      padding: 14px 20px;
-      border-right: 1px solid var(--border);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
     }}
-    .kpi-card:last-child {{ border-right: none; }}
     .kpi-label {{
       font-size: 0.72rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
-      font-weight: 600;
+      font-weight: 700;
     }}
     .kpi-value {{
       margin-top: 4px;
-      font-size: 1.4rem;
-      font-weight: 700;
+      font-size: 1.5rem;
+      font-weight: 800;
       color: var(--ink);
       font-variant-numeric: tabular-nums;
       letter-spacing: -0.02em;
     }}
     .kpi-sub {{
       margin-top: 2px;
-      font-size: 0.76rem;
+      font-size: 0.78rem;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
     }}
     .workspace-grid {{
       display: grid;
-      grid-template-columns: 1.45fr 1fr;
-      gap: 24px;
+      grid-template-columns: minmax(0, 1.55fr) minmax(350px, 0.95fr);
+      gap: 20px;
       align-items: start;
     }}
     .modules-grid {{
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 24px;
+      gap: 20px;
       align-items: start;
     }}
     .card {{
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 22px;
       box-shadow: var(--shadow);
+      overflow: hidden;
     }}
     .card-header {{
       display: flex;
@@ -268,8 +290,8 @@ def render_scanner_html(
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 16px;
-      padding-bottom: 12px;
+      padding: 14px 20px;
+      background: var(--surface-header);
       border-bottom: 1px solid var(--border);
     }}
     .card-header h2, .card-header h3 {{
@@ -278,6 +300,19 @@ def render_scanner_html(
       font-weight: 700;
       letter-spacing: -0.015em;
       color: var(--ink);
+    }}
+    .card-body {{
+      padding: 18px 20px 20px;
+    }}
+    .summary-pill {{
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: #dbeafe;
+      color: #1e40af;
+      border: 1px solid #bfdbfe;
+      font-variant-numeric: tabular-nums;
     }}
     .tabs {{
       display: inline-flex;
@@ -289,7 +324,7 @@ def render_scanner_html(
       flex-wrap: wrap;
     }}
     .tab-btn {{
-      padding: 6px 13px;
+      padding: 6px 14px;
       border-radius: 6px;
       border: none;
       background: transparent;
@@ -297,12 +332,23 @@ def render_scanner_html(
       cursor: pointer;
       font-weight: 600;
       font-size: 0.83rem;
-      transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+      transition: background 0.15s ease, color 0.15s ease;
+    }}
+    .tab-btn:hover {{
+      color: var(--ink);
     }}
     .tab-btn.active {{
-      background: var(--surface);
+      background: var(--header-bg);
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.2);
+    }}
+    .inline-select {{
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 700;
       color: var(--ink);
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
     }}
     .controls-row {{
       display: flex;
@@ -311,9 +357,15 @@ def render_scanner_html(
       align-items: center;
       margin-bottom: 14px;
     }}
+    .upload-action-row {{
+      display: flex;
+      gap: 12px;
+      align-items: stretch;
+      margin-bottom: 14px;
+    }}
     label {{
       font-size: 0.78rem;
-      font-weight: 600;
+      font-weight: 700;
       color: var(--muted);
       display: flex;
       flex-direction: column;
@@ -325,7 +377,8 @@ def render_scanner_html(
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink);
-      font-size: 0.86rem;
+      font-size: 0.85rem;
+      font-weight: 500;
       outline: none;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }}
@@ -336,77 +389,133 @@ def render_scanner_html(
     .alert-banner {{
       padding: 10px 14px;
       border-radius: 10px;
-      border: 1px solid #fecaca;
+      border: 1px solid #fca5a5;
       background: var(--err-bg);
       color: var(--err-ink);
-      font-weight: 600;
+      font-weight: 700;
       font-size: 0.86rem;
       margin-bottom: 12px;
     }}
-    button.primary, button.secondary, button.danger {{
-      padding: 8px 15px;
+    .status-bar {{
+      padding: 10px 12px;
       border-radius: 8px;
+      background: var(--surface-header);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      font-size: 0.82rem;
       font-weight: 600;
+      color: var(--ink);
+    }}
+    button.primary, button.secondary, button.danger {{
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-weight: 700;
       font-size: 0.84rem;
       cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease;
     }}
     button.primary {{
-      border: 1px solid #111827;
-      background: var(--brand);
+      border: 1px solid var(--accent-hover);
+      background: var(--accent);
       color: #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
     }}
-    button.primary:hover {{ background: #1f2937; }}
+    button.primary:hover {{ background: var(--accent-hover); }}
     button.secondary {{
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--ink);
     }}
-    button.secondary:hover {{ background: var(--surface-hover); }}
+    button.secondary:hover {{ background: var(--surface-header); }}
     button.danger {{
-      border: 1px solid #fecaca;
-      background: var(--surface);
+      border: 1px solid #fca5a5;
+      background: var(--err-bg);
       color: var(--err-ink);
     }}
-    button.danger:hover {{ background: var(--err-bg); }}
+    button.danger:hover {{ background: #fecaca; }}
     .drop-zone {{
-      border: 1.5px dashed var(--border-strong);
+      flex: 1;
+      border: 2px dashed #64748b;
       border-radius: 10px;
-      padding: 26px 18px;
-      text-align: center;
+      padding: 14px 16px;
       cursor: pointer;
       background: var(--surface-hover);
       transition: border-color 0.15s ease, background 0.15s ease;
-      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+    }}
+    .drop-icon {{
+      width: 38px;
+      height: 38px;
+      flex-shrink: 0;
+      border-radius: 9px;
+      background: #dbeafe;
+      color: var(--accent);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }}
+    .drop-copy {{
       display: flex;
       flex-direction: column;
-      align-items: center;
-      gap: 6px;
+      gap: 2px;
+      min-width: 0;
     }}
     .drop-zone p {{
       margin: 0;
-      font-size: 0.88rem;
-      font-weight: 600;
+      font-size: 0.86rem;
+      font-weight: 700;
       color: var(--ink);
     }}
     .drop-zone small {{
       color: var(--muted);
-      font-size: 0.77rem;
+      font-size: 0.76rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }}
     .drop-zone.dragover, .drop-zone:hover {{
       border-color: var(--accent);
-      background: #f5f7ff;
+      background: #eff6ff;
+    }}
+    .scan-cta {{
+      min-width: 175px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }}
     .canvas-frame {{
-      background: var(--surface-subtle);
-      border: 1px solid var(--border);
+      position: relative;
+      background: var(--stage-bg);
+      border: 1px solid #1e293b;
       border-radius: 10px;
-      padding: 8px;
-      margin-top: 8px;
+      padding: 10px;
+      min-height: 380px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
     }}
+    .canvas-placeholder {{
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #94a3b8;
+      font-size: 0.86rem;
+      font-weight: 600;
+      pointer-events: none;
+      text-align: center;
+      padding: 16px;
+    }}
+    .canvas-placeholder.hidden {{ display: none; }}
     canvas {{
       width: 100%;
-      max-height: 400px;
+      max-height: 480px;
       object-fit: contain;
       display: block;
       border-radius: 6px;
@@ -416,62 +525,89 @@ def render_scanner_html(
       max-height: 280px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: #111827;
+      background: #0f172a;
     }}
     .hidden {{ display: none; }}
     .plate-card {{
       border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
       background: var(--surface-hover);
       border-radius: 10px;
-      padding: 12px 14px;
-      margin-bottom: 10px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+    }}
+    .plate-empty {{
+      border: 1px dashed var(--border-strong);
+      background: var(--surface-hover);
+      border-radius: 10px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
     }}
     .plate-visual {{
       display: inline-flex;
       align-items: stretch;
-      border: 1.5px solid #1f2937;
+      border: 2px solid #0f172a;
       border-radius: 6px;
       overflow: hidden;
       background: #ffffff;
-      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-      margin-bottom: 6px;
+      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.14);
+      margin-bottom: 7px;
+    }}
+    .plate-visual-muted {{
+      opacity: 0.55;
+      margin-bottom: 2px;
     }}
     .plate-eu-band {{
-      width: 24px;
+      width: 26px;
       background: #1d4ed8;
       color: #ffffff;
-      font-size: 0.65rem;
+      font-size: 0.66rem;
       font-weight: 800;
       display: flex;
       align-items: flex-end;
       justify-content: center;
-      padding-bottom: 4px;
+      padding-bottom: 5px;
       letter-spacing: 0.02em;
     }}
     .plate-number {{
-      padding: 4px 12px;
+      padding: 5px 14px;
       font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
-      font-size: 1.2rem;
+      font-size: 1.35rem;
       font-weight: 800;
-      letter-spacing: 0.08em;
-      color: #111827;
+      letter-spacing: 0.09em;
+      color: #0f172a;
       font-variant-numeric: tabular-nums;
     }}
-    .conf-track {{
-      width: 82px;
-      height: 5px;
+    .valid-pill {{
+      display: inline-block;
+      padding: 2px 8px;
       border-radius: 999px;
-      background: #e5e7eb;
-      margin-top: 6px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      margin-left: 6px;
+      text-transform: uppercase;
+    }}
+    .valid-ok {{ background: var(--ok-bg); color: var(--ok-ink); }}
+    .valid-warn {{ background: var(--warn-bg); color: var(--warn-ink); }}
+    .conf-track {{
+      width: 90px;
+      height: 6px;
+      border-radius: 999px;
+      background: #cbd5e1;
+      margin-top: 7px;
       overflow: hidden;
     }}
     .conf-fill {{
       height: 100%;
-      background: #111827;
+      background: var(--accent);
       border-radius: 999px;
     }}
     .meta {{
@@ -508,28 +644,28 @@ def render_scanner_html(
     .cat-vip {{ background: var(--warn-bg); color: var(--warn-ink); }}
     .cat-allowlist {{ background: var(--ok-bg); color: var(--ok-ink); }}
     details.tools-drawer, details.json-drawer {{
-      margin-top: 12px;
+      margin-top: 14px;
       border: 1px solid var(--border);
       border-radius: 10px;
-      background: var(--surface-hover);
-      padding: 8px 12px;
+      background: var(--surface-header);
+      padding: 9px 14px;
     }}
     details.tools-drawer summary, details.json-drawer summary {{
       cursor: pointer;
       font-size: 0.82rem;
-      font-weight: 600;
-      color: var(--muted);
+      font-weight: 700;
+      color: var(--ink);
     }}
-    details.tools-drawer .controls-row {{ margin-top: 10px; margin-bottom: 4px; }}
+    details.tools-drawer .controls-row {{ margin-top: 12px; margin-bottom: 4px; }}
     pre {{
-      background: #ffffff;
-      border: 1px solid var(--border);
+      background: #0f172a;
+      color: #e2e8f0;
+      border: 1px solid #334155;
       border-radius: 8px;
       padding: 12px;
       overflow-x: auto;
-      max-height: 220px;
+      max-height: 240px;
       font-size: 0.78rem;
-      color: var(--ink);
       margin: 10px 0 4px;
     }}
     .telemetry-strip {{
@@ -544,7 +680,6 @@ def render_scanner_html(
     }}
     @media (max-width: 1024px) {{
       .kpi-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }}
-      .kpi-card {{ border-bottom: 1px solid var(--border); }}
       .workspace-grid {{ grid-template-columns: 1fr; }}
     }}
     @media (max-width: 900px) {{
@@ -554,14 +689,16 @@ def render_scanner_html(
       header {{ padding: 12px 16px; }}
       main.dashboard {{ padding: 0 14px; margin: 16px auto 28px; }}
       .kpi-grid {{ grid-template-columns: 1fr; }}
-      .kpi-card {{ border-right: none; }}
-      .card {{ padding: 16px; }}
+      .card-header, .card-body {{ padding: 14px 16px; }}
+      .upload-action-row {{ flex-direction: column; }}
+      .scan-cta {{ width: 100%; min-height: 42px; }}
       .controls-row {{ flex-direction: column; align-items: stretch; }}
       .controls-row label, select, input[type="text"], input[type="number"],
       button.primary, button.secondary, button.danger {{
         width: 100%;
         min-height: 40px;
       }}
+      .canvas-frame {{ min-height: 240px; }}
       canvas {{ max-height: 260px; }}
     }}
   </style>
@@ -577,41 +714,17 @@ def render_scanner_html(
     <nav class="view-nav" aria-label="Workspace views">
       <button type="button" class="view-nav-btn active" data-view="scannerView">Scanner</button>
       <button type="button" class="view-nav-btn" data-view="operationsView">
-        History &amp; Watchlist
+        History &amp; Tools
       </button>
-      <button type="button" class="view-nav-btn" data-view="toolsView">Tools &amp; System</button>
     </nav>
     <div class="nav-actions">
-      <span id="runtimeInfoBadge" class="badge">Backend: ...</span>
+      <span id="runtimeInfoBadge" class="header-chip">Backend: ...</span>
       <a class="btn-link" href="/docs" target="_blank" rel="noopener">API Docs</a>
       <a class="btn-link" href="/metrics" target="_blank" rel="noopener">Metrics</a>
     </div>
   </header>
 
   <main class="dashboard">
-    <section id="kpiBar" class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Total Scans</div>
-        <div id="kpiTotalScans" class="kpi-value">0</div>
-        <div id="kpiUniquePlates" class="kpi-sub">0 unique plates</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Mean Latency</div>
-        <div id="kpiAvgLatency" class="kpi-value">0.0 ms</div>
-        <div id="kpiCacheRate" class="kpi-sub">Cache: --</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Watchlist Entries</div>
-        <div id="kpiWatchlistCount" class="kpi-value">0</div>
-        <div class="kpi-sub">Active rules</div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Active Learning</div>
-        <div id="kpiAlQueued" class="kpi-value">0</div>
-        <div id="kpiCountriesCount" class="kpi-sub">Countries: --</div>
-      </div>
-    </section>
-
     <div id="scannerView" class="view-panel">
       <section class="workspace-grid">
         <div class="card">
@@ -621,37 +734,83 @@ def render_scanner_html(
               <button type="button" class="tab-btn" data-tab="videoTab">Video Scan</button>
               <button type="button" class="tab-btn" data-tab="cameraTab">Webcam</button>
             </div>
-            <label>
-              Country Profile
+            <label class="inline-select">
+              Country
               <select id="countryCode">
                 {options_html}
               </select>
             </label>
           </div>
 
-          <div id="imageTab" class="tab-panel">
-            <div id="dropZone" class="drop-zone">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4f46e5"
-                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
-              <p>Drop a vehicle image here or click to select</p>
-              <small>Supports PNG, JPG, and WEBP</small>
-              <input
-                id="imageInput"
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                class="hidden"
-              >
+          <div class="card-body">
+            <div id="imageTab" class="tab-panel">
+              <div class="upload-action-row">
+                <div id="dropZone" class="drop-zone">
+                  <span class="drop-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                  </span>
+                  <div class="drop-copy">
+                    <p>Select or drop vehicle image</p>
+                    <small id="dropZoneSub">Supports PNG, JPG, and WEBP</small>
+                  </div>
+                  <input
+                    id="imageInput"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    class="hidden"
+                  >
+                </div>
+                <button id="scanImageBtn" type="button" class="primary scan-cta">
+                  Scan Selected Image
+                </button>
+              </div>
             </div>
-            <div class="controls-row">
-              <button id="scanImageBtn" type="button" class="primary">Scan Selected Image</button>
-              <span id="qualityBanner" class="meta"></span>
+
+            <div id="videoTab" class="tab-panel hidden">
+              <div class="controls-row">
+                <label>
+                  Video File (.mp4, .avi, .mov, .webm)
+                  <input id="videoInput" type="file" accept="video/*">
+                </label>
+                <label>
+                  Max Sample Frames (1-16)
+                  <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
+                </label>
+                <button id="scanVideoBtn" type="button" class="primary">Scan Video Frames</button>
+              </div>
+              <video id="hiddenVideo" class="hidden" muted playsinline></video>
             </div>
+
+            <div id="cameraTab" class="tab-panel hidden">
+              <video id="webcamVideo" autoplay muted playsinline></video>
+              <div class="controls-row" style="margin-top: 12px;">
+                <label>
+                  Auto-Scan Interval (ms)
+                  <input id="camIntervalMs" type="number" min="300" max="10000" value="1500">
+                </label>
+                <button id="startCamBtn" type="button" class="secondary">Start Camera</button>
+                <button id="captureCamBtn" type="button" class="primary">Capture and Scan</button>
+                <button id="autoCamBtn" type="button" class="secondary">Start Auto-Scan</button>
+                <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
+              </div>
+            </div>
+
+            <div class="canvas-frame">
+              <div id="canvasPlaceholder" class="canvas-placeholder">
+                <span>Optical Preview Stage</span>
+                <small>Vehicle image or camera frame will appear here with detections</small>
+              </div>
+              <canvas id="previewCanvas" width="640" height="360"></canvas>
+            </div>
+
             <details class="tools-drawer">
-              <summary>More Tools (Quality, Annotation &amp; Redaction)</summary>
+              <summary>Image Tools: Quality, Annotation &amp; Redaction</summary>
               <div class="controls-row">
                 <button id="checkQualityBtn" type="button" class="secondary">Check Quality</button>
                 <button id="annotateImageBtn" type="button" class="secondary">
@@ -667,61 +826,63 @@ def render_scanner_html(
                   Download Redacted PNG
                 </button>
               </div>
+              <div id="qualityBanner" class="meta"></div>
             </details>
-          </div>
-
-          <div id="videoTab" class="tab-panel hidden">
-            <div class="controls-row">
-              <label>
-                Video File (.mp4, .avi, .mov, .webm)
-                <input id="videoInput" type="file" accept="video/*">
-              </label>
-              <label>
-                Max Sample Frames (1-16)
-                <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
-              </label>
-            </div>
-            <div class="controls-row">
-              <button id="scanVideoBtn" type="button" class="primary">Scan Video Frames</button>
-            </div>
-            <video id="hiddenVideo" class="hidden" muted playsinline></video>
-          </div>
-
-          <div id="cameraTab" class="tab-panel hidden">
-            <video id="webcamVideo" autoplay muted playsinline></video>
-            <div class="controls-row" style="margin-top: 12px;">
-              <label>
-                Auto-Scan Interval (ms)
-                <input id="camIntervalMs" type="number" min="300" max="10000" value="1500">
-              </label>
-              <button id="startCamBtn" type="button" class="secondary">Start Camera</button>
-              <button id="captureCamBtn" type="button" class="primary">Capture and Scan</button>
-              <button id="autoCamBtn" type="button" class="secondary">Start Auto-Scan</button>
-              <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
-            </div>
-          </div>
-
-          <div class="canvas-frame">
-            <canvas id="previewCanvas" width="640" height="360"></canvas>
           </div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <h2>Scan Results</h2>
+            <span id="scanSummaryPill" class="summary-pill">Ready</span>
           </div>
-          <div id="wlAlertBanner" class="alert-banner hidden"></div>
-          <div id="statusMsg" class="meta">Select an image, video, or camera frame to scan.</div>
-          <div id="platesContainer" style="margin-top: 14px;"></div>
-          <details class="json-drawer">
-            <summary>Raw JSON Response</summary>
-            <pre id="rawJson">{{}}</pre>
-          </details>
+          <div class="card-body">
+            <div id="wlAlertBanner" class="alert-banner hidden"></div>
+            <div id="statusMsg" class="status-bar">
+              Select an image, video, or camera frame to scan.
+            </div>
+            <div id="platesContainer" style="margin-top: 14px;">
+              <div class="plate-empty">
+                <div class="plate-visual plate-visual-muted">
+                  <span class="plate-eu-band">TR</span>
+                  <span class="plate-number">-- --- --</span>
+                </div>
+                <div class="meta">Detected license plates will appear here after scanning.</div>
+              </div>
+            </div>
+            <details class="json-drawer">
+              <summary>Raw JSON Response</summary>
+              <pre id="rawJson">{{}}</pre>
+            </details>
+          </div>
         </div>
       </section>
     </div>
 
     <div id="operationsView" class="view-panel hidden">
+      <section id="kpiBar" class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Scans</div>
+          <div id="kpiTotalScans" class="kpi-value">0</div>
+          <div id="kpiUniquePlates" class="kpi-sub">0 unique plates</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Mean Latency</div>
+          <div id="kpiAvgLatency" class="kpi-value">0.0 ms</div>
+          <div id="kpiCacheRate" class="kpi-sub">Cache: --</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Watchlist Entries</div>
+          <div id="kpiWatchlistCount" class="kpi-value">0</div>
+          <div class="kpi-sub">Active rules</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Learning</div>
+          <div id="kpiAlQueued" class="kpi-value">0</div>
+          <div id="kpiCountriesCount" class="kpi-sub">Countries: --</div>
+        </div>
+      </section>
+
       <section class="modules-grid">
         <div class="card">
           <div class="card-header">
@@ -733,15 +894,17 @@ def render_scanner_html(
               <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
             </div>
           </div>
-          <div id="auditSummaryStrip" class="meta" style="margin-bottom: 10px;">
-            Total: 0 | Unique: 0 | Avg latency: 0.0 ms
+          <div class="card-body">
+            <div id="auditSummaryStrip" class="meta" style="margin-bottom: 10px;">
+              Total: 0 | Unique: 0 | Avg latency: 0.0 ms
+            </div>
+            <div class="controls-row">
+              <input id="auditSearchPlate" type="text" placeholder="Search plate (e.g. 34ABC)">
+              <button id="searchAuditBtn" type="button" class="secondary">Search</button>
+              <button id="clearAuditSearchBtn" type="button" class="secondary">Clear</button>
+            </div>
+            <div id="auditList" class="meta scroll-list">Loading...</div>
           </div>
-          <div class="controls-row">
-            <input id="auditSearchPlate" type="text" placeholder="Search plate (e.g. 34ABC)">
-            <button id="searchAuditBtn" type="button" class="secondary">Search</button>
-            <button id="clearAuditSearchBtn" type="button" class="secondary">Clear</button>
-          </div>
-          <div id="auditList" class="meta scroll-list">Loading...</div>
         </div>
 
         <div class="card">
@@ -749,24 +912,22 @@ def render_scanner_html(
             <h3>Watchlist Management</h3>
             <button id="refreshWlBtn" type="button" class="secondary">Refresh</button>
           </div>
-          <div class="controls-row">
-            <input id="wlPlate" type="text" placeholder="34ABC123">
-            <select id="wlCategory">
-              <option value="stolen">stolen</option>
-              <option value="blocklist">blocklist</option>
-              <option value="vip">vip</option>
-              <option value="allowlist">allowlist</option>
-            </select>
-            <input id="wlNote" type="text" placeholder="Note (optional)">
-            <button id="addWlBtn" type="button" class="primary">Add Entry</button>
+          <div class="card-body">
+            <div class="controls-row">
+              <input id="wlPlate" type="text" placeholder="34ABC123">
+              <select id="wlCategory">
+                <option value="stolen">stolen</option>
+                <option value="blocklist">blocklist</option>
+                <option value="vip">vip</option>
+                <option value="allowlist">allowlist</option>
+              </select>
+              <input id="wlNote" type="text" placeholder="Note (optional)">
+              <button id="addWlBtn" type="button" class="primary">Add Entry</button>
+            </div>
+            <div id="wlList" class="meta scroll-list">Loading watchlist...</div>
           </div>
-          <div id="wlList" class="meta scroll-list">Loading watchlist...</div>
         </div>
-      </section>
-    </div>
 
-    <div id="toolsView" class="view-panel hidden">
-      <section class="modules-grid">
         <div class="card">
           <div class="card-header">
             <h3>Active Learning Queue</h3>
@@ -775,23 +936,29 @@ def render_scanner_html(
               <button id="clearAlBtn" type="button" class="danger">Clear Queue</button>
             </div>
           </div>
-          <div id="alQueueSummary" class="meta" style="margin-bottom: 10px;">Queued: 0</div>
-          <div id="alQueueList" class="meta scroll-list">No hard examples queued.</div>
+          <div class="card-body">
+            <div id="alQueueSummary" class="meta" style="margin-bottom: 10px;">Queued: 0</div>
+            <div id="alQueueList" class="meta scroll-list">No hard examples queued.</div>
+          </div>
         </div>
 
         <div class="card">
           <div class="card-header">
             <h3>Plate Format Validator &amp; Telemetry</h3>
           </div>
-          <div class="controls-row">
-            <input id="validatorPlateInput" type="text" placeholder="34 A8C 123">
-            <button id="validatePlateBtn" type="button" class="secondary">Validate</button>
-            <button id="detectCountryBtn" type="button" class="primary">Auto-Detect Country</button>
-          </div>
-          <div id="validatorResult" class="meta" style="margin-bottom: 8px;"></div>
-          <div class="telemetry-strip">
-            <span id="runtimeMetricsStrip" class="meta">Requests: 0 | Cache: disabled</span>
-            <button id="clearCacheBtn" type="button" class="secondary">Clear Cache</button>
+          <div class="card-body">
+            <div class="controls-row">
+              <input id="validatorPlateInput" type="text" placeholder="34 A8C 123">
+              <button id="validatePlateBtn" type="button" class="secondary">Validate</button>
+              <button id="detectCountryBtn" type="button" class="primary">
+                Auto-Detect Country
+              </button>
+            </div>
+            <div id="validatorResult" class="meta" style="margin-bottom: 8px;"></div>
+            <div class="telemetry-strip">
+              <span id="runtimeMetricsStrip" class="meta">Requests: 0 | Cache: disabled</span>
+              <button id="clearCacheBtn" type="button" class="secondary">Clear Cache</button>
+            </div>
           </div>
         </div>
       </section>
@@ -801,6 +968,7 @@ def render_scanner_html(
   <script>
     const readyPill = document.getElementById("readyPill");
     const runtimeInfoBadge = document.getElementById("runtimeInfoBadge");
+    const scanSummaryPill = document.getElementById("scanSummaryPill");
     const kpiTotalScans = document.getElementById("kpiTotalScans");
     const kpiUniquePlates = document.getElementById("kpiUniquePlates");
     const kpiAvgLatency = document.getElementById("kpiAvgLatency");
@@ -812,6 +980,7 @@ def render_scanner_html(
     const clearCacheBtn = document.getElementById("clearCacheBtn");
     const countrySelect = document.getElementById("countryCode");
     const dropZone = document.getElementById("dropZone");
+    const dropZoneSub = document.getElementById("dropZoneSub");
     const imageInput = document.getElementById("imageInput");
     const scanImageBtn = document.getElementById("scanImageBtn");
     const checkQualityBtn = document.getElementById("checkQualityBtn");
@@ -831,6 +1000,7 @@ def render_scanner_html(
     const autoCamBtn = document.getElementById("autoCamBtn");
     const stopCamBtn = document.getElementById("stopCamBtn");
     const previewCanvas = document.getElementById("previewCanvas");
+    const canvasPlaceholder = document.getElementById("canvasPlaceholder");
     const ctx = previewCanvas.getContext("2d");
     const wlAlertBanner = document.getElementById("wlAlertBanner");
     const statusMsg = document.getElementById("statusMsg");
@@ -1082,6 +1252,7 @@ def render_scanner_html(
     }}
 
     function drawImageWithDetections(imgSource, plates) {{
+      canvasPlaceholder.classList.add("hidden");
       const width = imgSource.videoWidth || imgSource.naturalWidth || imgSource.width || 640;
       const height = imgSource.videoHeight || imgSource.naturalHeight || imgSource.height || 360;
       previewCanvas.width = width;
@@ -1093,12 +1264,12 @@ def render_scanner_html(
       ctx.font = `bold ${{Math.max(14, Math.round(width / 34))}}px sans-serif`;
       plates.forEach((p) => {{
         const b = p.bbox;
-        ctx.strokeStyle = "#16a34a";
+        ctx.strokeStyle = "#22c55e";
         ctx.strokeRect(b.x_min, b.y_min, b.x_max - b.x_min, b.y_max - b.y_min);
         const label = `${{p.plate_text}} (${{Math.round(p.combined_confidence * 100)}}%)`;
         const textWidth = ctx.measureText(label).width + 10;
         const labelY = Math.max(20, b.y_min - 6);
-        ctx.fillStyle = "rgba(17, 24, 39, 0.9)";
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
         ctx.fillRect(b.x_min, labelY - 20, textWidth, 24);
         ctx.fillStyle = "#ffffff";
         ctx.fillText(label, b.x_min + 5, labelY - 3);
@@ -1110,6 +1281,7 @@ def render_scanner_html(
       rawJson.textContent = JSON.stringify(data, null, 2);
       const plates = data.plates || [];
       const ms = data.latency_ms.toFixed(2);
+      scanSummaryPill.textContent = `${{plates.length}} plate(s) | ${{ms}} ms`;
       statusMsg.textContent = `Detected ${{plates.length}} plate(s) in ${{ms}} ms.`;
       if (plates.length === 0) {{
         platesContainer.innerHTML = '<div class="meta">No plates detected above threshold.</div>';
@@ -1118,6 +1290,8 @@ def render_scanner_html(
       platesContainer.innerHTML = plates.map((p) => {{
         const pct = Math.round(p.combined_confidence * 100);
         const code = p.country_code || "TR";
+        const validClass = p.is_valid_format ? "valid-ok" : "valid-warn";
+        const validLabel = p.is_valid_format ? "VALID" : "REVIEW";
         return `
         <div class="plate-card">
           <div>
@@ -1126,7 +1300,8 @@ def render_scanner_html(
               <span class="plate-number">${{p.plate_text}}</span>
             </div>
             <div class="meta">
-              Raw: ${{p.raw_text}} | Valid: ${{p.is_valid_format}}
+              Raw: ${{p.raw_text}}
+              <span class="valid-pill ${{validClass}}">${{validLabel}}</span>
             </div>
           </div>
           <div style="text-align:right;">
@@ -1141,6 +1316,7 @@ def render_scanner_html(
     function renderVideoResult(data) {{
       rawJson.textContent = JSON.stringify(data, null, 2);
       const tracks = data.final_tracks || [];
+      scanSummaryPill.textContent = `${{tracks.length}} track(s)`;
       statusMsg.textContent =
         `Processed ${{data.frames_processed}} frames, tracked ${{data.unique_tracks}} plate(s).`;
       if (tracks.length === 0) {{
@@ -1171,6 +1347,7 @@ def render_scanner_html(
 
     function handleImageFile(file) {{
       selectedImageFile = file;
+      dropZoneSub.textContent = `Selected: ${{file.name}}`;
       statusMsg.textContent = `Selected image: ${{file.name}}. Click Scan Selected Image.`;
       const reader = new FileReader();
       reader.onload = () => {{
@@ -1295,6 +1472,7 @@ def render_scanner_html(
         i.onload = () => resolve(i);
         i.src = lastRedactedDataUrl;
       }});
+      canvasPlaceholder.classList.add("hidden");
       previewCanvas.width = redactedImg.naturalWidth;
       previewCanvas.height = redactedImg.naturalHeight;
       ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
@@ -1343,6 +1521,7 @@ def render_scanner_html(
         }});
         octx.drawImage(hiddenVideo, 0, 0, offscreen.width, offscreen.height);
         if (i === 0) {{
+          canvasPlaceholder.classList.add("hidden");
           previewCanvas.width = offscreen.width;
           previewCanvas.height = offscreen.height;
           ctx.drawImage(offscreen, 0, 0);
@@ -1400,6 +1579,7 @@ def render_scanner_html(
       if (!webcamVideo.videoWidth || scanBusy) return;
       scanBusy = true;
       try {{
+        canvasPlaceholder.classList.add("hidden");
         previewCanvas.width = webcamVideo.videoWidth;
         previewCanvas.height = webcamVideo.videoHeight;
         ctx.drawImage(webcamVideo, 0, 0);
@@ -1533,6 +1713,7 @@ def render_scanner_html(
         i.onload = () => resolve(i);
         i.src = dataUrl;
       }});
+      canvasPlaceholder.classList.add("hidden");
       previewCanvas.width = annImg.naturalWidth;
       previewCanvas.height = annImg.naturalHeight;
       ctx.clearRect(0, 0, previewCanvas.width, previewCanvas.height);
