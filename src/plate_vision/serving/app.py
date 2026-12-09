@@ -1122,6 +1122,7 @@ def create_app(
                     frame_index=idx,
                     timestamp_ms=round((idx * 1000.0) / fps, 4),
                     image_bytes=raw_bytes,
+                    country_code=frame_req.country_code,
                 )
             )
         return frame_inputs

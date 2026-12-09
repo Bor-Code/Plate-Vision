@@ -1,3 +1,4 @@
+import math
 from collections import defaultdict, deque
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,6 +12,7 @@ class VoteObservation(BaseModel):
     plate_text: str
     confidence: float = Field(ge=0.0, le=1.0)
     is_valid_format: bool
+    area_weight: float = Field(default=1.0, gt=0.0)
 
 
 class StabilizedTrackPrediction(BaseModel):
@@ -50,11 +52,14 @@ class TemporalVoter:
         prediction: PlatePredictionResult,
     ) -> StabilizedTrackPrediction:
         buf = self._history[track_id]
+        area = max(1.0, prediction.bbox.width * prediction.bbox.height)
+        area_weight = min(4.0, max(0.5, math.sqrt(area) / 40.0))
         buf.append(
             VoteObservation(
                 plate_text=prediction.plate_text,
                 confidence=prediction.combined_confidence,
                 is_valid_format=prediction.is_valid_format,
+                area_weight=round(area_weight, 6),
             )
         )
         return self.get_consensus(track_id)
@@ -73,7 +78,7 @@ class TemporalVoter:
         for obs in buf:
             text = obs.plate_text
             multiplier = self.valid_format_bonus if obs.is_valid_format else 1.0
-            weighted_scores[text] += max(1e-4, obs.confidence) * multiplier
+            weighted_scores[text] += max(1e-4, obs.confidence) * multiplier * obs.area_weight
             raw_conf_sums[text] += obs.confidence
             counts[text] += 1
             validity_map[text] = obs.is_valid_format
