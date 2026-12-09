@@ -2,7 +2,8 @@ param(
     [ValidateSet("menu", "all", "api", "demo", "check")]
     [string]$Mode = "menu",
     [int]$Port = 8000,
-    [switch]$NoBrowser
+    [switch]$NoBrowser,
+    [switch]$NoReload
 )
 
 $ErrorActionPreference = "Stop"
@@ -164,6 +165,13 @@ function Test-FastAlprInstalled {
 }
 
 function Start-ApiServer {
+    $srcDir = Join-Path $RepoRoot "src"
+    if ([string]::IsNullOrWhiteSpace($env:PYTHONPATH)) {
+        $env:PYTHONPATH = $srcDir
+    }
+    else {
+        $env:PYTHONPATH = "$srcDir;$($env:PYTHONPATH)"
+    }
     if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_INFERENCE_BACKEND)) {
         if (Test-FastAlprInstalled) {
             $env:PLATE_VISION_INFERENCE_BACKEND = "fast_alpr"
@@ -183,11 +191,12 @@ function Start-ApiServer {
         $env:PLATE_VISION_WATCHLIST_PATH = "artifacts/local_watchlist.json"
     }
     $activePort = Find-AvailablePort -StartPort $Port
+    $baseUrl = "http://127.0.0.1:$activePort"
     if ($activePort -ne $Port) {
         Write-Host ""
-        Write-Host "[INFO] Port $Port baska bir uygulama tarafindan kullaniliyor, bos port $activePort secildi." -ForegroundColor Yellow
+        Write-Host "[UYARI] Port $Port su anda baska bir sunucu tarafindan kullaniliyor (muhtemelen eski bir oturum)." -ForegroundColor Yellow
+        Write-Host "[UYARI] Yeni sunucu port $activePort uzerinde aciliyor. Tarayicida $baseUrl/ adresini acin veya port $Port uzerindeki eski sureci kapatin." -ForegroundColor Yellow
     }
-    $baseUrl = "http://127.0.0.1:$activePort"
     Write-Host ""
     Write-Host "[INFO] FastAPI servisi baslatiliyor: $baseUrl" -ForegroundColor Green
     Write-Host "  Web Tarayici : $baseUrl/"
@@ -202,7 +211,18 @@ function Start-ApiServer {
         Start-Process powershell -WindowStyle Hidden -ArgumentList @("-NoProfile", "-Command", $browserCmd) | Out-Null
     }
 
-    & (Get-VenvExe "uvicorn.exe") "plate_vision.serving.app:create_app" "--factory" "--host" "127.0.0.1" "--port" "$activePort"
+    $uvicornArgs = @(
+        "plate_vision.serving.app:create_app",
+        "--factory",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "$activePort"
+    )
+    if (-not $NoReload) {
+        $uvicornArgs += @("--reload", "--reload-dir", $srcDir)
+    }
+    & (Get-VenvExe "uvicorn.exe") @uvicornArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Uvicorn sunucusu hata kodu ile sonlandi: $LASTEXITCODE"
     }
