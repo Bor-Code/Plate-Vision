@@ -1,3 +1,6 @@
+from fastapi.testclient import TestClient
+
+from plate_vision.serving.app import create_app
 from plate_vision.serving.ui import DEFAULT_UI_COUNTRY_CODES, render_scanner_html
 
 
@@ -34,3 +37,13 @@ def test_render_scanner_html_selects_first_country_when_tr_absent() -> None:
     html_text = render_scanner_html(country_codes=("de", "fr"))
     assert '<option value="DE" selected>DE</option>' in html_text
     assert '<option value="FR">FR</option>' in html_text
+
+
+def test_root_ui_endpoint_sets_no_cache_headers_and_serves_light_theme() -> None:
+    response = TestClient(create_app()).get("/")
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+    assert "no-cache" in response.headers["cache-control"]
+    assert response.headers["pragma"] == "no-cache"
+    assert "--bg: #f7f8fa;" in response.text
+    assert 'class="view-nav"' in response.text

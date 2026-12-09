@@ -725,7 +725,14 @@ def create_app(
             version=__version__,
             country_codes=DEFAULT_PROFILE_REGISTRY.available_codes(),
         )
-        return HTMLResponse(content=html_content, status_code=200)
+        return HTMLResponse(
+            content=html_content,
+            status_code=200,
+            headers={
+                "Cache-Control": "no-store, no-cache, must-revalidate",
+                "Pragma": "no-cache",
+            },
+        )
 
     @app.get("/healthz", response_model=HealthStatusResponse)
     async def healthz() -> HealthStatusResponse:
