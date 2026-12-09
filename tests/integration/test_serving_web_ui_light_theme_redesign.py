@@ -10,15 +10,16 @@ def test_serving_web_ui_light_corporate_theme_and_workspace_tabs() -> None:
     assert resp.status_code == 200
     body = resp.text
     for expected in (
-        "--bg: #f7f8fa;",
+        "--bg: #dfe5ee;",
+        "--header-bg: #0f172a;",
         "--surface: #ffffff;",
         'class="view-nav"',
         'data-view="scannerView"',
         'data-view="operationsView"',
-        'data-view="toolsView"',
         'id="scannerView"',
         'id="operationsView"',
-        'id="toolsView"',
+        'id="scanSummaryPill"',
+        'id="canvasPlaceholder"',
         ".plate-visual",
         ".plate-eu-band",
         'details class="tools-drawer"',

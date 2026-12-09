@@ -45,5 +45,7 @@ def test_root_ui_endpoint_sets_no_cache_headers_and_serves_light_theme() -> None
     assert "no-store" in response.headers["cache-control"]
     assert "no-cache" in response.headers["cache-control"]
     assert response.headers["pragma"] == "no-cache"
-    assert "--bg: #f7f8fa;" in response.text
+    assert "--bg: #dfe5ee;" in response.text
+    assert "--header-bg: #0f172a;" in response.text
+    assert 'class="plate-visual"' in response.text
     assert 'class="view-nav"' in response.text
