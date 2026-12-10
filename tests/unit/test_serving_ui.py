@@ -61,5 +61,7 @@ def test_render_scanner_html_exposes_live_video_tracking_controls() -> None:
         'id="videoSpeedSelect"',
         "requestAnimationFrame",
         "renderLiveVideoDetections",
+        "runSyncedVideoPlayback",
+        "/v1/predict/frame",
     ):
         assert expected in html_text

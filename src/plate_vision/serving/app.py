@@ -36,6 +36,7 @@ from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.pipeline.runner import (
     PipelineInferenceResult,
     PlatePipelineProtocol,
+    PlatePredictionResult,
     PlateVisionPipeline,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry, WatchlistMatcher
@@ -222,6 +223,42 @@ def _decode_base64_payload(
             },
         )
     return raw
+
+
+def _filter_video_frame_plates(
+    plates: tuple[PlatePredictionResult, ...],
+    *,
+    image_width: int,
+    image_height: int,
+    min_confidence: float,
+    min_detector_confidence: float,
+    min_plate_width: float,
+    min_plate_height: float,
+    min_plate_length: int,
+) -> tuple[PlatePredictionResult, ...]:
+    kept: list[PlatePredictionResult] = []
+    edge_margin = 2.0
+    max_x = float(image_width) - edge_margin
+    max_y = float(image_height) - edge_margin
+    for plate in plates:
+        if plate.detection_confidence < min_detector_confidence:
+            continue
+        if plate.combined_confidence < min_confidence:
+            continue
+        if plate.bbox.width < min_plate_width or plate.bbox.height < min_plate_height:
+            continue
+        if not plate.is_valid_format and len(plate.plate_text) < min_plate_length:
+            continue
+        is_edge_clipped = (
+            plate.bbox.x_min <= edge_margin
+            or plate.bbox.y_min <= edge_margin
+            or plate.bbox.x_max >= max_x
+            or plate.bbox.y_max >= max_y
+        )
+        if not plate.is_valid_format and is_edge_clipped:
+            continue
+        kept.append(plate)
+    return tuple(kept)
 
 
 def load_pipeline_from_config(config: ServingConfig) -> PlatePipelineProtocol:
@@ -852,6 +889,80 @@ def create_app(
             plates_detected=len(result.plates),
         )
         return result
+
+    @app.post("/v1/predict/frame", response_model=PipelineInferenceResult)
+    async def predict_video_frame(
+        request: Request,
+        country_code: str | None = None,
+        min_confidence: float = 0.45,
+        min_detector_confidence: float = 0.38,
+        min_plate_width: float = 28.0,
+        min_plate_height: float = 10.0,
+        min_plate_length: int = 5,
+    ) -> PipelineInferenceResult:
+        if not 0.0 <= min_confidence <= 1.0:
+            raise InvalidInputError(
+                "min_confidence must be in [0.0, 1.0]",
+                details={"min_confidence": min_confidence},
+            )
+        if not 0.0 <= min_detector_confidence <= 1.0:
+            raise InvalidInputError(
+                "min_detector_confidence must be in [0.0, 1.0]",
+                details={"min_detector_confidence": min_detector_confidence},
+            )
+        if min_plate_width < 0.0 or min_plate_height < 0.0:
+            raise InvalidInputError(
+                "min_plate_width and min_plate_height must be >= 0.0",
+                details={
+                    "min_plate_width": min_plate_width,
+                    "min_plate_height": min_plate_height,
+                },
+            )
+        if min_plate_length < 1:
+            raise InvalidInputError(
+                "min_plate_length must be >= 1",
+                details={"min_plate_length": min_plate_length},
+            )
+        raw_bytes = await request.body()
+        if not raw_bytes:
+            raise InvalidInputError("Frame payload must not be empty")
+        if len(raw_bytes) > active_config.max_payload_bytes:
+            raise InvalidInputError(
+                f"Payload size {len(raw_bytes)} exceeds limit {active_config.max_payload_bytes}",
+                details={
+                    "payload_bytes": len(raw_bytes),
+                    "max_payload_bytes": active_config.max_payload_bytes,
+                },
+            )
+        runner = _resolve_pipeline()
+        raw_result, _ = _predict_bytes_with_optional_country(
+            runner,
+            raw_bytes,
+            country_code,
+        )
+        filtered_plates = _filter_video_frame_plates(
+            raw_result.plates,
+            image_width=raw_result.image_width,
+            image_height=raw_result.image_height,
+            min_confidence=min_confidence,
+            min_detector_confidence=min_detector_confidence,
+            min_plate_width=min_plate_width,
+            min_plate_height=min_plate_height,
+            min_plate_length=min_plate_length,
+        )
+        filtered_result = PipelineInferenceResult(
+            plates=filtered_plates,
+            image_width=raw_result.image_width,
+            image_height=raw_result.image_height,
+            latency_ms=raw_result.latency_ms,
+        )
+        active_metrics.record_request(
+            route="/v1/predict/frame",
+            status_code=200,
+            latency_ms=filtered_result.latency_ms,
+            plates_detected=len(filtered_result.plates),
+        )
+        return filtered_result
 
     @app.post("/v1/predict/annotated", response_model=AnnotatedPredictResponse)
     async def predict_annotated_json(
