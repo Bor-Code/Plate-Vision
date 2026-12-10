@@ -662,6 +662,8 @@ def create_app(
         rpm_env = os.environ.get("PLATE_VISION_RATE_LIMIT_RPM", "").strip()
         if rpm_env.isdigit() and int(rpm_env) > 0:
             cfg_kwargs["rate_limit_requests_per_minute"] = int(rpm_env)
+        else:
+            cfg_kwargs["rate_limit_requests_per_minute"] = 3600
         active_config = ServingConfig(**cfg_kwargs)
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (

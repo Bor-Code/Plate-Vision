@@ -230,3 +230,19 @@ def test_predict_video_frame_fast_mode_and_rate_limit_rpm_env(
     )
     assert hq_resp.status_code == 200
     assert created_detectors[-1] == "yolo-v9-s-608-license-plate-end2end"
+
+
+def test_create_app_defaults_to_3600_rpm_when_env_unset(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("PLATE_VISION_RATE_LIMIT_RPM", raising=False)
+    app = create_app(pipeline=_StaticMixedPipeline())
+    client = TestClient(app)
+    raw_png = encode_grayscale_png([[128 for _ in range(320)] for _ in range(120)])
+    resp = client.post(
+        "/v1/predict/frame",
+        content=raw_png,
+        headers={"Content-Type": "image/png"},
+    )
+    assert resp.status_code == 200
+    assert resp.headers["x-ratelimit-remaining"] == "3599"
