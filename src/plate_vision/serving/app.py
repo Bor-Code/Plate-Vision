@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from starlette.concurrency import run_in_threadpool
 
 from plate_vision import __version__
 from plate_vision.config.schema import ServingConfig
@@ -22,6 +23,7 @@ from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRunti
 from plate_vision.pipeline.fast_alpr_backend import (
     DEFAULT_FAST_ALPR_DETECTOR_MODEL,
     DEFAULT_FAST_ALPR_OCR_MODEL,
+    DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
     FastAlprConfig,
     FastAlprPipeline,
     is_fast_alpr_available,
@@ -657,6 +659,9 @@ def create_app(
             cfg_kwargs["allowed_client_ips"] = tuple(
                 item.strip() for item in ips_env.split(",") if item.strip()
             )
+        rpm_env = os.environ.get("PLATE_VISION_RATE_LIMIT_RPM", "").strip()
+        if rpm_env.isdigit() and int(rpm_env) > 0:
+            cfg_kwargs["rate_limit_requests_per_minute"] = int(rpm_env)
         active_config = ServingConfig(**cfg_kwargs)
     active_metrics = metrics if metrics is not None else PrometheusMetricsRegistry()
     active_limiter = (
@@ -716,6 +721,7 @@ def create_app(
         active_learning_queue if active_learning_queue is not None else ActiveLearningQueue()
     )
     active_pipeline = pipeline
+    active_fast_video_pipeline: PlatePipelineProtocol | None = None
 
     app = FastAPI(
         title="Plate-Vision Inference Service",
@@ -753,6 +759,24 @@ def create_app(
             return active_pipeline
         active_pipeline = load_pipeline_from_config(active_config)
         return active_pipeline
+
+    def _resolve_video_frame_pipeline(*, fast_mode: bool) -> PlatePipelineProtocol:
+        nonlocal active_fast_video_pipeline
+        if not fast_mode or pipeline is not None or active_config.inference_backend != "fast_alpr":
+            return _resolve_pipeline()
+        if active_fast_video_pipeline is None:
+            fast_cfg = FastAlprConfig(
+                detector_model=DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
+                ocr_model=active_config.fast_alpr_ocr_model or DEFAULT_FAST_ALPR_OCR_MODEL,
+                detector_conf_thresh=0.35,
+                onnx_num_threads=6,
+            )
+            active_fast_video_pipeline = FastAlprPipeline(
+                config=fast_cfg,
+                max_payload_bytes=active_config.max_payload_bytes,
+                timeout_seconds=max(active_config.timeout_seconds, 15.0),
+            )
+        return active_fast_video_pipeline
 
     @app.get("/", response_class=HTMLResponse, include_in_schema=False)
     async def scanner_ui() -> HTMLResponse:
@@ -894,6 +918,7 @@ def create_app(
     async def predict_video_frame(
         request: Request,
         country_code: str | None = None,
+        fast_mode: bool = True,
         min_confidence: float = 0.45,
         min_detector_confidence: float = 0.38,
         min_plate_width: float = 28.0,
@@ -934,8 +959,9 @@ def create_app(
                     "max_payload_bytes": active_config.max_payload_bytes,
                 },
             )
-        runner = _resolve_pipeline()
-        raw_result, _ = _predict_bytes_with_optional_country(
+        runner = _resolve_video_frame_pipeline(fast_mode=fast_mode)
+        raw_result, _ = await run_in_threadpool(
+            _predict_bytes_with_optional_country,
             runner,
             raw_bytes,
             country_code,

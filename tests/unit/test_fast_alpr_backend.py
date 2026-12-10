@@ -7,6 +7,7 @@ from plate_vision.config.schema import ServingConfig
 from plate_vision.pipeline import (
     DEFAULT_FAST_ALPR_DETECTOR_MODEL,
     DEFAULT_FAST_ALPR_OCR_MODEL,
+    DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
     FastAlprConfig,
     FastAlprPipeline,
     PipelineInferenceResult,
@@ -153,6 +154,8 @@ def test_load_pipeline_from_config_selects_fast_alpr() -> None:
     assert cfg.fast_alpr_ocr_model == DEFAULT_FAST_ALPR_OCR_MODEL
     default_alpr_cfg = FastAlprConfig()
     assert default_alpr_cfg.detector_model == "yolo-v9-s-608-license-plate-end2end"
+    assert DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL == "yolo-v9-t-384-license-plate-end2end"
+    assert default_alpr_cfg.onnx_num_threads == 6
     assert default_alpr_cfg.ocr_model == "cct-s-v2-global-model"
     loaded = load_pipeline_from_config(cfg)
     assert isinstance(loaded, FastAlprPipeline)

@@ -1,6 +1,7 @@
 from plate_vision.pipeline.fast_alpr_backend import (
     DEFAULT_FAST_ALPR_DETECTOR_MODEL,
     DEFAULT_FAST_ALPR_OCR_MODEL,
+    DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
     FastAlprConfig,
     FastAlprPipeline,
     is_fast_alpr_available,
@@ -46,6 +47,7 @@ from plate_vision.pipeline.watchlist import (
 __all__ = [
     "DEFAULT_FAST_ALPR_DETECTOR_MODEL",
     "DEFAULT_FAST_ALPR_OCR_MODEL",
+    "DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL",
     "FastAlprConfig",
     "FastAlprPipeline",
     "ImageQualityReport",

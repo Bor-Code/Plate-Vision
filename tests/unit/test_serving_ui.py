@@ -63,5 +63,7 @@ def test_render_scanner_html_exposes_live_video_tracking_controls() -> None:
         "renderLiveVideoDetections",
         "runSyncedVideoPlayback",
         "/v1/predict/frame",
+        "fast_mode",
+        "createImageBitmap",
     ):
         assert expected in html_text
