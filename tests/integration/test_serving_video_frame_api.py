@@ -1,11 +1,16 @@
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from plate_vision.config.schema import ServingConfig
 from plate_vision.data.models import BoundingBox
 from plate_vision.data.synthetic import encode_grayscale_png
-from plate_vision.pipeline.fast_alpr_backend import FastAlprConfig, FastAlprPipeline
+from plate_vision.pipeline.fast_alpr_backend import (
+    DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
+    FastAlprConfig,
+    FastAlprPipeline,
+)
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.serving.app import create_app
 from plate_vision.utils.storage import (
@@ -168,7 +173,7 @@ def test_predict_video_frame_rejects_short_invalid_and_empty_payload() -> None:
 
     raw_png = encode_grayscale_png([[120 for _ in range(320)] for _ in range(120)])
     ok_resp = client.post(
-        "/v1/predict/frame",
+        "/v1/predict/frame?fast_mode=false",
         content=raw_png,
         headers={"Content-Type": "image/png"},
     )
@@ -176,3 +181,52 @@ def test_predict_video_frame_rejects_short_invalid_and_empty_payload() -> None:
     plates = ok_resp.json()["plates"]
     assert len(plates) == 1
     assert plates[0]["plate_text"] == "06ANK001"
+
+
+def test_predict_video_frame_fast_mode_and_rate_limit_rpm_env(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    created_detectors: list[str | None] = []
+
+    class _MockFastPipe(FastAlprPipeline):
+        def __init__(
+            self,
+            *,
+            config: FastAlprConfig | None = None,
+            max_payload_bytes: int = 10_485_760,
+            timeout_seconds: float = 15.0,
+        ) -> None:
+            assert config is not None
+            created_detectors.append(config.detector_model)
+            super().__init__(
+                config=config,
+                max_payload_bytes=max_payload_bytes,
+                timeout_seconds=timeout_seconds,
+                alpr_engine=_MixedVideoFrameEngine(),
+                image_decoder=lambda _raw: _FakeBgrImage(),
+            )
+
+    monkeypatch.setenv("PLATE_VISION_INFERENCE_BACKEND", "fast_alpr")
+    monkeypatch.setenv("PLATE_VISION_RATE_LIMIT_RPM", "3600")
+    monkeypatch.setattr("plate_vision.serving.app.FastAlprPipeline", _MockFastPipe)
+
+    app = create_app()
+    client = TestClient(app)
+    raw_png = encode_grayscale_png([[128 for _ in range(320)] for _ in range(120)])
+
+    fast_resp = client.post(
+        "/v1/predict/frame?fast_mode=true&country_code=TR",
+        content=raw_png,
+        headers={"Content-Type": "image/png"},
+    )
+    assert fast_resp.status_code == 200
+    assert fast_resp.headers["x-ratelimit-remaining"] == "3599"
+    assert created_detectors == [DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL]
+
+    hq_resp = client.post(
+        "/v1/predict/frame?fast_mode=false&country_code=TR",
+        content=raw_png,
+        headers={"Content-Type": "image/png"},
+    )
+    assert hq_resp.status_code == 200
+    assert created_detectors[-1] == "yolo-v9-s-608-license-plate-end2end"

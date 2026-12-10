@@ -1,5 +1,6 @@
 import importlib
 import importlib.util
+import os
 import time
 from collections.abc import Callable, Sequence
 from typing import Any, Final
@@ -24,6 +25,7 @@ from plate_vision.utils.storage import (
 )
 
 DEFAULT_FAST_ALPR_DETECTOR_MODEL: Final[str] = "yolo-v9-s-608-license-plate-end2end"
+DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL: Final[str] = "yolo-v9-t-384-license-plate-end2end"
 DEFAULT_FAST_ALPR_OCR_MODEL: Final[str] = "cct-s-v2-global-model"
 
 
@@ -34,6 +36,21 @@ class FastAlprConfig(BaseModel):
     ocr_model: str | None = Field(default=DEFAULT_FAST_ALPR_OCR_MODEL)
     detector_conf_thresh: float = Field(default=0.25, gt=0.0, le=1.0)
     country_code: str = Field(default="TR", min_length=2)
+    onnx_num_threads: int = Field(default=6, ge=0, le=64)
+
+
+def _build_onnx_session_options(num_threads: int) -> Any:
+    try:
+        ort = importlib.import_module("onnxruntime")
+    except Exception:
+        return None
+    opts = ort.SessionOptions()
+    opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+    opts.inter_op_num_threads = 1
+    if num_threads > 0:
+        cpu_count = os.cpu_count() or num_threads
+        opts.intra_op_num_threads = min(num_threads, max(1, cpu_count))
+    return opts
 
 
 def is_fast_alpr_available() -> bool:
@@ -94,6 +111,12 @@ class FastAlprPipeline:
             kwargs["detector_model"] = self.config.detector_model
         if self.config.ocr_model is not None:
             kwargs["ocr_model"] = self.config.ocr_model
+        det_opts = _build_onnx_session_options(self.config.onnx_num_threads)
+        ocr_opts = _build_onnx_session_options(self.config.onnx_num_threads)
+        if det_opts is not None:
+            kwargs["detector_sess_options"] = det_opts
+        if ocr_opts is not None:
+            kwargs["ocr_sess_options"] = ocr_opts
         try:
             self._alpr_engine = module.ALPR(**kwargs)
         except Exception as exc:
@@ -274,6 +297,7 @@ class FastAlprPipeline:
 __all__ = [
     "DEFAULT_FAST_ALPR_DETECTOR_MODEL",
     "DEFAULT_FAST_ALPR_OCR_MODEL",
+    "DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL",
     "FastAlprConfig",
     "FastAlprPipeline",
     "is_fast_alpr_available",
