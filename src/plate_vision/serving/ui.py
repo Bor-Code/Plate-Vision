@@ -842,9 +842,9 @@ def render_scanner_html(
                 <label>
                   Tracking Engine
                   <select id="videoSpeedSelect">
-                    <option value="fast:18" selected>Fast 15-20 FPS (Recommended)</option>
-                    <option value="fast:12">Balanced 12 FPS</option>
-                    <option value="hq:10">High-Res Accurate (s-608)</option>
+                    <option value="fast:10" selected>Smooth 30 FPS (Recommended)</option>
+                    <option value="fast:15">Ultra Tracking 30 FPS (15 Hz)</option>
+                    <option value="hq:6">High-Res Accurate (s-608)</option>
                   </select>
                 </label>
               </div>
@@ -1130,10 +1130,14 @@ def render_scanner_html(
     let liveVideoVfcId = null;
     let liveSessionToken = 0;
     let liveLastCapturedTime = -1;
+    let liveLastDetectTime = -1;
     let liveInFlightRequests = 0;
     let liveCaptureBusy = false;
     let liveFrameQueue = [];
     let liveDisplayedTimes = [];
+    let liveLastDetectMs = 0;
+    let liveLastPanelRenderTime = -1;
+    let liveLastKeyState = null;
     let liveTrackNextId = 1;
     let liveVideoTracks = [];
     let liveWatchlistCheckedPlates = new Set();
@@ -1928,6 +1932,7 @@ def render_scanner_html(
 
         if (bestTrack.isValidFormat || bestTrack.consensusText.length >= 5) {{
           frameOverlays.push({{
+            trackId: bestTrack.id,
             bbox: sb,
             text: bestTrack.consensusText,
             confidence: bestTrack.consensusConf,
@@ -1965,28 +1970,78 @@ def render_scanner_html(
     }}
 
     function parseVideoEngineConfig() {{
-      const parts = (videoSpeedSelect.value || "fast:18").split(":");
+      const parts = (videoSpeedSelect.value || "fast:10").split(":");
       const fastMode = parts[0] !== "hq";
-      const targetFps = Math.max(4, parseInt(parts[1] || "18", 10) || 18);
+      const detectHz = Math.max(2, parseInt(parts[1] || "10", 10) || 10);
       return {{
         fastMode,
-        targetFps,
-        minCaptureGapSec: 1.0 / targetFps,
-        maxCaptureWidth: fastMode ? 960 : 1280,
-        jpegQuality: fastMode ? 0.80 : 0.86,
+        detectHz,
+        detectGapSec: 1.0 / detectHz,
+        minFrameGapSec: 0.028,
+        bufferDelaySec: fastMode ? 0.18 : 0.36,
+        maxDisplayWidth: 1280,
+        maxCaptureWidth: fastMode ? 640 : 1024,
+        jpegQuality: fastMode ? 0.72 : 0.84,
       }};
     }}
 
-    async function snapshotVideoFrameBitmap(vw, vh) {{
+    function interpolateOverlays(prevOverlays, nextOverlays, alpha) {{
+      const t = Math.min(1, Math.max(0, alpha));
+      const prevList = prevOverlays || [];
+      const nextList = nextOverlays || [];
+      if (nextList.length === 0) {{
+        return t < 0.55 ? prevList : [];
+      }}
+      if (prevList.length === 0) {{
+        return t > 0.35 ? nextList : [];
+      }}
+      const nextById = new Map(nextList.map((item) => [item.trackId, item]));
+      const out = [];
+      const seenNext = new Set();
+      for (const a of prevList) {{
+        const b = nextById.get(a.trackId);
+        if (b) {{
+          seenNext.add(b.trackId);
+          out.push({{
+            trackId: b.trackId,
+            bbox: {{
+              x_min: a.bbox.x_min + (b.bbox.x_min - a.bbox.x_min) * t,
+              y_min: a.bbox.y_min + (b.bbox.y_min - a.bbox.y_min) * t,
+              x_max: a.bbox.x_max + (b.bbox.x_max - a.bbox.x_max) * t,
+              y_max: a.bbox.y_max + (b.bbox.y_max - a.bbox.y_max) * t,
+            }},
+            text: b.text,
+            confidence: b.confidence,
+            isValid: b.isValid,
+          }});
+        }} else if (t < 0.55) {{
+          out.push(a);
+        }}
+      }}
+      if (t > 0.45) {{
+        for (const b of nextList) {{
+          if (!seenNext.has(b.trackId)) {{
+            out.push(b);
+          }}
+        }}
+      }}
+      return out;
+    }}
+
+    async function snapshotVideoFrameBitmap(dispW, dispH) {{
       if (typeof createImageBitmap === "function") {{
         try {{
-          return await createImageBitmap(hiddenVideo);
+          return await createImageBitmap(hiddenVideo, {{
+            resizeWidth: dispW,
+            resizeHeight: dispH,
+            resizeQuality: "medium",
+          }});
         }} catch (_err) {{}}
       }}
       const snap = document.createElement("canvas");
-      snap.width = vw;
-      snap.height = vh;
-      snap.getContext("2d").drawImage(hiddenVideo, 0, 0, vw, vh);
+      snap.width = dispW;
+      snap.height = dispH;
+      snap.getContext("2d").drawImage(hiddenVideo, 0, 0, dispW, dispH);
       return snap;
     }}
 
@@ -1997,8 +2052,8 @@ def render_scanner_html(
     }}
 
     function pumpVideoInferenceQueue(sessionToken, fastMode) {{
-      while (liveVideoPlaying && sessionToken === liveSessionToken && liveInFlightRequests < 2) {{
-        const entry = liveFrameQueue.find((item) => !item.started);
+      while (liveVideoPlaying && sessionToken === liveSessionToken && liveInFlightRequests < 3) {{
+        const entry = liveFrameQueue.find((item) => item.isKey && !item.started);
         if (!entry) break;
         entry.started = true;
         liveInFlightRequests += 1;
@@ -2022,7 +2077,7 @@ def render_scanner_html(
             }});
             if (!liveVideoPlaying || sessionToken !== liveSessionToken) return;
             if (resp.status === 429) {{
-              await new Promise((resolve) => setTimeout(resolve, 250));
+              await new Promise((resolve) => setTimeout(resolve, 200));
               entry.started = false;
               return;
             }}
@@ -2047,12 +2102,6 @@ def render_scanner_html(
 
     async function captureVideoFrameForQueue(sessionToken, cfg) {{
       if (!liveVideoPlaying || sessionToken !== liveSessionToken || liveCaptureBusy) return;
-      if (liveFrameQueue.length >= 4) {{
-        if (!hiddenVideo.paused) {{
-          hiddenVideo.pause();
-        }}
-        return;
-      }}
       if (hiddenVideo.readyState < 2) return;
       const vw = hiddenVideo.videoWidth;
       const vh = hiddenVideo.videoHeight;
@@ -2060,47 +2109,100 @@ def render_scanner_html(
       const curTime = hiddenVideo.currentTime || 0;
       if (
         liveLastCapturedTime >= 0
-        && Math.abs(curTime - liveLastCapturedTime) < cfg.minCaptureGapSec * 0.85
+        && Math.abs(curTime - liveLastCapturedTime) < cfg.minFrameGapSec
         && !hiddenVideo.ended
       ) {{
         return;
       }}
-      liveCaptureBusy = true;
-      try {{
-        const maxW = cfg.maxCaptureWidth;
-        const targetW = vw > maxW ? maxW : vw;
-        const targetH = Math.max(2, Math.round((vh * targetW) / vw));
-        if (liveCaptureCanvas.width !== targetW || liveCaptureCanvas.height !== targetH) {{
-          liveCaptureCanvas.width = targetW;
-          liveCaptureCanvas.height = targetH;
-        }}
-        liveCaptureCtx.drawImage(hiddenVideo, 0, 0, targetW, targetH);
-        const [bitmap, blob] = await Promise.all([
-          snapshotVideoFrameBitmap(vw, vh),
-          canvasToJpegBlob(liveCaptureCanvas, cfg.jpegQuality),
-        ]);
-        if (!liveVideoPlaying || sessionToken !== liveSessionToken || !blob) {{
-          closeFrameBitmap(bitmap);
+      if (liveFrameQueue.length >= 18) {{
+        const dropIdx = liveFrameQueue.findIndex(
+          (item, idx) => idx > 0 && !item.isKey
+        );
+        if (dropIdx > 0) {{
+          const [dropped] = liveFrameQueue.splice(dropIdx, 1);
+          closeFrameBitmap(dropped.bitmap);
+        }} else {{
           return;
         }}
-        liveLastCapturedTime = curTime;
-        liveFrameQueue.push({{
-          bitmap,
-          videoTime: curTime,
-          vw,
-          vh,
-          scaleX: vw / targetW,
-          scaleY: vh / targetH,
-          blob,
-          started: false,
-          done: false,
-          plates: [],
-          latencyMs: 0,
-        }});
-        pumpVideoInferenceQueue(sessionToken, cfg.fastMode);
+      }}
+      liveCaptureBusy = true;
+      try {{
+        const dispW = vw > cfg.maxDisplayWidth ? cfg.maxDisplayWidth : vw;
+        const dispH = Math.max(2, Math.round((vh * dispW) / vw));
+        const isKey = (
+          liveLastDetectTime < 0
+          || Math.abs(curTime - liveLastDetectTime) >= cfg.detectGapSec * 0.9
+          || hiddenVideo.ended
+        );
+        if (isKey) {{
+          const infW = vw > cfg.maxCaptureWidth ? cfg.maxCaptureWidth : vw;
+          const infH = Math.max(2, Math.round((vh * infW) / vw));
+          if (liveCaptureCanvas.width !== infW || liveCaptureCanvas.height !== infH) {{
+            liveCaptureCanvas.width = infW;
+            liveCaptureCanvas.height = infH;
+          }}
+          liveCaptureCtx.drawImage(hiddenVideo, 0, 0, infW, infH);
+          const [bitmap, blob] = await Promise.all([
+            snapshotVideoFrameBitmap(dispW, dispH),
+            canvasToJpegBlob(liveCaptureCanvas, cfg.jpegQuality),
+          ]);
+          if (!liveVideoPlaying || sessionToken !== liveSessionToken || !blob) {{
+            closeFrameBitmap(bitmap);
+            return;
+          }}
+          liveLastCapturedTime = curTime;
+          liveLastDetectTime = curTime;
+          liveFrameQueue.push({{
+            bitmap,
+            videoTime: curTime,
+            dispW,
+            dispH,
+            scaleX: dispW / infW,
+            scaleY: dispH / infH,
+            isKey: true,
+            blob,
+            started: false,
+            done: false,
+            plates: [],
+            latencyMs: 0,
+            overlays: null,
+          }});
+          pumpVideoInferenceQueue(sessionToken, cfg.fastMode);
+        }} else {{
+          const bitmap = await snapshotVideoFrameBitmap(dispW, dispH);
+          if (!liveVideoPlaying || sessionToken !== liveSessionToken) {{
+            closeFrameBitmap(bitmap);
+            return;
+          }}
+          liveLastCapturedTime = curTime;
+          liveFrameQueue.push({{
+            bitmap,
+            videoTime: curTime,
+            dispW,
+            dispH,
+            isKey: false,
+            done: true,
+            overlays: null,
+          }});
+        }}
       }} finally {{
         liveCaptureBusy = false;
       }}
+    }}
+
+    function resolveNextKeyframeState() {{
+      const nextKey = liveFrameQueue.find((item) => item.isKey);
+      if (!nextKey || !nextKey.done) return null;
+      if (nextKey.overlays === null) {{
+        nextKey.overlays = matchAndUpdateLiveTracks(
+          nextKey.plates,
+          nextKey.scaleX,
+          nextKey.scaleY,
+          nextKey.videoTime
+        );
+        liveLastDetectMs = nextKey.latencyMs || liveLastDetectMs;
+      }}
+      return nextKey;
     }}
 
     async function runSyncedVideoPlayback(sessionToken) {{
@@ -2136,44 +2238,77 @@ def render_scanner_html(
         if (!liveVideoPlaying || sessionToken !== liveSessionToken) return;
         captureVideoFrameForQueue(sessionToken, cfg);
 
-        while (liveFrameQueue.length > 0 && liveFrameQueue[0].done) {{
-          const item = liveFrameQueue.shift();
-          const frameOverlays = matchAndUpdateLiveTracks(
-            item.plates,
-            item.scaleX,
-            item.scaleY,
-            item.videoTime
+        const nextKey = resolveNextKeyframeState();
+        const targetDisplayTime = Math.max(0, (hiddenVideo.currentTime || 0) - cfg.bufferDelaySec);
+        const head = liveFrameQueue[0];
+        if (head) {{
+          const pendingKeyAhead = liveFrameQueue.find(
+            (item) => item.isKey && !item.done && item.videoTime <= targetDisplayTime + 0.05
           );
-          canvasPlaceholder.classList.add("hidden");
-          if (previewCanvas.width !== item.vw || previewCanvas.height !== item.vh) {{
-            previewCanvas.width = item.vw;
-            previewCanvas.height = item.vh;
-          }}
-          ctx.drawImage(item.bitmap, 0, 0, item.vw, item.vh);
-          drawFrameSyncedOverlays(frameOverlays, item.vw, item.vh);
-          closeFrameBitmap(item.bitmap);
+          const dueByClock = head.videoTime <= targetDisplayTime || hiddenVideo.ended;
+          const headReady = (
+            head.done
+            && (!pendingKeyAhead || liveFrameQueue.length > 14 || hiddenVideo.ended)
+          );
+          if (dueByClock && headReady) {{
+            const item = liveFrameQueue.shift();
+            let frameOverlays = [];
+            let refreshPanel = false;
+            if (item.isKey) {{
+              if (item.overlays === null) {{
+                item.overlays = matchAndUpdateLiveTracks(
+                  item.plates,
+                  item.scaleX,
+                  item.scaleY,
+                  item.videoTime
+                );
+                liveLastDetectMs = item.latencyMs || liveLastDetectMs;
+              }}
+              frameOverlays = item.overlays;
+              liveLastKeyState = {{
+                videoTime: item.videoTime,
+                overlays: item.overlays,
+              }};
+              refreshPanel = true;
+            }} else if (liveLastKeyState && nextKey) {{
+              const span = Math.max(0.01, nextKey.videoTime - liveLastKeyState.videoTime);
+              const alpha = (item.videoTime - liveLastKeyState.videoTime) / span;
+              frameOverlays = interpolateOverlays(
+                liveLastKeyState.overlays,
+                nextKey.overlays,
+                alpha
+              );
+            }} else if (liveLastKeyState) {{
+              frameOverlays = liveLastKeyState.overlays;
+            }} else if (nextKey) {{
+              frameOverlays = nextKey.overlays;
+            }}
 
-          liveDisplayedTimes.push(nowMs);
-          while (liveDisplayedTimes.length > 0 && nowMs - liveDisplayedTimes[0] > 1000) {{
-            liveDisplayedTimes.shift();
-          }}
-          const fps = liveDisplayedTimes.length;
-          videoTimeLabel.textContent =
-            `${{formatVideoTime(item.videoTime)}} / ${{formatVideoTime(dur)}}`;
-          videoSeekBar.value = String(Math.round((item.videoTime / dur) * 1000));
-          renderLiveVideoDetections(item.videoTime);
-          statusMsg.textContent =
-            `Live ${{fps.toFixed(1)}} FPS | ${{Math.round(item.latencyMs)}} ms/frame`
-            + ` | ${{formatVideoTime(item.videoTime)}} / ${{formatVideoTime(dur)}}`;
-        }}
+            canvasPlaceholder.classList.add("hidden");
+            if (previewCanvas.width !== item.dispW || previewCanvas.height !== item.dispH) {{
+              previewCanvas.width = item.dispW;
+              previewCanvas.height = item.dispH;
+            }}
+            ctx.drawImage(item.bitmap, 0, 0, item.dispW, item.dispH);
+            drawFrameSyncedOverlays(frameOverlays, item.dispW, item.dispH);
+            closeFrameBitmap(item.bitmap);
 
-        if (
-          hiddenVideo.paused
-          && !hiddenVideo.ended
-          && liveVideoPlaying
-          && liveFrameQueue.length < 3
-        ) {{
-          hiddenVideo.play().catch(() => {{}});
+            liveDisplayedTimes.push(nowMs);
+            while (liveDisplayedTimes.length > 0 && nowMs - liveDisplayedTimes[0] > 1000) {{
+              liveDisplayedTimes.shift();
+            }}
+            const fps = liveDisplayedTimes.length;
+            videoTimeLabel.textContent =
+              `${{formatVideoTime(item.videoTime)}} / ${{formatVideoTime(dur)}}`;
+            videoSeekBar.value = String(Math.round((item.videoTime / dur) * 1000));
+            if (refreshPanel || Math.abs(item.videoTime - liveLastPanelRenderTime) >= 0.15) {{
+              liveLastPanelRenderTime = item.videoTime;
+              renderLiveVideoDetections(item.videoTime);
+            }}
+            statusMsg.textContent =
+              `Live ${{fps.toFixed(1)}} FPS | ${{Math.round(liveLastDetectMs)}} ms/detect`
+              + ` | ${{formatVideoTime(item.videoTime)}} / ${{formatVideoTime(dur)}}`;
+          }}
         }}
 
         if (
@@ -2230,6 +2365,10 @@ def render_scanner_html(
       liveVideoTracks = [];
       liveTrackNextId = 1;
       liveLastCapturedTime = -1;
+      liveLastDetectTime = -1;
+      liveLastDetectMs = 0;
+      liveLastPanelRenderTime = -1;
+      liveLastKeyState = null;
       liveWatchlistCheckedPlates = new Set();
       wlAlertBanner.classList.add("hidden");
       const file = videoInput.files[0];
@@ -2246,6 +2385,8 @@ def render_scanner_html(
       if (!Number.isFinite(hiddenVideo.duration) || hiddenVideo.duration <= 0) return;
       const targetTime = (parseFloat(videoSeekBar.value) / 1000) * hiddenVideo.duration;
       liveLastCapturedTime = -1;
+      liveLastDetectTime = -1;
+      liveLastKeyState = null;
       seekHiddenVideo(targetTime).then(() => {{
         if (!liveVideoPlaying) {{
           drawCurrentVideoFrameWithOverlay();
@@ -2261,11 +2402,13 @@ def render_scanner_html(
       if (hiddenVideo.ended) {{
         hiddenVideo.currentTime = 0;
         liveLastCapturedTime = -1;
+        liveLastDetectTime = -1;
+        liveLastKeyState = null;
       }}
       stopLiveVideoPlayback();
       liveVideoPlaying = true;
       const token = liveSessionToken;
-      statusMsg.textContent = "Starting high-FPS live tracking...";
+      statusMsg.textContent = "Starting 30 FPS live interpolated tracking...";
       runSyncedVideoPlayback(token);
     }});
 
@@ -2284,6 +2427,10 @@ def render_scanner_html(
       liveVideoTracks = [];
       liveTrackNextId = 1;
       liveLastCapturedTime = -1;
+      liveLastDetectTime = -1;
+      liveLastDetectMs = 0;
+      liveLastPanelRenderTime = -1;
+      liveLastKeyState = null;
       liveWatchlistCheckedPlates = new Set();
       wlAlertBanner.classList.add("hidden");
       platesContainer.innerHTML =
