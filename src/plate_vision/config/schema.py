@@ -147,6 +147,7 @@ class ServingConfig(BaseModel):
     cors_allowed_origins: tuple[str, ...] = Field(default=())
     allowed_client_ips: tuple[str, ...] = Field(default=())
     active_learning_export_dir: Path = Field(default=Path("artifacts/active_learning"))
+    domain_sqlite_path: Path | None = Field(default=None)
 
 
 class AppSettings(BaseSettings):
