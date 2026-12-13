@@ -9,7 +9,47 @@ __STYLES__
   </style>
 </head>
 <body>
-  <div class="app-shell">
+  <div id="authLoginOverlay" class="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-logo auth-logo" aria-hidden="true">PV</span>
+        <div>
+          <h2 id="authOverlayTitle">__TITLE__</h2>
+          <p>Devam etmek için rolünüzle giriş yapın</p>
+        </div>
+      </div>
+
+      <div id="loginErrorBanner" class="auth-error hidden" role="alert"></div>
+
+      <form id="loginForm" class="auth-form">
+        <label>
+          Kullanıcı Adı
+          <input id="loginUsername" type="text" autocomplete="username" placeholder="admin veya operator" required>
+        </label>
+        <label>
+          Şifre
+          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Şifrenizi girin" required>
+        </label>
+        <button id="loginSubmitBtn" type="submit" class="primary auth-submit-btn">Giriş Yap</button>
+      </form>
+
+      <div class="auth-demo-section">
+        <div class="auth-demo-label">Hızlı Rol Doldurma (Varsayılan Hesaplar)</div>
+        <div class="auth-demo-row">
+          <button id="fillAdminDemoBtn" type="button" class="secondary auth-demo-btn">
+            <strong>Yönetici (Admin)</strong>
+            <small>admin / admin123 &middot; Tam Yetki</small>
+          </button>
+          <button id="fillOperatorDemoBtn" type="button" class="secondary auth-demo-btn">
+            <strong>Operatör (Kullanıcı)</strong>
+            <small>operator / operator123 &middot; Tarama &amp; Kapı</small>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="appShell" class="app-shell auth-locked">
     <aside id="erpSidebar" class="erp-sidebar">
       <div class="sidebar-brand">
         <span class="brand-logo" aria-hidden="true">PV</span>
@@ -20,9 +60,9 @@ __STYLES__
       </div>
 
       <div class="sidebar-operator">
-        <span class="operator-avatar" aria-hidden="true">OP</span>
+        <span id="operatorAvatar" class="operator-avatar" aria-hidden="true">OP</span>
         <div class="operator-info">
-          <span class="operator-name">Yönetici Operatör</span>
+          <span id="operatorNameLabel" class="operator-name">Oturum Bekleniyor</span>
           <span id="readyPill" class="status-pill status-warn">Kontrol ediliyor...</span>
         </div>
       </div>
@@ -33,7 +73,7 @@ __STYLES__
 
       <nav class="sidebar-nav" aria-label="Ana menü">
         <div class="sidebar-section-label">Otopark &amp; ANPR</div>
-        <button type="button" class="sidebar-link active" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">
+        <button type="button" class="sidebar-link active" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
           <span>Yönetim Paneli</span>
         </button>
@@ -54,26 +94,26 @@ __STYLES__
           <span>İçerideki Araçlar</span>
         </button>
 
-        <div class="sidebar-section-label">Denetim &amp; Kurallar</div>
-        <button type="button" class="sidebar-link" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
+        <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           <span>Son Hareketler &amp; Audit</span>
         </button>
-        <button type="button" class="sidebar-link" data-nav="watchlist" data-view="watchlistView" data-title="Tanımlı Plakalar (Watchlist)">
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="watchlist" data-view="watchlistView" data-title="Tanımlı Plakalar (Watchlist)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>Tanımlı Plakalar</span>
         </button>
-        <button type="button" class="sidebar-link" data-nav="active-learning" data-view="activeLearningView" data-title="Aktif Öğrenme Kuyruğu">
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="active-learning" data-view="activeLearningView" data-title="Aktif Öğrenme Kuyruğu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>Aktif Öğrenme</span>
         </button>
-        <button type="button" class="sidebar-link" data-nav="tools" data-view="toolsView" data-title="Plaka Format Doğrulama &amp; Telemetri">
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="tools" data-view="toolsView" data-title="Plaka Format Doğrulama &amp; Telemetri">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
           <span>Format &amp; Telemetri</span>
         </button>
       </nav>
 
-      <div class="sidebar-footer">
+      <div class="sidebar-footer" data-role-only="admin">
         <a class="btn-link" href="/docs" target="_blank" rel="noopener">API Docs</a>
         <a class="btn-link" href="/metrics" target="_blank" rel="noopener">Metrics</a>
       </div>
@@ -94,7 +134,9 @@ __STYLES__
         </div>
         <div class="topbar-right">
           <span id="liveDateBadge" class="header-chip">--</span>
-          <span id="runtimeInfoBadge" class="header-chip">Backend: ...</span>
+          <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
+          <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
+          <button id="logoutBtn" type="button" class="secondary logout-btn hidden">Çıkış Yap</button>
           <button id="fullscreenBtn" type="button" class="icon-square-btn" title="Tam ekran" aria-label="Tam ekran">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
@@ -102,6 +144,7 @@ __STYLES__
       </header>
 
       <main class="erp-content">
+        <div id="dashboardOverviewHeader" class="dashboard-overview-header" data-role-only="admin">
         <section class="hero-banner">
           <div class="hero-header-row">
             <div class="hero-title-group">
@@ -202,14 +245,93 @@ __STYLES__
             </div>
           </div>
         </section>
+        </div>
 
-        <div id="scannerView" class="view-panel">
-          <section class="dashboard-split">
-            <div class="stage-column">
+        <div id="scannerView" class="view-panel" data-page-mode="dashboard">
+          <section id="scannerPageBanner" class="page-header-card hidden">
+            <div>
+              <h2 id="scannerPageTitle">Görsel Plaka Tarama</h2>
+              <p id="scannerPageSubtitle" class="page-subtitle">Araç fotoğrafı yükleyip plaka tespiti, kalite kontrolü ve gizleme yapın</p>
+            </div>
+            <div class="page-header-actions">
+              <label class="inline-select">
+                Ülke
+                <select id="pageCountrySelect"></select>
+              </label>
+              <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+            </div>
+          </section>
+
+          <section class="workspace-grid">
+            <div id="adminOverviewPanel" class="admin-overview-stack" data-role-only="admin">
               <div class="card">
                 <div class="card-header">
+                  <div>
+                    <h3>Sistem &amp; Motor Altyapısı</h3>
+                    <div class="meta">Yalnızca yönetici oturumunda görünür</div>
+                  </div>
+                  <span class="summary-pill">Yönetici Paneli</span>
+                </div>
+                <div class="card-body">
+                  <div class="admin-specs-grid">
+                    <div class="admin-spec-item">
+                      <span class="admin-spec-label">Çıkarım Motoru</span>
+                      <strong id="adminBackendVal" class="admin-spec-value">--</strong>
+                    </div>
+                    <div class="admin-spec-item">
+                      <span class="admin-spec-label">Tespit Modeli</span>
+                      <strong id="adminDetectorVal" class="admin-spec-value">--</strong>
+                    </div>
+                    <div class="admin-spec-item">
+                      <span class="admin-spec-label">OCR Modeli</span>
+                      <strong id="adminOcrVal" class="admin-spec-value">--</strong>
+                    </div>
+                    <div class="admin-spec-item">
+                      <span class="admin-spec-label">Audit Veritabanı</span>
+                      <strong id="adminStorageVal" class="admin-spec-value">--</strong>
+                    </div>
+                    <div class="admin-spec-item">
+                      <span class="admin-spec-label">Ülke Profilleri</span>
+                      <strong id="adminCountriesVal" class="admin-spec-value">--</strong>
+                    </div>
+                    <div class="admin-spec-item">
+                      <span class="admin-spec-label">Önbellek Durumu</span>
+                      <strong id="adminCacheVal" class="admin-spec-value">--</strong>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <section id="dashboardQuickLinks" class="quick-links-grid">
+                <button type="button" class="quick-nav-card" data-nav="image" data-view="scannerView" data-tab="imageTab" data-title="Görsel Plaka Tarama">
+                  <span class="quick-nav-title">Görsel Tarama</span>
+                  <span class="quick-nav-sub">Fotoğraf yükle, kalite ölç, maskele</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="video" data-view="scannerView" data-tab="videoTab" data-title="Canlı Video &amp; Plaka Takip">
+                  <span class="quick-nav-title">Kamera &amp; Video Takip</span>
+                  <span class="quick-nav-sub">30 FPS canlı takip ve toplu analiz</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="camera" data-view="scannerView" data-tab="cameraTab" data-title="Canlı Webcam Kapısı">
+                  <span class="quick-nav-title">Webcam Kapısı</span>
+                  <span class="quick-nav-sub">Canlı kamera akışı ve otomatik tarama</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">
+                  <span class="quick-nav-title">İçerideki Araçlar</span>
+                  <span class="quick-nav-sub">Manuel bariyer girişi ve çıkış ücreti</span>
+                </button>
+              </section>
+            </div>
+
+              <div id="stageCardMain" class="card stage-card-main">
+                <div class="card-header">
                   <h2 id="stageCardTitle">Kamera_1 &middot; Canlı Optik Sahne</h2>
-                  <span id="scanSummaryPill" class="summary-pill">Hazır</span>
+                  <div class="stage-header-meta">
+                    <div id="selectedMediaChip" class="selected-media-chip hidden">
+                      <span id="selectedMediaName" class="media-chip-name">dosya.mp4</span>
+                      <button id="changeMediaBtn" type="button" class="media-chip-btn">Değiştir</button>
+                    </div>
+                    <span id="scanSummaryPill" class="summary-pill">Hazır</span>
+                  </div>
                 </div>
                 <div class="card-body">
                   <div id="wlAlertBanner" class="alert-banner hidden"></div>
@@ -218,85 +340,114 @@ __STYLES__
                   </div>
 
                   <div id="imageTab" class="tab-panel">
-                    <div class="upload-action-row">
-                      <div id="dropZone" class="drop-zone">
-                        <span class="drop-icon" aria-hidden="true">
-                          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-                        </span>
-                        <div class="drop-copy">
-                          <p>Araç görseli seçin veya sürükleyin</p>
-                          <small id="dropZoneSub">PNG, JPG ve WEBP desteklenir</small>
-                        </div>
-                        <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden">
+                    <div id="dropZone" class="studio-dropzone drop-zone">
+                      <div class="studio-drop-icon" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
                       </div>
-                      <button id="scanImageBtn" type="button" class="primary scan-cta">
-                        Görseli Tara
-                      </button>
+                      <div class="studio-drop-text">
+                        <strong>Araç fotoğrafını buraya sürükleyin</strong>
+                        <small id="dropZoneSub">Yüksek doğruluklu plaka okuma için ön/arka açı görseli seçin</small>
+                      </div>
+                      <div class="format-chips">
+                        <span class="format-chip">PNG</span>
+                        <span class="format-chip">JPG</span>
+                        <span class="format-chip">WEBP</span>
+                      </div>
+                      <button id="selectImageTriggerBtn" type="button" class="primary studio-pick-btn">Görsel Seç</button>
+                      <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden">
                     </div>
                   </div>
 
                   <div id="videoTab" class="tab-panel hidden">
-                    <div class="controls-row">
-                      <label style="flex: 1; min-width: 220px;">
-                        Video Dosyası (.mp4, .avi, .mov, .webm)
-                        <input id="videoInput" type="file" accept="video/*">
-                      </label>
-                      <label>
-                        Takip Motoru
-                        <select id="videoSpeedSelect">
-                          <option value="fast:10" selected>Smooth 30 FPS (Önerilen)</option>
-                          <option value="fast:15">Ultra Tracking 30 FPS (15 Hz)</option>
-                          <option value="hq:6">Yüksek Çözünürlük (s-608)</option>
-                        </select>
-                      </label>
-                    </div>
-                    <div class="controls-row">
-                      <button id="playTrackVideoBtn" type="button" class="primary">Canlı Oynat &amp; Takip Et</button>
-                      <button id="pauseVideoBtn" type="button" class="secondary">Durdur</button>
-                      <button id="restartVideoBtn" type="button" class="secondary">Baştan Başlat</button>
-                    </div>
-                    <div id="videoProgressRow" class="video-playback-bar">
-                      <input id="videoSeekBar" type="range" min="0" max="1000" value="0">
-                      <span id="videoTimeLabel" class="video-time-readout">00:00 / 00:00</span>
-                    </div>
-                    <div class="video-batch-row">
-                      <label class="inline-select">
-                        Toplu Kare
-                        <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
-                      </label>
-                      <button id="scanVideoBtn" type="button" class="secondary">Toplu Analiz</button>
+                    <div id="videoDropZone" class="studio-dropzone">
+                      <div class="studio-drop-icon" aria-hidden="true">
+                        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+                      </div>
+                      <div class="studio-drop-text">
+                        <strong>Video dosyasını buraya sürükleyin</strong>
+                        <small id="videoDropSub">30 FPS gerçek zamanlı plaka takip ve oylama stüdyosu</small>
+                      </div>
+                      <div class="format-chips">
+                        <span class="format-chip">MP4</span>
+                        <span class="format-chip">AVI</span>
+                        <span class="format-chip">MOV</span>
+                        <span class="format-chip">WEBM</span>
+                      </div>
+                      <button id="selectVideoTriggerBtn" type="button" class="primary studio-pick-btn">Video Seç</button>
+                      <input id="videoInput" type="file" accept="video/*" class="hidden">
                     </div>
                     <video id="hiddenVideo" class="hidden" muted playsinline></video>
                   </div>
 
                   <div id="cameraTab" class="tab-panel hidden">
                     <video id="webcamVideo" autoplay muted playsinline></video>
-                    <div class="controls-row" style="margin-top: 10px;">
-                      <label>
-                        Otomatik Tarama Aralığı (ms)
+                    <div class="studio-cam-bar">
+                      <label class="inline-select">
+                        Tarama Aralığı (ms)
                         <input id="camIntervalMs" type="number" min="300" max="10000" value="1500">
                       </label>
-                      <button id="startCamBtn" type="button" class="secondary">Kamerayı Aç</button>
-                      <button id="captureCamBtn" type="button" class="primary">Kare Yakala &amp; Tara</button>
-                      <button id="autoCamBtn" type="button" class="secondary">Otomatik Başlat</button>
-                      <button id="stopCamBtn" type="button" class="secondary">Kamerayı Kapat</button>
+                      <div class="studio-cam-actions">
+                        <button id="startCamBtn" type="button" class="secondary">Kamerayı Aç</button>
+                        <button id="captureCamBtn" type="button" class="primary">Kare Yakala &amp; Tara</button>
+                        <button id="autoCamBtn" type="button" class="secondary">Otomatik Başlat</button>
+                        <button id="stopCamBtn" type="button" class="secondary">Kamerayı Kapat</button>
+                      </div>
                     </div>
                   </div>
 
                   <div class="canvas-frame">
                     <span id="stageStatusBadge" class="stage-live-badge">çalışıyor</span>
                     <div id="canvasPlaceholder" class="canvas-placeholder">
+                      <span class="placeholder-icon" aria-hidden="true">
+                        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                      </span>
                       <span>Optik Kamera Önizleme Alanı</span>
-                      <small>Araç görseli veya kamera akışı tespit kutularıyla burada görünür</small>
+                      <small>Araç görseli, video veya kamera akışı plaka tespit kutularıyla burada görünür</small>
                     </div>
                     <canvas id="previewCanvas" width="640" height="360"></canvas>
                   </div>
 
-                  <button id="manualBarrierBtn" type="button" class="barrier-btn">
-                    Bariyeri Manuel Aç
-                  </button>
+                  <div id="videoPlayerDock" class="studio-player-dock">
+                    <div id="videoProgressRow" class="studio-seek-row">
+                      <input id="videoSeekBar" type="range" min="0" max="1000" value="0">
+                      <span id="videoTimeLabel" class="video-time-readout">00:00 / 00:00</span>
+                    </div>
+                    <div class="studio-dock-controls">
+                      <div class="studio-dock-left">
+                        <button id="playTrackVideoBtn" type="button" class="primary">Canlı Oynat &amp; Takip Et</button>
+                        <button id="pauseVideoBtn" type="button" class="dock-btn">Durdur</button>
+                        <button id="restartVideoBtn" type="button" class="dock-btn">Baştan Başlat</button>
+                      </div>
+                      <div class="studio-dock-right">
+                        <label class="dock-select-label">
+                          Takip Motoru
+                          <select id="videoSpeedSelect">
+                            <option value="fast:10" selected>Smooth 30 FPS (Önerilen)</option>
+                            <option value="fast:15">Ultra Tracking 30 FPS (15 Hz)</option>
+                            <option value="hq:6">Yüksek Çözünürlük (s-608)</option>
+                          </select>
+                        </label>
+                      </div>
+                    </div>
+                    <div class="video-batch-row">
+                      <label class="dock-select-label">
+                        Toplu Kare
+                        <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
+                      </label>
+                      <button id="scanVideoBtn" type="button" class="dock-btn">Toplu Analiz</button>
+                    </div>
+                  </div>
 
-                  <details class="tools-drawer">
+                  <div id="imageActionBar" class="image-action-bar">
+                    <button id="scanImageBtn" type="button" class="primary scan-cta">
+                      Görseli Tara
+                    </button>
+                    <button id="manualBarrierBtn" type="button" class="barrier-btn">
+                      Bariyeri Manuel Aç
+                    </button>
+                  </div>
+
+                  <details class="tools-drawer" id="imageToolsDrawer">
                     <summary>Görüntü Araçları: Kalite, İşaretleme &amp; Maskeleme</summary>
                     <div class="controls-row">
                       <button id="checkQualityBtn" type="button" class="secondary">Kalite Kontrol</button>
@@ -306,15 +457,15 @@ __STYLES__
                         <option value="pixelate">Pikselleştir</option>
                         <option value="solid_fill">Düz Dolgu</option>
                       </select>
-                      <button id="redactImageBtn" type="button" class="secondary">Plakayı Gizle</button>
-                      <button id="downloadRedactedBtn" type="button" class="secondary hidden">Gizlenmiş PNG İndir</button>
+                      <button id="redactImageBtn" type="button" class="secondary">Plakayı Gizle (Redact Plates)</button>
+                      <button id="downloadRedactedBtn" type="button" class="secondary hidden">Gizlenmiş PNG İndir (Download Redacted PNG)</button>
                     </div>
                     <div id="qualityBanner" class="meta"></div>
                   </details>
                 </div>
               </div>
 
-              <div class="card">
+              <div id="detectedPlatesCard" class="card detected-plates-card">
                 <div class="card-header">
                   <h2>Tespit Edilen Plakalar</h2>
                 </div>
@@ -334,9 +485,8 @@ __STYLES__
                   </details>
                 </div>
               </div>
-            </div>
 
-            <div class="card movements-card">
+            <div id="movementsCard" class="card movements-card" data-role-only="admin">
               <div class="card-header">
                 <div>
                   <h3>Son Hareketler</h3>
@@ -346,7 +496,10 @@ __STYLES__
               </div>
               <div class="card-body">
                 <div id="liveMovementsList" class="movements-list">
-                  <div class="meta">Henüz hareket kaydı yok.</div>
+                  <div class="empty-state-box">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>
+                    <span>Henüz hareket kaydı yok.</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -354,6 +507,13 @@ __STYLES__
         </div>
 
         <div id="parkingView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>İçerideki Araçlar &amp; Bariyer Kontrolü</h2>
+              <p class="page-subtitle">Manuel kapı girişi, aktif park oturumları, doluluk ve çıkış ücretlendirme</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
           <section class="modules-grid">
             <div class="card">
               <div class="card-header">
@@ -409,11 +569,18 @@ __STYLES__
         </div>
 
         <div id="operationsView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Son Hareketler &amp; Denetim Kayıtları</h2>
+              <p class="page-subtitle">Geçmiş tarama kayıtlarını arayın, CSV dışa aktarın veya temizleyin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
           <div class="card">
             <div class="card-header">
               <h3>Son Denetim Taramaları &amp; Audit Kayıtları</h3>
               <div class="controls-row" style="margin: 0;">
-                <button id="exportAuditCsvBtn" type="button" class="secondary">CSV İndir</button>
+                <button id="exportAuditCsvBtn" type="button" class="secondary">CSV İndir (Export CSV)</button>
                 <button id="downloadServerCsvBtn" type="button" class="secondary">Sunucu CSV</button>
                 <button id="pruneAuditBtn" type="button" class="danger">Tümünü Temizle</button>
                 <button id="refreshAuditBtn" type="button" class="secondary">Yenile</button>
@@ -434,6 +601,13 @@ __STYLES__
         </div>
 
         <div id="watchlistView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Tanımlı Plakalar &amp; Erişim Kuralları</h2>
+              <p class="page-subtitle">VIP, izinli, engelli ve çalıntı plaka listelerini yönetin ve anında sorgulayın</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
           <section class="modules-grid">
             <div class="card">
               <div class="card-header">
@@ -474,6 +648,13 @@ __STYLES__
         </div>
 
         <div id="activeLearningView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Aktif Öğrenme Kuyruğu</h2>
+              <p class="page-subtitle">Düşük güven skorlu veya format dışı tespit edilen zor örnekleri inceleyin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
           <div class="card">
             <div class="card-header">
               <h3>Aktif Öğrenme Kuyruğu (Zor Örnekler)</h3>
@@ -490,6 +671,13 @@ __STYLES__
         </div>
 
         <div id="toolsView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Plaka Format Doğrulama &amp; Telemetri</h2>
+              <p class="page-subtitle">32 ülke profiliyle format doğrulama, ülke algılama, API anahtarı ve önbellek yönetimi</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
           <section class="modules-grid">
             <div class="card">
               <div class="card-header">

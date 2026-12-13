@@ -107,12 +107,18 @@ class TrafficEnforcementEngine:
         self._low_confidence_skipped = 0
         self._cooldown_skipped = 0
         self._next_seq = 1
+        loaded_zones: set[str] = set()
         if self.db_path is not None:
             self._init_and_load_db(self.db_path)
+            loaded_zones = set(self._rules.keys())
         if rules is not None:
+            seen_arg_zones: set[str] = set()
             for rule in rules:
-                if rule.zone_id not in self._rules:
-                    self.register_rule(rule)
+                if rule.zone_id in loaded_zones and rule.zone_id not in seen_arg_zones:
+                    seen_arg_zones.add(rule.zone_id)
+                    continue
+                seen_arg_zones.add(rule.zone_id)
+                self.register_rule(rule)
 
     def _init_and_load_db(self, db_path: Path) -> None:
         try:
@@ -188,9 +194,7 @@ class TrafficEnforcementEngine:
                 }
                 self._total_observations = meta_map.get("total_observations", 0)
                 self._exempt_skipped = meta_map.get("exempt_skipped", 0)
-                self._grace_or_compliant_skipped = meta_map.get(
-                    "grace_or_compliant_skipped", 0
-                )
+                self._grace_or_compliant_skipped = meta_map.get("grace_or_compliant_skipped", 0)
                 self._low_confidence_skipped = meta_map.get("low_confidence_skipped", 0)
                 self._cooldown_skipped = meta_map.get("cooldown_skipped", 0)
                 self._next_seq = max(1, meta_map.get("next_seq", len(self._tickets) + 1))

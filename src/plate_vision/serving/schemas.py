@@ -495,6 +495,35 @@ class WebhookReplayResponse(BaseModel):
     deliveries: tuple[WebhookDeliveryRecord, ...]
 
 
+class AuthLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    username: str = Field(min_length=1)
+    password: str = Field(min_length=1)
+
+
+class AuthUserResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    username: str
+    role: str
+    display_name: str
+    permissions: tuple[str, ...]
+
+
+class AuthLoginResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    token: str
+    user: AuthUserResponse
+
+
+class AuthLogoutResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    logged_out: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -504,6 +533,10 @@ __all__ = [
     "AnnotatedPredictResponse",
     "AuditLogResponse",
     "AuditPruneResponse",
+    "AuthLoginRequest",
+    "AuthLoginResponse",
+    "AuthLogoutResponse",
+    "AuthUserResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
     "CacheClearResponse",

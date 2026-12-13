@@ -12,9 +12,15 @@ function escapeHtml(value) {
 function getApiHeaders(extra) {
   const headers = Object.assign({}, extra || {});
   try {
-    const apiKey = window.sessionStorage ? window.sessionStorage.getItem("pv_api_key") : "";
-    if (apiKey) {
-      headers["X-API-Key"] = apiKey;
+    if (window.sessionStorage) {
+      const token = window.sessionStorage.getItem("pv_auth_token");
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      const apiKey = window.sessionStorage.getItem("pv_api_key");
+      if (apiKey) {
+        headers["X-API-Key"] = apiKey;
+      }
     }
   } catch (_err) {}
   return headers;
@@ -111,13 +117,48 @@ const parkingActiveList = document.getElementById("parkingActiveList");
 const parkingClosedList = document.getElementById("parkingClosedList");
 const refreshParkingBtn = document.getElementById("refreshParkingBtn");
 const stageCardTitle = document.getElementById("stageCardTitle");
+const dashboardOverviewHeader = document.getElementById("dashboardOverviewHeader");
+const scannerView = document.getElementById("scannerView");
+const scannerPageBanner = document.getElementById("scannerPageBanner");
+const scannerPageTitle = document.getElementById("scannerPageTitle");
+const scannerPageSubtitle = document.getElementById("scannerPageSubtitle");
+const pageCountrySelect = document.getElementById("pageCountrySelect");
+const connStatusLabel = document.getElementById("connStatusLabel");
 const wlCheckInput = document.getElementById("wlCheckInput");
 const wlCheckBtn = document.getElementById("wlCheckBtn");
 const wlCheckResult = document.getElementById("wlCheckResult");
 const apiKeyInput = document.getElementById("apiKeyInput");
 const saveApiKeyBtn = document.getElementById("saveApiKeyBtn");
+const authLoginOverlay = document.getElementById("authLoginOverlay");
+const appShell = document.getElementById("appShell");
+const loginForm = document.getElementById("loginForm");
+const loginUsername = document.getElementById("loginUsername");
+const loginPassword = document.getElementById("loginPassword");
+const loginErrorBanner = document.getElementById("loginErrorBanner");
+const fillAdminDemoBtn = document.getElementById("fillAdminDemoBtn");
+const fillOperatorDemoBtn = document.getElementById("fillOperatorDemoBtn");
+const logoutBtn = document.getElementById("logoutBtn");
+const userRoleBadge = document.getElementById("userRoleBadge");
+const operatorAvatar = document.getElementById("operatorAvatar");
+const operatorNameLabel = document.getElementById("operatorNameLabel");
+const adminBackendVal = document.getElementById("adminBackendVal");
+const adminDetectorVal = document.getElementById("adminDetectorVal");
+const adminOcrVal = document.getElementById("adminOcrVal");
+const adminStorageVal = document.getElementById("adminStorageVal");
+const adminCountriesVal = document.getElementById("adminCountriesVal");
+const adminCacheVal = document.getElementById("adminCacheVal");
+const selectedMediaChip = document.getElementById("selectedMediaChip");
+const selectedMediaName = document.getElementById("selectedMediaName");
+const changeMediaBtn = document.getElementById("changeMediaBtn");
+const selectImageTriggerBtn = document.getElementById("selectImageTriggerBtn");
+const videoDropZone = document.getElementById("videoDropZone");
+const videoDropSub = document.getElementById("videoDropSub");
+const selectVideoTriggerBtn = document.getElementById("selectVideoTriggerBtn");
 
 let selectedImageFile = null;
+let selectedVideoFile = null;
+let currentAuthUser = null;
+const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "active-learning", "tools"]);
 let lastRedactedDataUrl = null;
 let lastDetectedPlate = null;
 let mediaStream = null;
@@ -144,6 +185,21 @@ let liveWatchlistCheckedPlates = new Set();
 const liveCaptureCanvas = document.createElement("canvas");
 const liveCaptureCtx = liveCaptureCanvas.getContext("2d");
 
+function isAdminUser() {
+  return Boolean(currentAuthUser && currentAuthUser.role === "admin");
+}
+
+function updateMediaChip(fileName) {
+  if (!selectedMediaChip || !selectedMediaName) return;
+  if (fileName) {
+    selectedMediaName.textContent = fileName;
+    selectedMediaChip.classList.remove("hidden");
+  } else {
+    selectedMediaName.textContent = "";
+    selectedMediaChip.classList.add("hidden");
+  }
+}
+
 function closeMobileSidebar() {
   if (erpSidebar) erpSidebar.classList.remove("open");
   if (sidebarBackdrop) sidebarBackdrop.classList.add("hidden");
@@ -160,6 +216,18 @@ function activateSourceTab(tabId) {
   if (tabId !== "videoTab") {
     stopLiveVideoPlayback();
   }
+  if (scannerView && scannerView.dataset.pageMode !== "dashboard") {
+    scannerView.dataset.pageMode = tabId === "videoTab"
+      ? "video"
+      : (tabId === "cameraTab" ? "camera" : "image");
+  }
+  if (tabId === "imageTab") {
+    updateMediaChip(selectedImageFile ? selectedImageFile.name : "");
+  } else if (tabId === "videoTab") {
+    updateMediaChip(selectedVideoFile ? selectedVideoFile.name : "");
+  } else {
+    updateMediaChip("");
+  }
 }
 
 const STAGE_TITLES_BY_NAV = {
@@ -169,11 +237,57 @@ const STAGE_TITLES_BY_NAV = {
   camera: "Webcam Kapısı · Canlı Kamera Akışı",
 };
 
+function syncCountryDropdowns(sourceSelect) {
+  if (!countrySelect || !pageCountrySelect) return;
+  if (pageCountrySelect.options.length === 0) {
+    pageCountrySelect.innerHTML = countrySelect.innerHTML;
+  }
+  if (sourceSelect === pageCountrySelect) {
+    countrySelect.value = pageCountrySelect.value;
+  } else {
+    pageCountrySelect.value = countrySelect.value;
+  }
+}
+
+syncCountryDropdowns(countrySelect);
+if (countrySelect) {
+  countrySelect.addEventListener("change", () => syncCountryDropdowns(countrySelect));
+}
+if (pageCountrySelect) {
+  pageCountrySelect.addEventListener("change", () => syncCountryDropdowns(pageCountrySelect));
+}
+
+const SCANNER_PAGE_SUBTITLES = {
+  dashboard: "ANPR plaka tanıma, canlı takip, bariyer ve ücret yönetimi",
+  image: "Araç fotoğrafı yükleyip plaka tespiti, kalite kontrolü ve gizleme yapın",
+  video: "30 FPS canlı keyframe takipli video akışı ve toplu kare analizi",
+  camera: "Canlı webcam akışı üzerinden tekil veya otomatik plaka taraması",
+};
+
+const SCANNER_PAGE_HEADINGS = {
+  dashboard: "Otopark Yönetim Paneli",
+  image: "Görsel Plaka Tarama",
+  video: "Kamera & Video Takip",
+  camera: "Webcam Kapısı",
+};
+
 function switchWorkspaceView(navKey, viewId, tabId, titleText) {
-  const activeNav = navKey || "dashboard";
-  if (viewId) {
+  let activeNav = navKey || "dashboard";
+  let targetView = viewId;
+  let targetTab = tabId;
+  let targetTitle = titleText;
+  if (currentAuthUser && currentAuthUser.role !== "admin" && ADMIN_ONLY_NAVS.has(activeNav)) {
+    activeNav = "image";
+    targetView = "scannerView";
+    targetTab = "imageTab";
+    targetTitle = "Görsel Plaka Tarama";
+  }
+  if (dashboardOverviewHeader) {
+    dashboardOverviewHeader.classList.toggle("hidden", activeNav !== "dashboard");
+  }
+  if (targetView) {
     document.querySelectorAll(".view-panel").forEach((p) => {
-      p.classList.toggle("hidden", p.id !== viewId);
+      p.classList.toggle("hidden", p.id !== targetView);
     });
     const heroNav = (activeNav === "image" || activeNav === "video" || activeNav === "camera")
       ? "dashboard"
@@ -185,35 +299,46 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       b.classList.toggle("active", b.dataset.nav === activeNav);
     });
   }
-  if (tabId) {
-    activateSourceTab(tabId);
+  if (targetView === "scannerView") {
+    const mode = SCANNER_PAGE_HEADINGS[activeNav] ? activeNav : "dashboard";
+    if (scannerView) scannerView.dataset.pageMode = mode;
+    if (scannerPageBanner) scannerPageBanner.classList.toggle("hidden", mode === "dashboard");
+    if (scannerPageTitle) scannerPageTitle.textContent = SCANNER_PAGE_HEADINGS[mode];
+    if (scannerPageSubtitle) scannerPageSubtitle.textContent = SCANNER_PAGE_SUBTITLES[mode];
+    if (stageCardTitle && STAGE_TITLES_BY_NAV[mode]) {
+      stageCardTitle.textContent = STAGE_TITLES_BY_NAV[mode];
+    }
   }
-  if (viewId === "scannerView" && stageCardTitle && STAGE_TITLES_BY_NAV[activeNav]) {
-    stageCardTitle.textContent = STAGE_TITLES_BY_NAV[activeNav];
+  if (targetTab) {
+    activateSourceTab(targetTab);
   }
-  if (titleText && topbarTitle) {
-    topbarTitle.textContent = titleText;
+  if (targetTitle && topbarTitle) {
+    topbarTitle.textContent = targetTitle;
   }
-  if (viewId === "parkingView") {
+  if (targetView === "parkingView") {
     loadParkingStatus();
-  } else if (viewId === "operationsView") {
-    loadAuditSummary();
-    loadRecentAudit();
-  } else if (viewId === "watchlistView") {
-    loadWatchlist();
-  } else if (viewId === "activeLearningView") {
-    loadActiveLearningQueue();
-  } else if (viewId === "toolsView") {
-    loadRuntimeTelemetry();
+  } else if (isAdminUser()) {
+    if (targetView === "operationsView") {
+      loadAuditSummary();
+      loadRecentAudit();
+    } else if (targetView === "watchlistView") {
+      loadWatchlist();
+    } else if (targetView === "activeLearningView") {
+      loadActiveLearningQueue();
+    } else if (targetView === "toolsView") {
+      loadRuntimeTelemetry();
+    }
   }
   closeMobileSidebar();
 }
 
-document.querySelectorAll(".view-nav-btn, .sidebar-link").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    switchWorkspaceView(btn.dataset.nav, btn.dataset.view, btn.dataset.tab, btn.dataset.title);
+document
+  .querySelectorAll(".view-nav-btn, .sidebar-link, .quick-nav-card, .page-back-btn")
+  .forEach((btn) => {
+    btn.addEventListener("click", () => {
+      switchWorkspaceView(btn.dataset.nav, btn.dataset.view, btn.dataset.tab, btn.dataset.title);
+    });
   });
-});
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
@@ -283,6 +408,11 @@ async function checkReadiness() {
     } else {
       readyPill.textContent = "Models Not Loaded";
       readyPill.className = "status-pill status-warn";
+      if (connStatusLabel) {
+        connStatusLabel.textContent = "model eksik";
+      }
+      statusMsg.textContent =
+        "Modeller yüklü değil (503). start_api.bat veya export_models ile ONNX modellerini oluşturun.";
     }
   } catch (_err) {
     readyPill.textContent = "Server Offline";
@@ -291,17 +421,30 @@ async function checkReadiness() {
 }
 
 async function loadServiceInfo() {
+  if (!isAdminUser()) return;
   try {
     const resp = await fetch("/v1/info", { headers: getApiHeaders() });
     if (!resp.ok) return;
     const info = await resp.json();
-    runtimeInfoBadge.textContent =
-      `Backend: ${info.inference_backend} | Audit: ${info.audit_storage_backend}`;
-    kpiCountriesCount.textContent = `Countries: ${info.registered_countries_count}`;
+    if (runtimeInfoBadge) {
+      runtimeInfoBadge.textContent =
+        `Backend: ${info.inference_backend} | Audit: ${info.audit_storage_backend}`;
+    }
+    if (kpiCountriesCount) {
+      kpiCountriesCount.textContent = `Countries: ${info.registered_countries_count}`;
+    }
+    if (adminBackendVal) adminBackendVal.textContent = String(info.inference_backend || "--");
+    if (adminDetectorVal) adminDetectorVal.textContent = String(info.detector_model || "--");
+    if (adminOcrVal) adminOcrVal.textContent = String(info.ocr_model || "--");
+    if (adminStorageVal) adminStorageVal.textContent = String(info.audit_storage_backend || "--");
+    if (adminCountriesVal) {
+      adminCountriesVal.textContent = `${info.registered_countries_count || 0} ülke`;
+    }
   } catch (_err) {}
 }
 
 async function loadRuntimeTelemetry() {
+  if (!isAdminUser()) return;
   try {
     const [metricsResp, cacheResp] = await Promise.all([
       fetch("/v1/metrics/summary", { headers: getApiHeaders() }),
@@ -318,12 +461,16 @@ async function loadRuntimeTelemetry() {
       if (c.enabled) {
         const pct = Math.round((c.hit_rate || 0) * 100);
         cacheText = `Cache: ${c.size}/${c.max_entries} (${pct}% hit)`;
-        kpiCacheRate.textContent = `Cache hit: ${pct}%`;
+        if (kpiCacheRate) kpiCacheRate.textContent = `Cache hit: ${pct}%`;
+        if (adminCacheVal) adminCacheVal.textContent = `${c.size}/${c.max_entries} (%${pct})`;
       } else {
-        kpiCacheRate.textContent = "Cache: disabled";
+        if (kpiCacheRate) kpiCacheRate.textContent = "Cache: disabled";
+        if (adminCacheVal) adminCacheVal.textContent = "Devre Dışı";
       }
     }
-    runtimeMetricsStrip.textContent = `${reqText} | ${cacheText}`;
+    if (runtimeMetricsStrip) {
+      runtimeMetricsStrip.textContent = `${reqText} | ${cacheText}`;
+    }
   } catch (_err) {}
 }
 
@@ -331,7 +478,11 @@ function renderLiveMovements(records) {
   if (!liveMovementsList) return;
   const list = records || [];
   if (list.length === 0) {
-    liveMovementsList.innerHTML = '<div class="meta">Henüz hareket kaydı yok.</div>';
+    liveMovementsList.innerHTML =
+      '<div class="empty-state-box">'
+      + '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">'
+      + '<path d="M12 8v4l3 3"/><circle cx="12" cy="12" r="9"/></svg>'
+      + '<span>Henüz hareket kaydı yok.</span></div>';
     return;
   }
   liveMovementsList.innerHTML = list
@@ -354,8 +505,11 @@ function renderLiveMovements(records) {
       return (
         `<div class="movement-row">`
         + `<div class="movement-info">`
-        + `<span class="movement-plate">${displayPlate}</span>`
-        + `<span class="movement-sub">${safeTs} &middot; ${safeCountry} &middot; ${ms} ms</span>`
+        + `<div class="movement-plate-badge">`
+        + `<span class="movement-plate-band">${safeCountry}</span>`
+        + `<span class="movement-plate-text">${displayPlate}</span>`
+        + `</div>`
+        + `<span class="movement-sub">${safeTs} &middot; ${ms} ms</span>`
         + `</div>`
         + `<div class="movement-actions">${parkBtn}</div>`
         + `</div>`
@@ -619,14 +773,16 @@ function renderVideoResult(data) {
 
 function handleImageFile(file) {
   selectedImageFile = file;
-  dropZoneSub.textContent = `Selected: ${file.name}`;
-  statusMsg.textContent = `Selected image: ${file.name}. Click Scan Selected Image.`;
+  if (dropZone) dropZone.classList.add("compact");
+  dropZoneSub.textContent = `Seçilen görsel: ${file.name}`;
+  updateMediaChip(file.name);
+  statusMsg.textContent = `Görsel hazır: ${file.name}. Taramak için Görseli Tara butonuna basın.`;
   const reader = new FileReader();
   reader.onload = () => {
     const img = new Image();
     img.onload = () => drawImageWithDetections(img, []);
     img.onerror = () => {
-      statusMsg.textContent = `Unable to preview selected image: ${file.name}`;
+      statusMsg.textContent = `Seçilen görsel önizlenemedi: ${file.name}`;
     };
     img.src = reader.result;
   };
@@ -634,6 +790,13 @@ function handleImageFile(file) {
 }
 
 imageInput.addEventListener("click", (e) => e.stopPropagation());
+if (selectImageTriggerBtn) {
+  selectImageTriggerBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    imageInput.value = "";
+    imageInput.click();
+  });
+}
 dropZone.addEventListener("click", (e) => {
   if (e.target !== imageInput) {
     imageInput.value = "";
@@ -653,6 +816,19 @@ dropZone.addEventListener("drop", (e) => {
 imageInput.addEventListener("change", () => {
   if (imageInput.files.length > 0) handleImageFile(imageInput.files[0]);
 });
+
+if (changeMediaBtn) {
+  changeMediaBtn.addEventListener("click", () => {
+    const isVideoMode = scannerView && scannerView.dataset.pageMode === "video";
+    if (isVideoMode && videoInput) {
+      videoInput.value = "";
+      videoInput.click();
+    } else if (imageInput) {
+      imageInput.value = "";
+      imageInput.click();
+    }
+  });
+}
 
 async function sendBase64Predict(imageBase64, mimeType, imgSource) {
   statusMsg.textContent = "Scanning image...";
@@ -674,10 +850,12 @@ async function sendBase64Predict(imageBase64, mimeType, imgSource) {
   }
   renderImageResult(data, imgSource);
   await checkWatchlistMatches(data.plates || []);
-  loadAuditSummary();
-  loadRecentAudit();
-  loadActiveLearningQueue();
-  loadRuntimeTelemetry();
+  if (isAdminUser()) {
+    loadAuditSummary();
+    loadRecentAudit();
+    loadActiveLearningQueue();
+    loadRuntimeTelemetry();
+  }
 }
 
 async function readSelectedImagePayload() {
@@ -1486,7 +1664,7 @@ async function runSyncedVideoPlayback(sessionToken) {
       renderLiveVideoDetections(dur);
       const count = liveVideoTracks.filter((t) => t.confirmed).length;
       statusMsg.textContent = `Video completed (${count} confirmed plate(s)).`;
-      loadRuntimeTelemetry();
+      if (isAdminUser()) loadRuntimeTelemetry();
       return;
     }
     liveVideoRafId = requestAnimationFrame(displayTick);
@@ -1520,8 +1698,9 @@ function stopLiveVideoPlayback() {
   }
 }
 
-videoInput.addEventListener("change", () => {
-  if (!videoInput.files || videoInput.files.length === 0) return;
+function handleVideoFile(file) {
+  if (!file) return;
+  selectedVideoFile = file;
   stopLiveVideoPlayback();
   if (videoObjectUrl) {
     URL.revokeObjectURL(videoObjectUrl);
@@ -1536,14 +1715,46 @@ videoInput.addEventListener("change", () => {
   liveLastKeyState = null;
   liveWatchlistCheckedPlates = new Set();
   wlAlertBanner.classList.add("hidden");
-  const file = videoInput.files[0];
+  if (videoDropZone) videoDropZone.classList.add("compact");
+  if (videoDropSub) videoDropSub.textContent = `Seçilen video: ${file.name}`;
+  updateMediaChip(file.name);
   videoObjectUrl = URL.createObjectURL(file);
   hiddenVideo.src = videoObjectUrl;
   hiddenVideo.onloadeddata = () => {
     drawCurrentVideoFrameWithOverlay();
-    statusMsg.textContent = `Loaded video: ${file.name}. Click Play & Track Live.`;
+    statusMsg.textContent = `Video hazır: ${file.name}. Başlatmak için Canlı Oynat & Takip Et'e tıklayın.`;
     scanSummaryPill.textContent = "Video Ready";
   };
+}
+
+videoInput.addEventListener("click", (e) => e.stopPropagation());
+if (selectVideoTriggerBtn) {
+  selectVideoTriggerBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    videoInput.value = "";
+    videoInput.click();
+  });
+}
+if (videoDropZone) {
+  videoDropZone.addEventListener("click", (e) => {
+    if (e.target !== videoInput) {
+      videoInput.value = "";
+      videoInput.click();
+    }
+  });
+  videoDropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    videoDropZone.classList.add("dragover");
+  });
+  videoDropZone.addEventListener("dragleave", () => videoDropZone.classList.remove("dragover"));
+  videoDropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    videoDropZone.classList.remove("dragover");
+    if (e.dataTransfer.files.length > 0) handleVideoFile(e.dataTransfer.files[0]);
+  });
+}
+videoInput.addEventListener("change", () => {
+  if (videoInput.files && videoInput.files.length > 0) handleVideoFile(videoInput.files[0]);
 });
 
 videoSeekBar.addEventListener("input", () => {
@@ -1560,8 +1771,9 @@ videoSeekBar.addEventListener("input", () => {
 });
 
 playTrackVideoBtn.addEventListener("click", () => {
-  if (!videoInput.files || videoInput.files.length === 0) {
-    statusMsg.textContent = "Please select a video file first.";
+  const activeVideoFile = selectedVideoFile || (videoInput.files && videoInput.files[0]);
+  if (!activeVideoFile) {
+    statusMsg.textContent = "Önce bir video dosyası seçin veya sürükleyin.";
     return;
   }
   if (hiddenVideo.ended) {
@@ -1584,8 +1796,9 @@ pauseVideoBtn.addEventListener("click", () => {
 });
 
 restartVideoBtn.addEventListener("click", () => {
-  if (!videoInput.files || videoInput.files.length === 0) {
-    statusMsg.textContent = "Please select a video file first.";
+  const activeVideoFile = selectedVideoFile || (videoInput.files && videoInput.files[0]);
+  if (!activeVideoFile) {
+    statusMsg.textContent = "Önce bir video dosyası seçin veya sürükleyin.";
     return;
   }
   stopLiveVideoPlayback();
@@ -1605,11 +1818,11 @@ restartVideoBtn.addEventListener("click", () => {
 });
 
 scanVideoBtn.addEventListener("click", async () => {
-  if (!videoInput.files || videoInput.files.length === 0) {
-    statusMsg.textContent = "Please select a video file first.";
+  const file = selectedVideoFile || (videoInput.files && videoInput.files[0]);
+  if (!file) {
+    statusMsg.textContent = "Önce bir video dosyası seçin veya sürükleyin.";
     return;
   }
-  const file = videoInput.files[0];
   const maxFrames = Math.min(16, Math.max(1, parseInt(maxVideoFramesInput.value || "8", 10)));
   const objectUrl = URL.createObjectURL(file);
   hiddenVideo.src = objectUrl;
@@ -1654,7 +1867,7 @@ scanVideoBtn.addEventListener("click", async () => {
     return;
   }
   renderVideoResult(data);
-  loadRuntimeTelemetry();
+  if (isAdminUser()) loadRuntimeTelemetry();
 });
 
 startCamBtn.addEventListener("click", async () => {
@@ -1833,10 +2046,12 @@ annotateImageBtn.addEventListener("click", async () => {
   a.download = "annotated_plate.png";
   a.click();
   statusMsg.textContent = `Exported annotated PNG (${(data.plates || []).length} plates).`;
-  loadAuditSummary();
-  loadRecentAudit();
-  loadActiveLearningQueue();
-  loadRuntimeTelemetry();
+  if (isAdminUser()) {
+    loadAuditSummary();
+    loadRecentAudit();
+    loadActiveLearningQueue();
+    loadRuntimeTelemetry();
+  }
 });
 validatePlateBtn.addEventListener("click", async () => {
   const raw = (validatorPlateInput.value || "").trim();
@@ -2170,23 +2385,171 @@ if (saveApiKeyBtn) {
         statusMsg.textContent = "API anahtarı oturumdan temizlendi.";
       }
     } catch (_err) {}
+    if (isAdminUser()) {
+      loadServiceInfo();
+      loadWatchlist();
+      loadAuditSummary();
+      loadRecentAudit();
+      loadActiveLearningQueue();
+      loadRuntimeTelemetry();
+    }
+    loadParkingStatus();
+  });
+}
+
+function lockAuthOverlay(errMsg) {
+  currentAuthUser = null;
+  document.querySelectorAll('[data-role-only="admin"]').forEach((el) => {
+    el.classList.add("role-hidden");
+  });
+  if (appShell) appShell.classList.add("auth-locked");
+  if (authLoginOverlay) authLoginOverlay.classList.remove("hidden");
+  if (logoutBtn) logoutBtn.classList.add("hidden");
+  if (userRoleBadge) userRoleBadge.classList.add("hidden");
+  if (operatorAvatar) operatorAvatar.textContent = "??";
+  if (operatorNameLabel) operatorNameLabel.textContent = "Oturum Bekleniyor";
+  if (loginErrorBanner) {
+    if (errMsg) {
+      loginErrorBanner.textContent = errMsg;
+      loginErrorBanner.classList.remove("hidden");
+    } else {
+      loginErrorBanner.textContent = "";
+      loginErrorBanner.classList.add("hidden");
+    }
+  }
+}
+
+function applyAuthenticatedUser(user) {
+  currentAuthUser = user;
+  const adminFlag = user && user.role === "admin";
+  document.querySelectorAll('[data-role-only="admin"]').forEach((el) => {
+    el.classList.toggle("role-hidden", !adminFlag);
+  });
+  if (loginErrorBanner) {
+    loginErrorBanner.textContent = "";
+    loginErrorBanner.classList.add("hidden");
+  }
+  if (operatorAvatar) operatorAvatar.textContent = adminFlag ? "AD" : "OP";
+  if (operatorNameLabel) {
+    operatorNameLabel.textContent = user.display_name || user.username || "Kullanıcı";
+  }
+  if (userRoleBadge) {
+    userRoleBadge.textContent = adminFlag ? "Yönetici (Admin)" : "Operatör";
+    userRoleBadge.className = `user-role-chip ${adminFlag ? "user-role-admin" : "user-role-operator"}`;
+  }
+  if (logoutBtn) logoutBtn.classList.remove("hidden");
+  if (authLoginOverlay) authLoginOverlay.classList.add("hidden");
+  if (appShell) appShell.classList.remove("auth-locked");
+
+  checkReadiness();
+  loadParkingStatus();
+  if (adminFlag) {
+    switchWorkspaceView("dashboard", "scannerView", null, "Otopark Yönetim Paneli");
     loadServiceInfo();
     loadWatchlist();
     loadAuditSummary();
     loadRecentAudit();
     loadActiveLearningQueue();
     loadRuntimeTelemetry();
-    loadParkingStatus();
+  } else {
+    switchWorkspaceView("image", "scannerView", "imageTab", "Görsel Plaka Tarama");
+  }
+}
+
+async function bootstrapAuthSession() {
+  let savedToken = "";
+  try {
+    savedToken = window.sessionStorage ? (window.sessionStorage.getItem("pv_auth_token") || "") : "";
+  } catch (_err) {}
+  if (!savedToken) {
+    lockAuthOverlay("");
+    return;
+  }
+  try {
+    const resp = await fetch("/v1/auth/me", { headers: getApiHeaders() });
+    if (!resp.ok) {
+      try {
+        window.sessionStorage.removeItem("pv_auth_token");
+      } catch (_err) {}
+      lockAuthOverlay("");
+      return;
+    }
+    const user = await resp.json();
+    applyAuthenticatedUser(user);
+  } catch (_err) {
+    lockAuthOverlay("");
+  }
+}
+
+if (fillAdminDemoBtn) {
+  fillAdminDemoBtn.addEventListener("click", () => {
+    if (loginUsername) loginUsername.value = "admin";
+    if (loginPassword) loginPassword.value = "admin123";
+  });
+}
+
+if (fillOperatorDemoBtn) {
+  fillOperatorDemoBtn.addEventListener("click", () => {
+    if (loginUsername) loginUsername.value = "operator";
+    if (loginPassword) loginPassword.value = "operator123";
+  });
+}
+
+if (loginForm) {
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const username = (loginUsername ? loginUsername.value : "").trim();
+    const password = loginPassword ? loginPassword.value : "";
+    if (!username || !password) {
+      lockAuthOverlay("Lütfen kullanıcı adı ve şifre girin.");
+      return;
+    }
+    try {
+      const resp = await fetch("/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        const msg = resp.status === 401
+          ? "Geçersiz kullanıcı adı veya şifre."
+          : (data.message || "Giriş başarısız.");
+        lockAuthOverlay(msg);
+        return;
+      }
+      try {
+        if (window.sessionStorage) {
+          window.sessionStorage.setItem("pv_auth_token", data.token);
+        }
+      } catch (_err) {}
+      applyAuthenticatedUser(data.user);
+    } catch (_err) {
+      lockAuthOverlay("Sunucuya bağlanılamadı.");
+    }
+  });
+}
+
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      await fetch("/v1/auth/logout", {
+        method: "POST",
+        headers: getApiHeaders(),
+      });
+    } catch (_err) {}
+    try {
+      if (window.sessionStorage) {
+        window.sessionStorage.removeItem("pv_auth_token");
+      }
+    } catch (_err) {}
+    stopLiveVideoPlayback();
+    stopAutoScan();
+    lockAuthOverlay("");
   });
 }
 
 updateLiveDateBadge();
 setInterval(updateLiveDateBadge, 30000);
 checkReadiness();
-loadServiceInfo();
-loadWatchlist();
-loadAuditSummary();
-loadRecentAudit();
-loadActiveLearningQueue();
-loadRuntimeTelemetry();
-loadParkingStatus();
+bootstrapAuthSession();

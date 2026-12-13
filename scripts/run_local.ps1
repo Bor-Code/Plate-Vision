@@ -190,6 +190,9 @@ function Start-ApiServer {
     if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_WATCHLIST_PATH)) {
         $env:PLATE_VISION_WATCHLIST_PATH = "artifacts/local_watchlist.json"
     }
+    if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_DOMAIN_SQLITE_PATH)) {
+        $env:PLATE_VISION_DOMAIN_SQLITE_PATH = "artifacts/local_domain.db"
+    }
     if ([string]::IsNullOrWhiteSpace($env:PLATE_VISION_RATE_LIMIT_RPM)) {
         $env:PLATE_VISION_RATE_LIMIT_RPM = "3600"
     }

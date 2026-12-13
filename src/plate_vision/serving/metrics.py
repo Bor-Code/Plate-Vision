@@ -5,12 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 def _escape_prometheus_label(value: str) -> str:
-    return (
-        value.replace("\\", "\\\\")
-        .replace('"', '\\"')
-        .replace("\n", "\\n")
-        .replace("\r", "\\r")
-    )
+    return value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r")
 
 
 class MetricsSnapshot(BaseModel):
@@ -102,9 +97,7 @@ class PrometheusMetricsRegistry:
             )
             for error_code, count in sorted(self._errors_by_code.items()):
                 escaped_code = _escape_prometheus_label(error_code)
-                lines.append(
-                    f'plate_vision_errors_total{{error_code="{escaped_code}"}} {count}'
-                )
+                lines.append(f'plate_vision_errors_total{{error_code="{escaped_code}"}} {count}')
             lines.extend(
                 [
                     "# HELP plate_vision_plates_detected_total Total license plates detected.",
