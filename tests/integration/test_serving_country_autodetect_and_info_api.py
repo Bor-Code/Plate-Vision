@@ -1,6 +1,9 @@
 from pathlib import Path
 
+import pytest
+
 from plate_vision.config.schema import ServingConfig
+from plate_vision.pipeline.fast_alpr_backend import is_fast_alpr_available
 from plate_vision.serving.app import AsgiTestClient, create_app
 from plate_vision.utils.storage import (
     LocalJsonlPredictionStore,
@@ -17,7 +20,10 @@ class _CustomMemoryStore:
         return ()
 
 
-def test_serving_country_autodetect_and_service_info_variants(tmp_path: Path) -> None:
+def test_serving_country_autodetect_and_service_info_variants(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     db_path = tmp_path / "info_audit.db"
     wl_path = tmp_path / "info_watchlist.json"
     app = create_app(
@@ -91,4 +97,9 @@ def test_serving_country_autodetect_and_service_info_variants(tmp_path: Path) ->
     default_client = AsgiTestClient(create_app())
     default_info = default_client.get("/v1/info").json()
     assert default_info["audit_storage_backend"] == "memory"
-    assert default_info["inference_backend"] == "onnx"
+    expected_default_backend = "fast_alpr" if is_fast_alpr_available() else "onnx"
+    assert default_info["inference_backend"] == expected_default_backend
+
+    monkeypatch.setenv("PLATE_VISION_INFERENCE_BACKEND", "onnx")
+    explicit_onnx_client = AsgiTestClient(create_app())
+    assert explicit_onnx_client.get("/v1/info").json()["inference_backend"] == "onnx"

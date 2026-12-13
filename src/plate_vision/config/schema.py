@@ -148,6 +148,11 @@ class ServingConfig(BaseModel):
     allowed_client_ips: tuple[str, ...] = Field(default=())
     active_learning_export_dir: Path = Field(default=Path("artifacts/active_learning"))
     domain_sqlite_path: Path | None = Field(default=None)
+    admin_username: str = Field(default="admin", min_length=1)
+    admin_password: str = Field(default="admin123", min_length=1)
+    operator_username: str = Field(default="operator", min_length=1)
+    operator_password: str = Field(default="operator123", min_length=1)
+    session_ttl_seconds: float = Field(default=43200.0, gt=0.0)
 
 
 class AppSettings(BaseSettings):

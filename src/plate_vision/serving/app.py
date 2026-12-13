@@ -14,12 +14,19 @@ from plate_vision.data.active_learning import ActiveLearningQueue
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
 from plate_vision.evaluation.monitoring import DriftDetector
 from plate_vision.evaluation.shadow import ShadowPipelineRunner
+from plate_vision.pipeline.fast_alpr_backend import FastAlprPipeline as FastAlprPipeline
 from plate_vision.pipeline.fast_alpr_backend import is_fast_alpr_available
 from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.serving._testclient import AsgiResponse, AsgiTestClient
+from plate_vision.serving.auth import (
+    SessionManager,
+    extract_session_token,
+    is_admin_only_path,
+)
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.routers import (
+    build_auth_router,
     build_domain_router,
     build_inference_router,
     build_operations_router,
@@ -114,7 +121,9 @@ def _build_serving_config_from_env() -> ServingConfig:
     backend_env = os.environ.get("PLATE_VISION_INFERENCE_BACKEND", "").strip().lower()
     if backend_env in ("onnx", "fast_alpr"):
         cfg_kwargs["inference_backend"] = backend_env
-    if backend_env == "fast_alpr":
+    elif "inference_backend" not in cfg_kwargs and is_fast_alpr_available():
+        cfg_kwargs["inference_backend"] = "fast_alpr"
+    if cfg_kwargs.get("inference_backend") == "fast_alpr":
         det_env = os.environ.get("PLATE_VISION_FAST_ALPR_DETECTOR_MODEL", "").strip()
         ocr_env = os.environ.get("PLATE_VISION_FAST_ALPR_OCR_MODEL", "").strip()
         if det_env:
@@ -160,6 +169,19 @@ def _build_serving_config_from_env() -> ServingConfig:
     rpm_env = os.environ.get("PLATE_VISION_RATE_LIMIT_RPM", "").strip()
     if rpm_env.isdigit() and int(rpm_env) > 0:
         cfg_kwargs["rate_limit_requests_per_minute"] = int(rpm_env)
+    elif "rate_limit_requests_per_minute" not in cfg_kwargs:
+        cfg_kwargs["rate_limit_requests_per_minute"] = 3600
+
+    auth_env_map = {
+        "PLATE_VISION_ADMIN_USERNAME": "admin_username",
+        "PLATE_VISION_ADMIN_PASSWORD": "admin_password",
+        "PLATE_VISION_OPERATOR_USERNAME": "operator_username",
+        "PLATE_VISION_OPERATOR_PASSWORD": "operator_password",
+    }
+    for env_key, cfg_field in auth_env_map.items():
+        raw_auth_val = os.environ.get(env_key, "").strip()
+        if raw_auth_val:
+            cfg_kwargs[cfg_field] = raw_auth_val
 
     return ServingConfig(**cfg_kwargs)
 
@@ -171,11 +193,13 @@ class SecurityAndAuditMiddleware:
         config: ServingConfig,
         metrics: PrometheusMetricsRegistry,
         rate_limiter: SlidingWindowRateLimiter,
+        session_manager: SessionManager | None = None,
     ) -> None:
         self.app = app
         self.config = config
         self.metrics = metrics
         self.rate_limiter = rate_limiter
+        self.session_manager = session_manager
 
     async def __call__(
         self,
@@ -216,7 +240,10 @@ class SecurityAndAuditMiddleware:
                     (b"x-request-id", request_id.encode("latin-1")),
                     *cors_headers,
                     (b"access-control-allow-methods", b"GET, POST, DELETE, OPTIONS"),
-                    (b"access-control-allow-headers", b"content-type, x-api-key, x-request-id"),
+                    (
+                        b"access-control-allow-headers",
+                        b"content-type, x-api-key, x-request-id, authorization, x-session-token",
+                    ),
                 ],
             )
             return
@@ -289,6 +316,57 @@ class SecurityAndAuditMiddleware:
                     ],
                 )
                 return
+
+            if self.session_manager is not None and path not in (
+                "/",
+                "/healthz",
+                "/readyz",
+                "/v1/auth/login",
+                "/v1/auth/logout",
+            ):
+                session_token = extract_session_token(header_map)
+                if session_token is not None:
+                    session_user = self.session_manager.get_session(session_token)
+                    if session_user is None:
+                        self.metrics.record_error("UNAUTHORIZED")
+                        self.metrics.record_request(
+                            route="__middleware__", status_code=401, latency_ms=0.0
+                        )
+                        err_body = StructuredErrorResponse(
+                            error_code="UNAUTHORIZED",
+                            message="Invalid or expired session token",
+                            details={"request_id": request_id},
+                        )
+                        await self._send_json(
+                            send,
+                            status_code=401,
+                            payload=err_body.model_dump(),
+                            extra_headers=[
+                                (b"x-request-id", request_id.encode("latin-1")),
+                                *cors_headers,
+                            ],
+                        )
+                        return
+                    if session_user.role != "admin" and is_admin_only_path(path, method):
+                        self.metrics.record_error("FORBIDDEN")
+                        self.metrics.record_request(
+                            route="__middleware__", status_code=403, latency_ms=0.0
+                        )
+                        err_body = StructuredErrorResponse(
+                            error_code="FORBIDDEN",
+                            message="Admin role required for this endpoint",
+                            details={"request_id": request_id, "role": session_user.role},
+                        )
+                        await self._send_json(
+                            send,
+                            status_code=403,
+                            payload=err_body.model_dump(),
+                            extra_headers=[
+                                (b"x-request-id", request_id.encode("latin-1")),
+                                *cors_headers,
+                            ],
+                        )
+                        return
 
         async def send_with_headers(message: MutableMapping[str, Any]) -> None:
             if message.get("type") == "http.response.start":
@@ -442,6 +520,14 @@ def create_app(
     else:
         active_webhook_dispatcher = None
 
+    active_session_manager = SessionManager(
+        admin_username=active_config.admin_username,
+        admin_password=active_config.admin_password,
+        operator_username=active_config.operator_username,
+        operator_password=active_config.operator_password,
+        ttl_seconds=active_config.session_ttl_seconds,
+    )
+
     state = ServingState(
         config=active_config,
         metrics=active_metrics,
@@ -470,6 +556,7 @@ def create_app(
             active_learning_queue if active_learning_queue is not None else ActiveLearningQueue()
         ),
         shadow_runner=shadow_runner,
+        session_manager=active_session_manager,
         injected_pipeline=pipeline,
     )
 
@@ -482,6 +569,7 @@ def create_app(
         config=active_config,
         metrics=active_metrics,
         rate_limiter=active_limiter,
+        session_manager=active_session_manager,
     )
 
     @app.exception_handler(PlateVisionError)
@@ -571,6 +659,7 @@ def create_app(
             media_type="text/plain; version=0.0.4",
         )
 
+    app.include_router(build_auth_router(state))
     app.include_router(build_inference_router(state))
     app.include_router(build_operations_router(state))
     app.include_router(build_domain_router(state))

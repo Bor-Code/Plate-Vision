@@ -1,9 +1,11 @@
 import base64
 import binascii
+import sys
 import threading
 import time
 import uuid
 from dataclasses import dataclass, field
+from typing import Any
 
 from plate_vision.config.schema import ServingConfig
 from plate_vision.data.active_learning import ActiveLearningQueue
@@ -24,6 +26,7 @@ from plate_vision.pipeline.runner import (
     PlateVisionPipeline,
 )
 from plate_vision.pipeline.watchlist import WatchlistMatcher
+from plate_vision.serving.auth import SessionManager
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
@@ -49,17 +52,28 @@ from plate_vision.video.tamper import CameraTamperMonitor
 from plate_vision.video.toll import TollGantryEngine
 
 
+def _resolve_fast_alpr_pipeline_cls() -> Any:
+    app_mod = sys.modules.get("plate_vision.serving.app")
+    if app_mod is not None:
+        patched = getattr(app_mod, "FastAlprPipeline", None)
+        if patched is not None:
+            return patched
+    return FastAlprPipeline
+
+
 def load_pipeline_from_config(config: ServingConfig) -> PlatePipelineProtocol:
     if config.inference_backend == "fast_alpr":
         alpr_config = FastAlprConfig(
             detector_model=config.fast_alpr_detector_model,
             ocr_model=config.fast_alpr_ocr_model,
         )
-        return FastAlprPipeline(
+        fast_alpr_cls = _resolve_fast_alpr_pipeline_cls()
+        pipeline: PlatePipelineProtocol = fast_alpr_cls(
             config=alpr_config,
             max_payload_bytes=config.max_payload_bytes,
             timeout_seconds=max(config.timeout_seconds, 15.0),
         )
+        return pipeline
     detector = OnnxDetectorRuntime(config.detector_onnx_path)
     recognizer = OnnxRecognizerRuntime(config.recognizer_onnx_path)
     return PlateVisionPipeline(
@@ -194,6 +208,7 @@ class ServingState:
     webhook_dispatcher: WebhookAlertDispatcher | None
     active_learning_queue: ActiveLearningQueue
     shadow_runner: ShadowPipelineRunner | None
+    session_manager: SessionManager | None = None
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
@@ -228,11 +243,13 @@ class ServingState:
                     detector_conf_thresh=0.35,
                     onnx_num_threads=6,
                 )
-                self.active_fast_video_pipeline = FastAlprPipeline(
+                fast_alpr_cls = _resolve_fast_alpr_pipeline_cls()
+                fast_pipeline: PlatePipelineProtocol = fast_alpr_cls(
                     config=fast_cfg,
                     max_payload_bytes=self.config.max_payload_bytes,
                     timeout_seconds=max(self.config.timeout_seconds, 15.0),
                 )
+                self.active_fast_video_pipeline = fast_pipeline
             return self.active_fast_video_pipeline
 
     def persist_audit_if_needed(

@@ -98,8 +98,6 @@ class FastAlprPipeline:
         self._engine_lock = threading.Lock()
 
     def _resolve_engine(self) -> Any:
-        if self._alpr_engine is not None:
-            return self._alpr_engine
         with self._engine_lock:
             if self._alpr_engine is not None:
                 return self._alpr_engine
