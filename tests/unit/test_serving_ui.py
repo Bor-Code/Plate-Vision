@@ -68,3 +68,28 @@ def test_render_scanner_html_exposes_live_video_tracking_controls() -> None:
         "interpolateOverlays",
     ):
         assert expected in html_text
+
+
+def test_render_scanner_html_exposes_erp_sidebar_hero_kpis_and_parking_controls() -> None:
+    html_text = render_scanner_html()
+    for expected in (
+        'class="erp-sidebar"',
+        'class="hero-banner"',
+        'class="kpi-card kpi-grad-blue"',
+        'id="liveMovementsList"',
+        'id="parkingView"',
+        'id="operationsView"',
+        'id="watchlistView"',
+        'id="activeLearningView"',
+        'id="toolsView"',
+        'data-nav="audit"',
+        'data-nav="watchlist"',
+        'data-nav="active-learning"',
+        'data-nav="tools"',
+        'id="manualBarrierBtn"',
+        "/v1/parking/status",
+        "/v1/parking/entry",
+        "/v1/parking/exit",
+    ):
+        assert expected in html_text
+    assert "onclick=" not in html_text
