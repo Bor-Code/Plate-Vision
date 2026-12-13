@@ -1,3 +1,4 @@
+import importlib
 from collections.abc import Sequence
 
 from pydantic import BaseModel, ConfigDict
@@ -13,6 +14,23 @@ class Point2D(BaseModel):
 
     x: float
     y: float
+
+
+def _decode_grayscale_with_opencv(image_bytes: bytes) -> list[list[int]] | None:
+    try:
+        cv2 = importlib.import_module("cv2")
+        np = importlib.import_module("numpy")
+    except Exception:
+        return None
+    buf = np.frombuffer(image_bytes, dtype=np.uint8)
+    gray = cv2.imdecode(buf, cv2.IMREAD_GRAYSCALE)
+    shape = getattr(gray, "shape", None)
+    if gray is None or not isinstance(shape, tuple) or len(shape) < 2:
+        return None
+    height, width = int(shape[0]), int(shape[1])
+    if height < 1 or width < 1:
+        return None
+    return [[int(px) for px in row] for row in gray.tolist()]
 
 
 def decode_image_to_grayscale(
@@ -43,6 +61,10 @@ def decode_image_to_grayscale(
         min_height=8,
         source_path="<BytesIO>",
     )
+    decoded_grid = _decode_grayscale_with_opencv(image_bytes)
+    if decoded_grid is not None:
+        return decoded_grid
+
     grid: list[list[int]] = []
 
     payload_len = len(image_bytes)

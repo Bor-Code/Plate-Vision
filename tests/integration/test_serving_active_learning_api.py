@@ -46,7 +46,7 @@ def test_serving_active_learning_queue_capture_export_and_clear(tmp_path: Path) 
     b64 = base64.b64encode(png_bytes).decode("ascii")
 
     app = create_app(
-        config=ServingConfig(),
+        config=ServingConfig(active_learning_export_dir=tmp_path),
         pipeline=_HardExampleStubPipeline(),
     )
     client = AsgiTestClient(app)
@@ -82,6 +82,21 @@ def test_serving_active_learning_queue_capture_export_and_clear(tmp_path: Path) 
     assert exp_data["exported_count"] == 1
     assert export_file.is_file()
     assert "34BAD" in export_file.read_text(encoding="utf-8")
+
+    traversal_resp = client.post(
+        "/v1/active-learning/export",
+        json={"output_path": "../escape.jsonl", "limit": 5},
+    )
+    assert traversal_resp.status_code == 422
+    assert traversal_resp.json()["error_code"] == "INVALID_INPUT_ERROR"
+
+    outside_path = tmp_path.parent / "outside_manifest.jsonl"
+    outside_resp = client.post(
+        "/v1/active-learning/export",
+        json={"output_path": str(outside_path), "limit": 5},
+    )
+    assert outside_resp.status_code == 422
+    assert outside_resp.json()["error_code"] == "INVALID_INPUT_ERROR"
 
     cleared = client.request("DELETE", "/v1/active-learning/queue")
     assert cleared.status_code == 200

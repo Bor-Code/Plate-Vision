@@ -5,13 +5,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy
 
+ARG INSTALL_ALPR=false
+
 WORKDIR /build
 
 COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /uvx /bin/
 COPY pyproject.toml uv.lock .python-version LICENSE ./
 COPY src/ ./src/
 
-RUN uv sync --frozen --no-dev --no-editable
+RUN if [ "$INSTALL_ALPR" = "true" ]; then uv sync --frozen --no-dev --no-editable --extra alpr; else uv sync --frozen --no-dev --no-editable; fi
 
 
 FROM python:3.11-slim AS runtime

@@ -1,0 +1,498 @@
+import time
+import uuid
+
+from fastapi import APIRouter
+from fastapi.responses import PlainTextResponse
+from starlette.concurrency import run_in_threadpool
+
+from plate_vision import __version__
+from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
+from plate_vision.evaluation.monitoring import DriftReport
+from plate_vision.evaluation.shadow import ShadowEvaluationSummary
+from plate_vision.pipeline.fast_alpr_backend import (
+    DEFAULT_FAST_ALPR_DETECTOR_MODEL,
+    DEFAULT_FAST_ALPR_OCR_MODEL,
+)
+from plate_vision.pipeline.postprocess import (
+    MultiCountryPostProcessor,
+    postprocess_plate_text,
+)
+from plate_vision.pipeline.watchlist import WatchlistEntry
+from plate_vision.serving.metrics import MetricsSnapshot
+from plate_vision.serving.schemas import (
+    ActiveLearningClearResponse,
+    ActiveLearningExportRequest,
+    ActiveLearningExportResponse,
+    ActiveLearningQueueResponse,
+    AuditLogResponse,
+    AuditPruneResponse,
+    CacheClearResponse,
+    CacheStatsResponse,
+    CountryAutoDetectRequest,
+    CountryProfilesResponse,
+    DriftEvaluationRequest,
+    PlateFormatValidateRequest,
+    PlateFormatValidateResponse,
+    ServiceInfoResponse,
+    ShadowClearResponse,
+    ShadowRecordsResponse,
+    WatchlistBulkCreateRequest,
+    WatchlistCheckRequest,
+    WatchlistCheckResponse,
+    WatchlistEntriesResponse,
+    WatchlistEntryCreateRequest,
+    WatchlistRemoveResponse,
+    WebhookDeliveriesResponse,
+    WebhookReplayResponse,
+    WebhookTestRequest,
+)
+from plate_vision.serving.security import resolve_safe_export_path
+from plate_vision.serving.state import ServingState
+from plate_vision.serving.webhooks import WebhookAlertEvent, WebhookDeliveryRecord
+from plate_vision.utils.exceptions import ConfigurationError, InvalidInputError, ModelLoadError
+from plate_vision.utils.storage import (
+    AuditStorageSummary,
+    InMemoryPredictionStore,
+    LocalJsonlPredictionStore,
+    SqlitePredictionStore,
+    format_audit_records_csv,
+    search_audit_records,
+    summarize_audit_records,
+)
+
+
+def build_operations_router(state: ServingState) -> APIRouter:
+    router = APIRouter()
+
+    @router.get("/v1/info", response_model=ServiceInfoResponse)
+    async def service_info() -> ServiceInfoResponse:
+        if isinstance(state.storage, SqlitePredictionStore):
+            storage_backend = "sqlite"
+        elif isinstance(state.storage, LocalJsonlPredictionStore):
+            storage_backend = "jsonl"
+        elif isinstance(state.storage, InMemoryPredictionStore):
+            storage_backend = "memory"
+        else:
+            storage_backend = "custom"
+        if state.config.inference_backend == "fast_alpr":
+            detector_model = (
+                state.config.fast_alpr_detector_model or DEFAULT_FAST_ALPR_DETECTOR_MODEL
+            )
+            ocr_model = state.config.fast_alpr_ocr_model or DEFAULT_FAST_ALPR_OCR_MODEL
+        else:
+            detector_model = str(state.config.detector_onnx_path)
+            ocr_model = str(state.config.recognizer_onnx_path)
+        state.metrics.record_request("/v1/info", 200, 0.1)
+        return ServiceInfoResponse(
+            service="plate-vision",
+            version=__version__,
+            inference_backend=state.config.inference_backend,
+            detector_model=detector_model,
+            ocr_model=ocr_model,
+            audit_storage_backend=storage_backend,
+            watchlist_persistent=(state.watchlist.storage_path is not None),
+            webhook_configured=(state.webhook_dispatcher is not None),
+            registered_countries_count=len(DEFAULT_PROFILE_REGISTRY.available_codes()),
+        )
+
+    @router.get("/v1/audit/recent", response_model=AuditLogResponse)
+    async def audit_recent(limit: int = 50) -> AuditLogResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        records = state.storage.list_records(limit=limit)
+        state.metrics.record_request("/v1/audit/recent", 200, 0.1)
+        return AuditLogResponse(records=records, count=len(records))
+
+    @router.get("/v1/audit/search", response_model=AuditLogResponse)
+    async def audit_search(
+        plate: str = "",
+        country_code: str | None = None,
+        limit: int = 50,
+    ) -> AuditLogResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if isinstance(
+            state.storage,
+            InMemoryPredictionStore | LocalJsonlPredictionStore | SqlitePredictionStore,
+        ):
+            matched = state.storage.search_by_plate(
+                plate,
+                country_code=country_code,
+                limit=limit,
+            )
+        else:
+            matched = search_audit_records(
+                state.storage.list_records(),
+                plate,
+                country_code=country_code,
+                limit=limit,
+            )
+        state.metrics.record_request("/v1/audit/search", 200, 0.1)
+        return AuditLogResponse(records=matched, count=len(matched))
+
+    @router.get("/v1/audit/summary", response_model=AuditStorageSummary)
+    async def audit_summary() -> AuditStorageSummary:
+        summary = summarize_audit_records(state.storage.list_records())
+        state.metrics.record_request("/v1/audit/summary", 200, 0.1)
+        return summary
+
+    @router.get("/v1/audit/export.csv")
+    async def audit_export_csv(
+        limit: int = 500,
+        country_code: str | None = None,
+    ) -> PlainTextResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if country_code is not None and country_code.strip():
+            records = search_audit_records(
+                state.storage.list_records(),
+                "",
+                country_code=country_code,
+                limit=limit,
+            )
+        else:
+            records = state.storage.list_records(limit=limit)
+        csv_body = format_audit_records_csv(records)
+        state.metrics.record_request("/v1/audit/export.csv", 200, 0.1)
+        return PlainTextResponse(
+            content=csv_body,
+            status_code=200,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="plate_audit_export.csv"'},
+        )
+
+    @router.delete("/v1/audit/prune", response_model=AuditPruneResponse)
+    async def audit_prune(older_than_epoch_ms: int) -> AuditPruneResponse:
+        if older_than_epoch_ms < 0:
+            raise InvalidInputError(
+                "older_than_epoch_ms must be non-negative",
+                details={"older_than_epoch_ms": older_than_epoch_ms},
+            )
+        if not isinstance(
+            state.storage,
+            InMemoryPredictionStore | LocalJsonlPredictionStore | SqlitePredictionStore,
+        ):
+            raise InvalidInputError(
+                "Configured audit storage does not support retention pruning",
+                details={"storage_type": type(state.storage).__name__},
+            )
+        deleted_count = state.storage.prune_older_than(older_than_epoch_ms)
+        remaining_count = len(state.storage.list_records())
+        state.metrics.record_request("/v1/audit/prune", 200, 0.1)
+        return AuditPruneResponse(
+            deleted_count=deleted_count,
+            remaining_count=remaining_count,
+            cutoff_epoch_ms=older_than_epoch_ms,
+        )
+
+    @router.post("/v1/watchlist/check", response_model=WatchlistCheckResponse)
+    async def check_watchlist(
+        payload: WatchlistCheckRequest,
+    ) -> WatchlistCheckResponse:
+        matches = state.watchlist.check(
+            payload.plate_text,
+            country_code=payload.country_code,
+        )
+        state.metrics.record_request("/v1/watchlist/check", 200, 0.1)
+        return WatchlistCheckResponse(matches=matches, matched=bool(matches))
+
+    @router.post("/v1/watchlist/entry", response_model=WatchlistEntry)
+    async def add_watchlist_entry(
+        payload: WatchlistEntryCreateRequest,
+    ) -> WatchlistEntry:
+        entry = WatchlistEntry(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            category=payload.category,
+            note=payload.note,
+        )
+        added = state.watchlist.add_entry(entry)
+        state.metrics.record_request("/v1/watchlist/entry", 200, 0.1)
+        return added
+
+    @router.get("/v1/watchlist/entries", response_model=WatchlistEntriesResponse)
+    async def list_watchlist_entries() -> WatchlistEntriesResponse:
+        entries = state.watchlist.list_entries()
+        state.metrics.record_request("/v1/watchlist/entries", 200, 0.1)
+        return WatchlistEntriesResponse(entries=entries, count=len(entries))
+
+    @router.delete("/v1/watchlist/entry", response_model=WatchlistRemoveResponse)
+    async def remove_watchlist_entry(
+        plate_text: str,
+        country_code: str = "TR",
+    ) -> WatchlistRemoveResponse:
+        removed = state.watchlist.remove_entry(plate_text, country_code=country_code)
+        remaining = len(state.watchlist.list_entries())
+        state.metrics.record_request("/v1/watchlist/entry", 200, 0.1)
+        return WatchlistRemoveResponse(removed=removed, remaining_count=remaining)
+
+    @router.post("/v1/watchlist/bulk", response_model=WatchlistEntriesResponse)
+    async def bulk_add_watchlist_entries(
+        payload: WatchlistBulkCreateRequest,
+    ) -> WatchlistEntriesResponse:
+        new_entries = [
+            WatchlistEntry(
+                plate_text=item.plate_text,
+                country_code=item.country_code,
+                category=item.category,
+                note=item.note,
+            )
+            for item in payload.entries
+        ]
+        state.watchlist.bulk_add_entries(new_entries)
+        entries = state.watchlist.list_entries()
+        state.metrics.record_request("/v1/watchlist/bulk", 200, 0.1)
+        return WatchlistEntriesResponse(entries=entries, count=len(entries))
+
+    @router.get("/v1/profiles", response_model=CountryProfilesResponse)
+    async def list_country_profiles() -> CountryProfilesResponse:
+        codes = DEFAULT_PROFILE_REGISTRY.available_codes()
+        state.metrics.record_request("/v1/profiles", 200, 0.1)
+        return CountryProfilesResponse(country_codes=codes, count=len(codes))
+
+    @router.post("/v1/profiles/validate", response_model=PlateFormatValidateResponse)
+    async def validate_plate_format(
+        payload: PlateFormatValidateRequest,
+    ) -> PlateFormatValidateResponse:
+        try:
+            checked = postprocess_plate_text(
+                payload.plate_text,
+                country_code=payload.country_code,
+            )
+        except ConfigurationError as exc:
+            raise InvalidInputError(exc.message, details=exc.details) from exc
+        state.metrics.record_request("/v1/profiles/validate", 200, 0.1)
+        return PlateFormatValidateResponse(
+            country_code=checked.country_code,
+            raw_text=checked.raw_text,
+            normalized_text=checked.normalized_text,
+            corrected_text=checked.corrected_text,
+            is_valid_format=checked.is_valid_format,
+            was_corrected=checked.was_corrected,
+        )
+
+    @router.post("/v1/profiles/detect", response_model=PlateFormatValidateResponse)
+    async def detect_plate_country(
+        payload: CountryAutoDetectRequest,
+    ) -> PlateFormatValidateResponse:
+        candidates = (
+            payload.candidate_countries
+            if payload.candidate_countries is not None
+            else DEFAULT_PROFILE_REGISTRY.available_codes()
+        )
+        try:
+            processor = MultiCountryPostProcessor(country_codes=candidates)
+        except ConfigurationError as exc:
+            raise InvalidInputError(exc.message, details=exc.details) from exc
+        resolved = processor.resolve(payload.plate_text)
+        state.metrics.record_request("/v1/profiles/detect", 200, 0.1)
+        return PlateFormatValidateResponse(
+            country_code=resolved.country_code,
+            raw_text=resolved.raw_text,
+            normalized_text=resolved.normalized_text,
+            corrected_text=resolved.corrected_text,
+            is_valid_format=resolved.is_valid_format,
+            was_corrected=resolved.was_corrected,
+        )
+
+    @router.get("/v1/webhooks/deliveries", response_model=WebhookDeliveriesResponse)
+    async def list_webhook_deliveries(limit: int = 50) -> WebhookDeliveriesResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if state.webhook_dispatcher is None:
+            state.metrics.record_request("/v1/webhooks/deliveries", 200, 0.1)
+            return WebhookDeliveriesResponse(
+                deliveries=(),
+                count=0,
+                total_dispatched=0,
+                delivered_count=0,
+                dead_letter_count=0,
+            )
+        deliveries = state.webhook_dispatcher.list_deliveries(limit=limit)
+        history = state.webhook_dispatcher.delivery_history
+        delivered_count = sum(1 for item in history if item.delivered)
+        state.metrics.record_request("/v1/webhooks/deliveries", 200, 0.1)
+        return WebhookDeliveriesResponse(
+            deliveries=deliveries,
+            count=len(deliveries),
+            total_dispatched=len(history),
+            delivered_count=delivered_count,
+            dead_letter_count=len(state.webhook_dispatcher.dead_letter_queue),
+        )
+
+    @router.post("/v1/webhooks/test", response_model=WebhookDeliveryRecord)
+    async def send_test_webhook(payload: WebhookTestRequest) -> WebhookDeliveryRecord:
+        dispatcher = state.webhook_dispatcher
+        if dispatcher is None:
+            raise ModelLoadError(
+                "Webhook dispatcher is not configured",
+                details={"endpoint": "/v1/webhooks/test"},
+            )
+        event = WebhookAlertEvent(
+            event_id=uuid.uuid4().hex,
+            event_type=payload.event_type,
+            timestamp_epoch_ms=int(time.time() * 1000),
+            country_code=payload.country_code,
+            plate_text=payload.plate_text,
+            payload={"route": "/v1/webhooks/test", "note": payload.note},
+        )
+        record = await run_in_threadpool(dispatcher.dispatch, event)
+        state.metrics.record_request("/v1/webhooks/test", 200, 0.1)
+        return record
+
+    @router.post("/v1/webhooks/replay", response_model=WebhookReplayResponse)
+    async def replay_webhook_dead_letters() -> WebhookReplayResponse:
+        dispatcher = state.webhook_dispatcher
+        if dispatcher is None:
+            raise ModelLoadError(
+                "Webhook dispatcher is not configured",
+                details={"endpoint": "/v1/webhooks/replay"},
+            )
+        records = await run_in_threadpool(dispatcher.replay_dead_letters)
+        succeeded_count = sum(1 for item in records if item.delivered)
+        state.metrics.record_request("/v1/webhooks/replay", 200, 0.1)
+        return WebhookReplayResponse(
+            replayed_count=len(records),
+            succeeded_count=succeeded_count,
+            remaining_dead_letters=len(dispatcher.dead_letter_queue),
+            deliveries=records,
+        )
+
+    @router.post("/v1/monitoring/drift", response_model=DriftReport)
+    async def evaluate_drift(
+        payload: DriftEvaluationRequest,
+    ) -> DriftReport:
+        if state.drift_detector is None:
+            raise ModelLoadError("Drift detector baseline is not configured")
+        report = state.drift_detector.evaluate(
+            current_brightness=payload.brightness,
+            current_contrast=payload.contrast,
+            current_confidences=payload.confidences,
+        )
+        state.metrics.record_request("/v1/monitoring/drift", 200, 0.1)
+        return report
+
+    @router.get("/v1/active-learning/queue", response_model=ActiveLearningQueueResponse)
+    async def active_learning_queue_list(limit: int = 50) -> ActiveLearningQueueResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        candidates = state.active_learning_queue.top_candidates(limit=limit)
+        state.metrics.record_request("/v1/active-learning/queue", 200, 0.1)
+        return ActiveLearningQueueResponse(
+            candidates=candidates,
+            count=len(candidates),
+            total_enqueued=state.active_learning_queue.size,
+        )
+
+    @router.post("/v1/active-learning/export", response_model=ActiveLearningExportResponse)
+    async def active_learning_queue_export(
+        payload: ActiveLearningExportRequest,
+    ) -> ActiveLearningExportResponse:
+        safe_path = resolve_safe_export_path(
+            payload.output_path,
+            state.config.active_learning_export_dir,
+        )
+        written_path, exported_count = state.active_learning_queue.export_top_manifest(
+            safe_path,
+            limit=payload.limit,
+        )
+        state.metrics.record_request("/v1/active-learning/export", 200, 0.1)
+        return ActiveLearningExportResponse(
+            output_path=str(written_path),
+            exported_count=exported_count,
+        )
+
+    @router.delete("/v1/active-learning/queue", response_model=ActiveLearningClearResponse)
+    async def active_learning_queue_clear() -> ActiveLearningClearResponse:
+        cleared_count = state.active_learning_queue.clear()
+        state.metrics.record_request("/v1/active-learning/queue", 200, 0.1)
+        return ActiveLearningClearResponse(cleared_count=cleared_count)
+
+    @router.get("/v1/shadow/summary", response_model=ShadowEvaluationSummary)
+    async def shadow_summary() -> ShadowEvaluationSummary:
+        if state.shadow_runner is None:
+            raise ModelLoadError("Shadow pipeline runner is not configured")
+        summary = state.shadow_runner.summarize()
+        state.metrics.record_request("/v1/shadow/summary", 200, 0.1)
+        return summary
+
+    @router.get("/v1/shadow/records", response_model=ShadowRecordsResponse)
+    async def shadow_records(limit: int = 50) -> ShadowRecordsResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        if state.shadow_runner is None:
+            state.metrics.record_request("/v1/shadow/records", 200, 0.1)
+            return ShadowRecordsResponse(records=(), count=0)
+        records = state.shadow_runner.records()[-limit:]
+        state.metrics.record_request("/v1/shadow/records", 200, 0.1)
+        return ShadowRecordsResponse(records=records, count=len(records))
+
+    @router.delete("/v1/shadow/records", response_model=ShadowClearResponse)
+    async def shadow_records_clear() -> ShadowClearResponse:
+        if state.shadow_runner is None:
+            raise ModelLoadError("Shadow pipeline runner is not configured")
+        cleared_count = state.shadow_runner.clear_records()
+        state.metrics.record_request("/v1/shadow/records", 200, 0.1)
+        return ShadowClearResponse(cleared_count=cleared_count)
+
+    @router.get("/v1/metrics/summary", response_model=MetricsSnapshot)
+    async def metrics_summary() -> MetricsSnapshot:
+        state.metrics.record_request("/v1/metrics/summary", 200, 0.1)
+        return state.metrics.snapshot()
+
+    @router.get("/v1/cache/stats", response_model=CacheStatsResponse)
+    async def cache_stats() -> CacheStatsResponse:
+        cache = state.active_pipeline.cache if state.active_pipeline is not None else None
+        state.metrics.record_request("/v1/cache/stats", 200, 0.1)
+        if cache is None:
+            return CacheStatsResponse(
+                enabled=False,
+                size=0,
+                max_entries=0,
+                hits=0,
+                misses=0,
+                hit_rate=0.0,
+            )
+        total_lookups = cache.hits + cache.misses
+        hit_rate = round(cache.hits / float(total_lookups), 4) if total_lookups > 0 else 0.0
+        return CacheStatsResponse(
+            enabled=True,
+            size=cache.size,
+            max_entries=cache.max_entries,
+            hits=cache.hits,
+            misses=cache.misses,
+            hit_rate=hit_rate,
+        )
+
+    @router.delete("/v1/cache", response_model=CacheClearResponse)
+    async def cache_clear() -> CacheClearResponse:
+        cache = state.active_pipeline.cache if state.active_pipeline is not None else None
+        state.metrics.record_request("/v1/cache", 200, 0.1)
+        if cache is None:
+            return CacheClearResponse(cleared_entries=0, cache_enabled=False)
+        cleared_entries = cache.size
+        cache.clear()
+        return CacheClearResponse(cleared_entries=cleared_entries, cache_enabled=True)
+
+    return router
+
+
+__all__ = ["build_operations_router"]

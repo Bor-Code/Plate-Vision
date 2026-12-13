@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import threading
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping, Sequence
@@ -153,6 +154,8 @@ class WebhookAlertDispatcher:
         transport: WebhookTransportProtocol | None = None,
         *,
         max_retries: int = 2,
+        max_history: int = 1_000,
+        max_dead_letters: int = 1_000,
     ) -> None:
         if not endpoint_url.strip():
             raise ConfigurationError("endpoint_url must not be empty")
@@ -163,16 +166,29 @@ class WebhookAlertDispatcher:
                 "max_retries must be >= 0",
                 details={"max_retries": max_retries},
             )
+        if max_history < 1:
+            raise ConfigurationError(
+                "max_history must be >= 1",
+                details={"max_history": max_history},
+            )
+        if max_dead_letters < 1:
+            raise ConfigurationError(
+                "max_dead_letters must be >= 1",
+                details={"max_dead_letters": max_dead_letters},
+            )
         self.endpoint_url = endpoint_url.strip()
         self.signing_secret = signing_secret
         self.transport: WebhookTransportProtocol = (
             transport if transport is not None else InMemoryWebhookTransport()
         )
         self.max_retries = max_retries
+        self.max_history = max_history
+        self.max_dead_letters = max_dead_letters
         self.dead_letter_queue: list[WebhookAlertEvent] = []
         self.delivery_history: list[WebhookDeliveryRecord] = []
+        self._lock = threading.Lock()
 
-    def dispatch(self, event: WebhookAlertEvent) -> WebhookDeliveryRecord:
+    def _dispatch_locked(self, event: WebhookAlertEvent) -> WebhookDeliveryRecord:
         body = json.dumps(event.model_dump(mode="json"), sort_keys=True).encode("utf-8")
         signature = compute_hmac_sha256_signature(self.signing_secret, body)
         headers = {
@@ -202,6 +218,8 @@ class WebhookAlertDispatcher:
                 last_error = exc.message
 
         if not delivered:
+            if len(self.dead_letter_queue) >= self.max_dead_letters:
+                self.dead_letter_queue.pop(0)
             self.dead_letter_queue.append(event)
 
         record = WebhookDeliveryRecord(
@@ -213,23 +231,31 @@ class WebhookAlertDispatcher:
             status_code=last_status,
             error_message=last_error,
         )
+        if len(self.delivery_history) >= self.max_history:
+            self.delivery_history.pop(0)
         self.delivery_history.append(record)
         return record
 
+    def dispatch(self, event: WebhookAlertEvent) -> WebhookDeliveryRecord:
+        with self._lock:
+            return self._dispatch_locked(event)
+
     def list_deliveries(self, limit: int | None = None) -> tuple[WebhookDeliveryRecord, ...]:
-        if limit is None:
-            return tuple(self.delivery_history)
-        if limit <= 0:
-            return ()
-        return tuple(self.delivery_history[-limit:])
+        with self._lock:
+            if limit is None:
+                return tuple(self.delivery_history)
+            if limit <= 0:
+                return ()
+            return tuple(self.delivery_history[-limit:])
 
     def replay_dead_letters(self) -> tuple[WebhookDeliveryRecord, ...]:
-        pending = list(self.dead_letter_queue)
-        self.dead_letter_queue.clear()
-        replayed: list[WebhookDeliveryRecord] = []
-        for event in pending:
-            replayed.append(self.dispatch(event))
-        return tuple(replayed)
+        with self._lock:
+            pending = list(self.dead_letter_queue)
+            self.dead_letter_queue.clear()
+            replayed: list[WebhookDeliveryRecord] = []
+            for event in pending:
+                replayed.append(self._dispatch_locked(event))
+            return tuple(replayed)
 
 
 __all__ = [

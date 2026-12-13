@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import sqlite3
+import threading
 import time
 from collections import OrderedDict
 from collections.abc import Sequence
@@ -153,18 +154,21 @@ class InMemoryPredictionStore:
             )
         self.max_records = max_records
         self._records: list[PredictionAuditRecord] = []
+        self._lock = threading.Lock()
 
     def save(self, record: PredictionAuditRecord) -> None:
-        if len(self._records) >= self.max_records:
-            self._records.pop(0)
-        self._records.append(record)
+        with self._lock:
+            if len(self._records) >= self.max_records:
+                self._records.pop(0)
+            self._records.append(record)
 
     def list_records(self, limit: int | None = None) -> tuple[PredictionAuditRecord, ...]:
-        if limit is None:
-            return tuple(self._records)
-        if limit <= 0:
-            return ()
-        return tuple(self._records[-limit:])
+        with self._lock:
+            if limit is None:
+                return tuple(self._records)
+            if limit <= 0:
+                return ()
+            return tuple(self._records[-limit:])
 
     def search_by_plate(
         self,
@@ -173,15 +177,19 @@ class InMemoryPredictionStore:
         country_code: str | None = None,
         limit: int = 50,
     ) -> tuple[PredictionAuditRecord, ...]:
+        with self._lock:
+            snapshot = tuple(self._records)
         return search_audit_records(
-            self._records,
+            snapshot,
             plate_query,
             country_code=country_code,
             limit=limit,
         )
 
     def summarize(self) -> AuditStorageSummary:
-        return summarize_audit_records(self._records)
+        with self._lock:
+            snapshot = tuple(self._records)
+        return summarize_audit_records(snapshot)
 
     def prune_older_than(self, cutoff_epoch_ms: int) -> int:
         if cutoff_epoch_ms < 0:
@@ -189,9 +197,10 @@ class InMemoryPredictionStore:
                 "cutoff_epoch_ms must be non-negative",
                 details={"cutoff_epoch_ms": cutoff_epoch_ms},
             )
-        before_count = len(self._records)
-        self._records = [r for r in self._records if r.timestamp_epoch_ms >= cutoff_epoch_ms]
-        return before_count - len(self._records)
+        with self._lock:
+            before_count = len(self._records)
+            self._records = [r for r in self._records if r.timestamp_epoch_ms >= cutoff_epoch_ms]
+            return before_count - len(self._records)
 
 
 class LocalJsonlPredictionStore:
@@ -495,32 +504,37 @@ class PredictionCache(Generic[T]):
             )
         self.max_entries = max_entries
         self._entries: OrderedDict[str, T] = OrderedDict()
+        self._lock = threading.Lock()
         self.hits = 0
         self.misses = 0
 
     def get(self, key: str) -> T | None:
-        if key not in self._entries:
-            self.misses += 1
-            return None
-        self._entries.move_to_end(key)
-        self.hits += 1
-        return self._entries[key]
+        with self._lock:
+            if key not in self._entries:
+                self.misses += 1
+                return None
+            self._entries.move_to_end(key)
+            self.hits += 1
+            return self._entries[key]
 
     def put(self, key: str, value: T) -> None:
-        if key in self._entries:
-            self._entries.move_to_end(key)
-        self._entries[key] = value
-        while len(self._entries) > self.max_entries:
-            self._entries.popitem(last=False)
+        with self._lock:
+            if key in self._entries:
+                self._entries.move_to_end(key)
+            self._entries[key] = value
+            while len(self._entries) > self.max_entries:
+                self._entries.popitem(last=False)
 
     def clear(self) -> None:
-        self._entries.clear()
-        self.hits = 0
-        self.misses = 0
+        with self._lock:
+            self._entries.clear()
+            self.hits = 0
+            self.misses = 0
 
     @property
     def size(self) -> int:
-        return len(self._entries)
+        with self._lock:
+            return len(self._entries)
 
 
 def build_audit_record(

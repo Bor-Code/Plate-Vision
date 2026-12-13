@@ -8,14 +8,14 @@ Plate-Vision is a production-grade, end-to-end Automatic License Plate Recogniti
   - **Stage 1 (Plate Detector)**: YOLO-based license plate bounding box detector with Non-Maximum Suppression (`apply_nms`) and 101-point interpolated `mAP@0.5` / `mAP@0.5:0.95` evaluation.
   - **Intermediate Geometric & Photometric Normalization**: 4-point perspective homography rectification (`rectify_perspective_crop`), low-light contrast stretching, and horizontal motion-blur sharpening (`normalize_plate_crop`).
   - **Stage 2 (Plate Recognizer)**: Custom CRNN (CNN feature extractor + Bidirectional LSTM + Connectionist Temporal Classification loss) supporting both greedy and prefix beam search decoding (`ctc_beam_search_decode`).
-  - **Multi-Country Profile Post-Processing**: Pluggable `CountryProfileProtocol` registry with 8 built-in profiles (`TR`, `DE`, `GB`, `AZ`, `FR`, `IT`, `ES`, `NL`) and automatic multi-jurisdiction resolution (`MultiCountryPostProcessor`) with positional optical confusion correction (`0/O`, `1/I`, `8/B`, `5/S`, `2/Z`).
+  - **Multi-Country Profile Post-Processing**: Pluggable `CountryProfileProtocol` registry with 32 built-in profiles (`TR`, `DE`, `GB`, `AZ`, `FR`, `IT`, `ES`, `NL`, `US`, `CA`, `JP`, `KR`, `BR`, `MX`, `AE`, `SA`, `IN`, `AU`, `PL`, `SE`, `CH`, `AT`, `BE`, `PT`, `CN`, `RU`, `CZ`, `SG`, `IE`, `ZA`, `ID`, `VN`) and automatic multi-jurisdiction resolution (`MultiCountryPostProcessor`) with positional optical confusion correction (`0/O`, `1/I`, `8/B`, `5/S`, `2/Z`).
 - **Privacy, Security, and Operational Intelligence**:
   - **Privacy Redaction (`redact_regions`)**: Anonymizes detected license plate bounding boxes using `BLUR`, `PIXELATE`, or `SOLID_FILL` modes.
   - **Watchlist Alerting (`WatchlistMatcher`)**: Matches normalized plates against `ALLOWLIST`, `BLOCKLIST`, `VIP`, and `STOLEN` lists with exact and bounded Levenshtein matching.
   - **Active Learning (`ActiveLearningSampler`)**: Ranks low-confidence, format-invalid, or confusion-corrected predictions and exports deduplicated JSONL manifests for labeling.
   - **Calibration & Drift Monitoring**: Post-hoc `TemperatureScaler`, Expected Calibration Error (`compute_expected_calibration_error`), and Population Stability Index (`DriftDetector`) monitoring.
 - **Reproducible Data, Training & CLI Tooling**:
-  - Six registered CLI entrypoints: `prepare_dataset`, `train_detector`, `train_recognizer`, `export_models`, `evaluate_pipeline`, and `predict_plate`.
+  - Seven registered CLI entrypoints: `prepare_dataset`, `train_detector`, `train_recognizer`, `export_models`, `evaluate_pipeline`, `predict_plate`, and `predict_video`.
   - Ingestion validation, SHA-256 deduplication, deterministic stratified splitting, synthetic plate generation, and configurable augmentation pipelines.
 - **Production Serving, Audit Storage & Video Analytics**:
   - ONNX export, numerical parity verification, and dynamic `int8` weight quantization (`plate_vision.export`).
@@ -65,13 +65,19 @@ uv run pytest
 ```bash
 uv run prepare_dataset --output-dir data/prepared --country-code TR --synthetic-count 30 --seed 42
 uv run train_detector --config configs/detection/default.yaml --dataset-yaml data/prepared/yolo/dataset.yaml --output-dir checkpoints/detector
-uv run train_recognizer --config configs/recognition/default.yaml --train-manifest data/prepared/recognizer/recognizer_train.jsonl --val-manifest data/prepared/recognizer/recognizer_val.jsonl --test-manifest data/prepared/recognizer/recognizer_test.jsonl --output-dir checkpoints/recognizer
-uv run export_models --output-dir artifacts/models --quantize
+uv run train_recognizer --config configs/recognition/default.yaml --manifest-dir data/prepared/recognizer --output-dir checkpoints/recognizer
+uv run export_models --detector-checkpoint checkpoints/detector/best.ckpt.json --recognizer-checkpoint checkpoints/recognizer/best.ckpt.json --output-dir artifacts/models --quantize-int8
 uv run evaluate_pipeline --detector-onnx artifacts/models/detector.onnx --recognizer-onnx artifacts/models/recognizer.onnx --test-manifest data/prepared/recognizer/recognizer_test.jsonl --output-dir artifacts/eval
 uv run predict_plate --detector-onnx artifacts/models/detector.onnx --recognizer-onnx artifacts/models/recognizer.onnx --image sample.png --output-json predictions.json
+uv run predict_video --detector-onnx artifacts/models/detector.onnx --recognizer-onnx artifacts/models/recognizer.onnx --frames-dir data/prepared/raw_synthetic --output-json video_report.json
 ```
 
-### 4. Containerized Inference Service
+### 4. Inference Backends (`onnx` vs `fast_alpr`)
+
+- **Built-in Reference Backend (`PLATE_VISION_INFERENCE_BACKEND=onnx`, default)**: Zero-ML-dependency pure-Python reference detector/CRNN and compact `ONNXPV01` artifact format designed for deterministic unit/integration testing, CI verification, and offline smoke runs.
+- **Production ALPR Backend (`PLATE_VISION_INFERENCE_BACKEND=fast_alpr`)**: Real ONNX Runtime ALPR inference powered by `fast-alpr` (`yolo-v9-s-608-license-plate-end2end` + `cct-s-v2-global-model`) and OpenCV. Install optional dependencies with `uv sync --locked --extra alpr` (or build Docker with `--build-arg INSTALL_ALPR=true`).
+
+### 5. Containerized Inference Service
 
 ```bash
 docker compose -f docker/docker-compose.yml up --build -d

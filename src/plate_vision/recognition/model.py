@@ -43,10 +43,6 @@ class CRNNModel:
             for _ in range(self.feature_dim)
         ]
         self.classifier_weights: list[list[float]] = [
-            [rng.uniform(-scale, scale) for _ in range(self.encoder.num_classes)]
-            for _ in range(self.encoder.num_classes)
-        ]
-        self.classifier_weights = [
             [rng.uniform(-scale, scale) for _ in range(self.feature_dim)]
             for _ in range(self.encoder.num_classes)
         ]

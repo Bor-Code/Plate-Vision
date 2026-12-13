@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>__TITLE__</title>
+  <style>
+__STYLES__
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-logo" aria-hidden="true">PV</span>
+      <h1>__TITLE__</h1>
+      <span class="version-tag">v__VERSION__</span>
+      <span id="readyPill" class="status-pill status-warn">Checking...</span>
+    </div>
+    <nav class="view-nav" aria-label="Workspace views">
+      <button type="button" class="view-nav-btn active" data-view="scannerView">Scanner</button>
+      <button type="button" class="view-nav-btn" data-view="operationsView">
+        History &amp; Tools
+      </button>
+    </nav>
+    <div class="nav-actions">
+      <span id="runtimeInfoBadge" class="header-chip">Backend: ...</span>
+      <a class="btn-link" href="/docs" target="_blank" rel="noopener">API Docs</a>
+      <a class="btn-link" href="/metrics" target="_blank" rel="noopener">Metrics</a>
+    </div>
+  </header>
+
+  <main class="dashboard">
+    <div id="scannerView" class="view-panel">
+      <section class="workspace-grid">
+        <div class="card">
+          <div class="card-header">
+            <div class="tabs">
+              <button type="button" class="tab-btn active" data-tab="imageTab">Image Scan</button>
+              <button type="button" class="tab-btn" data-tab="videoTab">Video Scan</button>
+              <button type="button" class="tab-btn" data-tab="cameraTab">Webcam</button>
+            </div>
+            <label class="inline-select">
+              Country
+              <select id="countryCode">
+                __COUNTRY_OPTIONS__
+              </select>
+            </label>
+          </div>
+
+          <div class="card-body">
+            <div id="imageTab" class="tab-panel">
+              <div class="upload-action-row">
+                <div id="dropZone" class="drop-zone">
+                  <span class="drop-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none"
+                      stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                      stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                      <polyline points="17 8 12 3 7 8" />
+                      <line x1="12" y1="3" x2="12" y2="15" />
+                    </svg>
+                  </span>
+                  <div class="drop-copy">
+                    <p>Select or drop vehicle image</p>
+                    <small id="dropZoneSub">Supports PNG, JPG, and WEBP</small>
+                  </div>
+                  <input
+                    id="imageInput"
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    class="hidden"
+                  >
+                </div>
+                <button id="scanImageBtn" type="button" class="primary scan-cta">
+                  Scan Selected Image
+                </button>
+              </div>
+            </div>
+
+            <div id="videoTab" class="tab-panel hidden">
+              <div class="controls-row">
+                <label style="flex: 1; min-width: 220px;">
+                  Video File (.mp4, .avi, .mov, .webm)
+                  <input id="videoInput" type="file" accept="video/*">
+                </label>
+                <label>
+                  Tracking Engine
+                  <select id="videoSpeedSelect">
+                    <option value="fast:10" selected>Smooth 30 FPS (Recommended)</option>
+                    <option value="fast:15">Ultra Tracking 30 FPS (15 Hz)</option>
+                    <option value="hq:6">High-Res Accurate (s-608)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="controls-row">
+                <button id="playTrackVideoBtn" type="button" class="primary">
+                  Play &amp; Track Live
+                </button>
+                <button id="pauseVideoBtn" type="button" class="secondary">Pause</button>
+                <button id="restartVideoBtn" type="button" class="secondary">Restart</button>
+              </div>
+              <div id="videoProgressRow" class="video-playback-bar">
+                <input id="videoSeekBar" type="range" min="0" max="1000" value="0">
+                <span id="videoTimeLabel" class="video-time-readout">00:00 / 00:00</span>
+              </div>
+              <div class="video-batch-row">
+                <label class="inline-select">
+                  Batch Frames
+                  <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
+                </label>
+                <button id="scanVideoBtn" type="button" class="secondary">Batch Analyze</button>
+              </div>
+              <video id="hiddenVideo" class="hidden" muted playsinline></video>
+            </div>
+
+            <div id="cameraTab" class="tab-panel hidden">
+              <video id="webcamVideo" autoplay muted playsinline></video>
+              <div class="controls-row" style="margin-top: 12px;">
+                <label>
+                  Auto-Scan Interval (ms)
+                  <input id="camIntervalMs" type="number" min="300" max="10000" value="1500">
+                </label>
+                <button id="startCamBtn" type="button" class="secondary">Start Camera</button>
+                <button id="captureCamBtn" type="button" class="primary">Capture and Scan</button>
+                <button id="autoCamBtn" type="button" class="secondary">Start Auto-Scan</button>
+                <button id="stopCamBtn" type="button" class="secondary">Stop Camera</button>
+              </div>
+            </div>
+
+            <div class="canvas-frame">
+              <div id="canvasPlaceholder" class="canvas-placeholder">
+                <span>Optical Preview Stage</span>
+                <small>Vehicle image or camera frame will appear here with detections</small>
+              </div>
+              <canvas id="previewCanvas" width="640" height="360"></canvas>
+            </div>
+
+            <details class="tools-drawer">
+              <summary>Image Tools: Quality, Annotation &amp; Redaction</summary>
+              <div class="controls-row">
+                <button id="checkQualityBtn" type="button" class="secondary">Check Quality</button>
+                <button id="annotateImageBtn" type="button" class="secondary">
+                  Download Annotated PNG
+                </button>
+                <select id="redactMode">
+                  <option value="blur">Blur Plates</option>
+                  <option value="pixelate">Pixelate Plates</option>
+                  <option value="solid_fill">Solid Fill</option>
+                </select>
+                <button id="redactImageBtn" type="button" class="secondary">Redact Plates</button>
+                <button id="downloadRedactedBtn" type="button" class="secondary hidden">
+                  Download Redacted PNG
+                </button>
+              </div>
+              <div id="qualityBanner" class="meta"></div>
+            </details>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Scan Results</h2>
+            <span id="scanSummaryPill" class="summary-pill">Ready</span>
+          </div>
+          <div class="card-body">
+            <div id="wlAlertBanner" class="alert-banner hidden"></div>
+            <div id="statusMsg" class="status-bar">
+              Select an image, video, or camera frame to scan.
+            </div>
+            <div id="platesContainer" style="margin-top: 14px;">
+              <div class="plate-empty">
+                <div class="plate-visual plate-visual-muted">
+                  <span class="plate-eu-band">TR</span>
+                  <span class="plate-number">-- --- --</span>
+                </div>
+                <div class="meta">Detected license plates will appear here after scanning.</div>
+              </div>
+            </div>
+            <details class="json-drawer">
+              <summary>Raw JSON Response</summary>
+              <pre id="rawJson">{}</pre>
+            </details>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div id="operationsView" class="view-panel hidden">
+      <section id="kpiBar" class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Scans</div>
+          <div id="kpiTotalScans" class="kpi-value">0</div>
+          <div id="kpiUniquePlates" class="kpi-sub">0 unique plates</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Mean Latency</div>
+          <div id="kpiAvgLatency" class="kpi-value">0.0 ms</div>
+          <div id="kpiCacheRate" class="kpi-sub">Cache: --</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Watchlist Entries</div>
+          <div id="kpiWatchlistCount" class="kpi-value">0</div>
+          <div class="kpi-sub">Active rules</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Active Learning</div>
+          <div id="kpiAlQueued" class="kpi-value">0</div>
+          <div id="kpiCountriesCount" class="kpi-sub">Countries: --</div>
+        </div>
+      </section>
+
+      <section class="modules-grid">
+        <div class="card">
+          <div class="card-header">
+            <h3>Recent Audit Scans</h3>
+            <div class="controls-row" style="margin: 0;">
+              <button id="exportAuditCsvBtn" type="button" class="secondary">Export CSV</button>
+              <button id="downloadServerCsvBtn" type="button" class="secondary">Server CSV</button>
+              <button id="pruneAuditBtn" type="button" class="danger">Prune All</button>
+              <button id="refreshAuditBtn" type="button" class="secondary">Refresh</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="auditSummaryStrip" class="meta" style="margin-bottom: 10px;">
+              Total: 0 | Unique: 0 | Avg latency: 0.0 ms
+            </div>
+            <div class="controls-row">
+              <input id="auditSearchPlate" type="text" placeholder="Search plate (e.g. 34ABC)">
+              <button id="searchAuditBtn" type="button" class="secondary">Search</button>
+              <button id="clearAuditSearchBtn" type="button" class="secondary">Clear</button>
+            </div>
+            <div id="auditList" class="meta scroll-list">Loading...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Watchlist Management</h3>
+            <button id="refreshWlBtn" type="button" class="secondary">Refresh</button>
+          </div>
+          <div class="card-body">
+            <div class="controls-row">
+              <input id="wlPlate" type="text" placeholder="34ABC123">
+              <select id="wlCategory">
+                <option value="stolen">stolen</option>
+                <option value="blocklist">blocklist</option>
+                <option value="vip">vip</option>
+                <option value="allowlist">allowlist</option>
+              </select>
+              <input id="wlNote" type="text" placeholder="Note (optional)">
+              <button id="addWlBtn" type="button" class="primary">Add Entry</button>
+            </div>
+            <div id="wlList" class="meta scroll-list">Loading watchlist...</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Active Learning Queue</h3>
+            <div class="controls-row" style="margin: 0;">
+              <button id="refreshAlBtn" type="button" class="secondary">Refresh</button>
+              <button id="clearAlBtn" type="button" class="danger">Clear Queue</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="alQueueSummary" class="meta" style="margin-bottom: 10px;">Queued: 0</div>
+            <div id="alQueueList" class="meta scroll-list">No hard examples queued.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3>Plate Format Validator &amp; Telemetry</h3>
+          </div>
+          <div class="card-body">
+            <div class="controls-row">
+              <input id="validatorPlateInput" type="text" placeholder="34 A8C 123">
+              <button id="validatePlateBtn" type="button" class="secondary">Validate</button>
+              <button id="detectCountryBtn" type="button" class="primary">
+                Auto-Detect Country
+              </button>
+            </div>
+            <div id="validatorResult" class="meta" style="margin-bottom: 8px;"></div>
+            <div class="telemetry-strip">
+              <span id="runtimeMetricsStrip" class="meta">Requests: 0 | Cache: disabled</span>
+              <button id="clearCacheBtn" type="button" class="secondary">Clear Cache</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+__SCRIPT__
+  </script>
+</body>
+</html>

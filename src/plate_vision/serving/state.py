@@ -1,0 +1,346 @@
+import base64
+import binascii
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+
+from plate_vision.config.schema import ServingConfig
+from plate_vision.data.active_learning import ActiveLearningQueue
+from plate_vision.data.profiles import get_country_profile
+from plate_vision.evaluation.monitoring import DriftDetector
+from plate_vision.evaluation.shadow import ShadowPipelineRunner
+from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
+from plate_vision.pipeline.fast_alpr_backend import (
+    DEFAULT_FAST_ALPR_OCR_MODEL,
+    DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
+    FastAlprConfig,
+    FastAlprPipeline,
+)
+from plate_vision.pipeline.runner import (
+    PipelineInferenceResult,
+    PlatePipelineProtocol,
+    PlatePredictionResult,
+    PlateVisionPipeline,
+)
+from plate_vision.pipeline.watchlist import WatchlistMatcher
+from plate_vision.serving.metrics import PrometheusMetricsRegistry
+from plate_vision.serving.schemas import SinglePredictRequest
+from plate_vision.serving.security import SlidingWindowRateLimiter
+from plate_vision.serving.webhooks import (
+    AlertEventType,
+    WebhookAlertDispatcher,
+    WebhookAlertEvent,
+)
+from plate_vision.utils.exceptions import InvalidInputError
+from plate_vision.utils.storage import (
+    PredictionStorageProtocol,
+    build_audit_record,
+    compute_payload_sha256,
+)
+from plate_vision.video.corridor import HighwayCorridorMonitor
+from plate_vision.video.enforcement import TrafficEnforcementEngine
+from plate_vision.video.fleet import FleetTerminalController
+from plate_vision.video.journey import MultiCameraJourneyTracker
+from plate_vision.video.lez import LowEmissionZoneInspector
+from plate_vision.video.parking import ParkingLotManager
+from plate_vision.video.processor import VideoFrameInput
+from plate_vision.video.tamper import CameraTamperMonitor
+from plate_vision.video.toll import TollGantryEngine
+
+
+def load_pipeline_from_config(config: ServingConfig) -> PlatePipelineProtocol:
+    if config.inference_backend == "fast_alpr":
+        alpr_config = FastAlprConfig(
+            detector_model=config.fast_alpr_detector_model,
+            ocr_model=config.fast_alpr_ocr_model,
+        )
+        return FastAlprPipeline(
+            config=alpr_config,
+            max_payload_bytes=config.max_payload_bytes,
+            timeout_seconds=max(config.timeout_seconds, 15.0),
+        )
+    detector = OnnxDetectorRuntime(config.detector_onnx_path)
+    recognizer = OnnxRecognizerRuntime(config.recognizer_onnx_path)
+    return PlateVisionPipeline(
+        detector=detector,
+        recognizer=recognizer,
+        max_payload_bytes=config.max_payload_bytes,
+        timeout_seconds=config.timeout_seconds,
+    )
+
+
+def decode_base64_payload(
+    image_base64: str,
+    mime_type: str,
+    config: ServingConfig,
+) -> bytes:
+    if mime_type not in config.allowed_mime_types:
+        raise InvalidInputError(
+            f"Unsupported MIME type: {mime_type}",
+            details={
+                "mime_type": mime_type,
+                "allowed_mime_types": list(config.allowed_mime_types),
+            },
+        )
+    try:
+        raw = base64.b64decode(image_base64, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise InvalidInputError(
+            "Invalid base64 image encoding",
+            details={"reason": str(exc)},
+        ) from exc
+    if not raw:
+        raise InvalidInputError("Decoded image payload is empty")
+    if len(raw) > config.max_payload_bytes:
+        raise InvalidInputError(
+            f"Payload size {len(raw)} exceeds limit {config.max_payload_bytes}",
+            details={
+                "payload_bytes": len(raw),
+                "max_payload_bytes": config.max_payload_bytes,
+            },
+        )
+    return raw
+
+
+def filter_video_frame_plates(
+    plates: tuple[PlatePredictionResult, ...],
+    *,
+    image_width: int,
+    image_height: int,
+    min_confidence: float,
+    min_detector_confidence: float,
+    min_plate_width: float,
+    min_plate_height: float,
+    min_plate_length: int,
+) -> tuple[PlatePredictionResult, ...]:
+    kept: list[PlatePredictionResult] = []
+    edge_margin = 2.0
+    max_x = float(image_width) - edge_margin
+    max_y = float(image_height) - edge_margin
+    for plate in plates:
+        if plate.detection_confidence < min_detector_confidence:
+            continue
+        if plate.combined_confidence < min_confidence:
+            continue
+        if plate.bbox.width < min_plate_width or plate.bbox.height < min_plate_height:
+            continue
+        if not plate.is_valid_format and len(plate.plate_text) < min_plate_length:
+            continue
+        is_edge_clipped = (
+            plate.bbox.x_min <= edge_margin
+            or plate.bbox.y_min <= edge_margin
+            or plate.bbox.x_max >= max_x
+            or plate.bbox.y_max >= max_y
+        )
+        if not plate.is_valid_format and is_edge_clipped:
+            continue
+        kept.append(plate)
+    return tuple(kept)
+
+
+def predict_bytes_with_optional_country(
+    runner: PlatePipelineProtocol,
+    raw_bytes: bytes,
+    country_code: str | None,
+) -> tuple[PipelineInferenceResult, bool]:
+    hits_before = runner.cache.hits if runner.cache is not None else 0
+    if isinstance(runner, FastAlprPipeline):
+        result = runner.predict_bytes(raw_bytes, country_code=country_code)
+    elif country_code is None or not isinstance(runner, PlateVisionPipeline):
+        result = runner.predict_bytes(raw_bytes)
+    else:
+        profile = get_country_profile(country_code)
+        scoped_runner = PlateVisionPipeline(
+            detector=runner.detector,
+            recognizer=runner.recognizer,
+            profile=profile,
+            max_payload_bytes=runner.max_payload_bytes,
+            timeout_seconds=runner.timeout_seconds,
+            min_plate_width=runner.min_plate_width,
+            min_plate_height=runner.min_plate_height,
+            target_crop_width=runner.target_crop_width,
+            target_crop_height=runner.target_crop_height,
+            confidence_threshold=runner.confidence_threshold,
+            iou_threshold=runner.iou_threshold,
+            max_detections=runner.max_detections,
+            require_detection=runner.require_detection,
+            use_beam_search=runner.use_beam_search,
+            clock=runner.clock,
+            cache=runner.cache,
+            storage=runner.storage,
+        )
+        result = scoped_runner.predict_bytes(raw_bytes)
+    hits_after = runner.cache.hits if runner.cache is not None else 0
+    return result, hits_after > hits_before
+
+
+@dataclass
+class ServingState:
+    config: ServingConfig
+    metrics: PrometheusMetricsRegistry
+    rate_limiter: SlidingWindowRateLimiter
+    storage: PredictionStorageProtocol
+    watchlist: WatchlistMatcher
+    drift_detector: DriftDetector | None
+    parking: ParkingLotManager
+    corridor: HighwayCorridorMonitor
+    lez: LowEmissionZoneInspector
+    journey: MultiCameraJourneyTracker
+    tamper: CameraTamperMonitor
+    fleet: FleetTerminalController
+    toll: TollGantryEngine
+    enforcement: TrafficEnforcementEngine
+    webhook_dispatcher: WebhookAlertDispatcher | None
+    active_learning_queue: ActiveLearningQueue
+    shadow_runner: ShadowPipelineRunner | None
+    injected_pipeline: PlatePipelineProtocol | None = None
+    active_pipeline: PlatePipelineProtocol | None = None
+    active_fast_video_pipeline: PlatePipelineProtocol | None = None
+    _pipeline_lock: threading.Lock = field(default_factory=threading.Lock)
+
+    def __post_init__(self) -> None:
+        if self.active_pipeline is None and self.injected_pipeline is not None:
+            self.active_pipeline = self.injected_pipeline
+
+    def resolve_pipeline(self) -> PlatePipelineProtocol:
+        if self.active_pipeline is not None:
+            return self.active_pipeline
+        with self._pipeline_lock:
+            if self.active_pipeline is None:
+                self.active_pipeline = load_pipeline_from_config(self.config)
+            return self.active_pipeline
+
+    def resolve_video_frame_pipeline(self, *, fast_mode: bool) -> PlatePipelineProtocol:
+        if (
+            not fast_mode
+            or self.injected_pipeline is not None
+            or self.config.inference_backend != "fast_alpr"
+        ):
+            return self.resolve_pipeline()
+        if self.active_fast_video_pipeline is not None:
+            return self.active_fast_video_pipeline
+        with self._pipeline_lock:
+            if self.active_fast_video_pipeline is None:
+                fast_cfg = FastAlprConfig(
+                    detector_model=DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
+                    ocr_model=self.config.fast_alpr_ocr_model or DEFAULT_FAST_ALPR_OCR_MODEL,
+                    detector_conf_thresh=0.35,
+                    onnx_num_threads=6,
+                )
+                self.active_fast_video_pipeline = FastAlprPipeline(
+                    config=fast_cfg,
+                    max_payload_bytes=self.config.max_payload_bytes,
+                    timeout_seconds=max(self.config.timeout_seconds, 15.0),
+                )
+            return self.active_fast_video_pipeline
+
+    def persist_audit_if_needed(
+        self,
+        *,
+        runner: PlatePipelineProtocol,
+        raw_bytes: bytes,
+        result: PipelineInferenceResult,
+        country_code: str | None,
+        cached: bool,
+    ) -> None:
+        if runner.storage is self.storage:
+            return
+        resolved_country = (
+            country_code.strip().upper() if country_code is not None else runner.country_code
+        )
+        record = build_audit_record(
+            raw_bytes,
+            country_code=resolved_country,
+            plate_texts=tuple(p.plate_text for p in result.plates),
+            confidences=tuple(p.combined_confidence for p in result.plates),
+            latency_ms=result.latency_ms,
+            cached=cached,
+        )
+        self.storage.save(record)
+
+    def dispatch_watchlist_webhooks(
+        self,
+        result: PipelineInferenceResult,
+        *,
+        route: str,
+    ) -> None:
+        if self.webhook_dispatcher is None:
+            return
+        for plate in result.plates:
+            matches = self.watchlist.check(plate.plate_text, country_code=plate.country_code)
+            if not matches:
+                continue
+            event = WebhookAlertEvent(
+                event_id=uuid.uuid4().hex,
+                event_type=AlertEventType.WATCHLIST_HIT,
+                timestamp_epoch_ms=int(time.time() * 1000),
+                country_code=plate.country_code,
+                plate_text=plate.plate_text,
+                payload={
+                    "route": route,
+                    "confidence": plate.combined_confidence,
+                    "categories": [match.entry.category.value for match in matches],
+                    "matched_plates": [match.entry.plate_text for match in matches],
+                },
+            )
+            self.webhook_dispatcher.dispatch(event)
+
+    def capture_active_learning(
+        self,
+        raw_bytes: bytes,
+        result: PipelineInferenceResult,
+    ) -> None:
+        if not result.plates:
+            return
+        sample_id = compute_payload_sha256(raw_bytes)[:16]
+        self.active_learning_queue.enqueue_plates(sample_id, result.plates)
+
+    def record_shadow_comparison(
+        self,
+        raw_bytes: bytes,
+        result: PipelineInferenceResult,
+    ) -> None:
+        if self.shadow_runner is None:
+            return
+        sample_id = compute_payload_sha256(raw_bytes)[:16]
+        self.shadow_runner.record_external_comparison(sample_id, result, raw_bytes)
+
+    def decode_video_frames(
+        self,
+        frames: tuple[SinglePredictRequest, ...],
+        fps: float,
+    ) -> list[VideoFrameInput]:
+        if len(frames) > self.config.max_batch_size:
+            raise InvalidInputError(
+                f"Video frame count {len(frames)} exceeds limit {self.config.max_batch_size}",
+                details={
+                    "frame_count": len(frames),
+                    "max_batch_size": self.config.max_batch_size,
+                },
+            )
+        frame_inputs: list[VideoFrameInput] = []
+        for idx, frame_req in enumerate(frames):
+            raw_bytes = decode_base64_payload(
+                frame_req.image_base64,
+                frame_req.mime_type,
+                self.config,
+            )
+            frame_inputs.append(
+                VideoFrameInput(
+                    frame_index=idx,
+                    timestamp_ms=round((idx * 1000.0) / fps, 4),
+                    image_bytes=raw_bytes,
+                    country_code=frame_req.country_code,
+                )
+            )
+        return frame_inputs
+
+
+__all__ = [
+    "ServingState",
+    "decode_base64_payload",
+    "filter_video_frame_plates",
+    "load_pipeline_from_config",
+    "predict_bytes_with_optional_country",
+]

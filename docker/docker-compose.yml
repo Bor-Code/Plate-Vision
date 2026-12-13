@@ -16,6 +16,7 @@ services:
       PLATE_VISION_SERVING__PORT: "8000"
       PLATE_VISION_SERVING__DETECTOR_ONNX_PATH: /app/artifacts/models/detector.onnx
       PLATE_VISION_SERVING__RECOGNIZER_ONNX_PATH: /app/artifacts/models/recognizer.onnx
+      PLATE_VISION_SERVING__ACTIVE_LEARNING_EXPORT_DIR: /app/artifacts/active_learning
     volumes:
       - ../configs:/app/configs:ro
       - ../artifacts:/app/artifacts:ro

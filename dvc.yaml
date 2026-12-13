@@ -1,8 +1,9 @@
 stages:
   prepare_dataset:
-    cmd: uv run python -m plate_vision.data.pipeline --config configs/data/default.yaml
+    cmd: uv run prepare_dataset --output-dir data/processed --country-code TR --synthetic-count 30 --seed 42
     deps:
       - configs/data/default.yaml
+      - src/plate_vision/data/cli.py
       - src/plate_vision/data/ingestion.py
       - src/plate_vision/data/deduplication.py
       - src/plate_vision/data/splitter.py

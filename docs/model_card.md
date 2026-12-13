@@ -11,7 +11,7 @@
   - **Architecture**: Convolutional Recurrent Neural Network (`CRNNModel`) with spatial-to-sequence feature extraction (`16` time steps), recurrent sequence modeling, linear projection over `34` classes (`33` Turkish plate characters + `1` CTC blank token at index `0`), and Connectionist Temporal Classification (CTC) training objective.
   - **Input Resolution**: `32x128` single-channel grayscale normalized plate crop.
   - **Decoding**: CTC prefix beam search (`beam_width=5`) and greedy decoding.
-- **Serving Format**: ONNX (`opset_version=17`) in both `fp32` and dynamically quantized `int8` variants.
+- **Serving Format**: Built-in deterministic `ONNXPV01` reference artifacts (`opset_version=17` metadata, `fp32` and dynamically quantized `int8` variants) for zero-dependency verification, plus optional `fast_alpr` ONNX Runtime models (`yolo-v9-s-608-license-plate-end2end` and `cct-s-v2-global-model`) for production inference.
 
 ## Intended Use
 

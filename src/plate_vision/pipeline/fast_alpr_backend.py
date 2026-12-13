@@ -1,6 +1,7 @@
 import importlib
 import importlib.util
 import os
+import threading
 import time
 from collections.abc import Callable, Sequence
 from typing import Any, Final
@@ -94,37 +95,41 @@ class FastAlprPipeline:
         self._alpr_engine = alpr_engine
         self._image_decoder = image_decoder
         self.clock = clock
+        self._engine_lock = threading.Lock()
 
     def _resolve_engine(self) -> Any:
         if self._alpr_engine is not None:
             return self._alpr_engine
-        try:
-            module = importlib.import_module("fast_alpr")
-        except Exception as exc:
-            raise ModelLoadError(
-                "fast-alpr package is not installed",
-                details={"reason": str(exc)},
-            ) from exc
+        with self._engine_lock:
+            if self._alpr_engine is not None:
+                return self._alpr_engine
+            try:
+                module = importlib.import_module("fast_alpr")
+            except Exception as exc:
+                raise ModelLoadError(
+                    "fast-alpr package is not installed",
+                    details={"reason": str(exc)},
+                ) from exc
 
-        kwargs: dict[str, Any] = {"detector_conf_thresh": self.config.detector_conf_thresh}
-        if self.config.detector_model is not None:
-            kwargs["detector_model"] = self.config.detector_model
-        if self.config.ocr_model is not None:
-            kwargs["ocr_model"] = self.config.ocr_model
-        det_opts = _build_onnx_session_options(self.config.onnx_num_threads)
-        ocr_opts = _build_onnx_session_options(self.config.onnx_num_threads)
-        if det_opts is not None:
-            kwargs["detector_sess_options"] = det_opts
-        if ocr_opts is not None:
-            kwargs["ocr_sess_options"] = ocr_opts
-        try:
-            self._alpr_engine = module.ALPR(**kwargs)
-        except Exception as exc:
-            raise ModelLoadError(
-                "Failed to initialize fast-alpr engine",
-                details={"reason": str(exc)},
-            ) from exc
-        return self._alpr_engine
+            kwargs: dict[str, Any] = {"detector_conf_thresh": self.config.detector_conf_thresh}
+            if self.config.detector_model is not None:
+                kwargs["detector_model"] = self.config.detector_model
+            if self.config.ocr_model is not None:
+                kwargs["ocr_model"] = self.config.ocr_model
+            det_opts = _build_onnx_session_options(self.config.onnx_num_threads)
+            ocr_opts = _build_onnx_session_options(self.config.onnx_num_threads)
+            if det_opts is not None:
+                kwargs["detector_sess_options"] = det_opts
+            if ocr_opts is not None:
+                kwargs["ocr_sess_options"] = ocr_opts
+            try:
+                self._alpr_engine = module.ALPR(**kwargs)
+            except Exception as exc:
+                raise ModelLoadError(
+                    "Failed to initialize fast-alpr engine",
+                    details={"reason": str(exc)},
+                ) from exc
+            return self._alpr_engine
 
     def _decode_bgr_image(self, image_bytes: bytes) -> tuple[Any, int, int]:
         if not image_bytes:

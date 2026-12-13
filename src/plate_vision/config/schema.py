@@ -146,6 +146,7 @@ class ServingConfig(BaseModel):
     webhook_timeout_seconds: float = Field(default=5.0, gt=0.0)
     cors_allowed_origins: tuple[str, ...] = Field(default=())
     allowed_client_ips: tuple[str, ...] = Field(default=())
+    active_learning_export_dir: Path = Field(default=Path("artifacts/active_learning"))
 
 
 class AppSettings(BaseSettings):

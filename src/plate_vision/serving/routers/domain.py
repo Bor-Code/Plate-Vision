@@ -1,0 +1,366 @@
+import time
+
+from fastapi import APIRouter
+from starlette.concurrency import run_in_threadpool
+
+from plate_vision.pipeline.rectification import decode_image_to_grayscale
+from plate_vision.serving.schemas import (
+    CameraTamperAlertsResponse,
+    CameraTamperCheckRequest,
+    CorridorCheckpointEventRequest,
+    EnforcementEvaluateRequest,
+    EnforcementEvaluateResponse,
+    EnforcementExemptRequest,
+    EnforcementExemptResponse,
+    EnforcementRuleRegisterRequest,
+    EnforcementTicketsResponse,
+    FleetCheckInRequest,
+    FleetCheckOutRequest,
+    JourneyQueryRequest,
+    LezInspectRequest,
+    ParkingGateEventRequest,
+    ParkingStatusResponse,
+    TollAccountRegisterRequest,
+    TollPassageRequest,
+    TollTopUpRequest,
+)
+from plate_vision.serving.state import ServingState, decode_base64_payload
+from plate_vision.video.corridor import (
+    CorridorAnalyticsSummary,
+    CorridorEntryObservation,
+    CorridorPassageRecord,
+)
+from plate_vision.video.enforcement import (
+    EnforcementSummary,
+    EnforcementZoneRule,
+    ViolationObservation,
+)
+from plate_vision.video.fleet import (
+    FleetCheckInObservation,
+    FleetOperationsSummary,
+    FleetTurnaroundRecord,
+)
+from plate_vision.video.journey import CameraSighting, VehicleJourneyReport
+from plate_vision.video.lez import LezEnforcementSummary, LezInspectionResult
+from plate_vision.video.parking import GateAccessDecision
+from plate_vision.video.tamper import FrameHealthAssessment
+from plate_vision.video.toll import TollAccount, TollCollectionSummary, TollTransaction
+
+
+def build_domain_router(state: ServingState) -> APIRouter:
+    router = APIRouter()
+
+    @router.post("/v1/parking/entry", response_model=GateAccessDecision)
+    async def parking_entry(
+        payload: ParkingGateEventRequest,
+    ) -> GateAccessDecision:
+        start = time.perf_counter()
+        decision = state.parking.record_entry(
+            payload.plate_text,
+            country_code=payload.country_code,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/parking/entry", 200, elapsed_ms)
+        return decision
+
+    @router.post("/v1/parking/exit", response_model=GateAccessDecision)
+    async def parking_exit(
+        payload: ParkingGateEventRequest,
+    ) -> GateAccessDecision:
+        start = time.perf_counter()
+        decision = state.parking.record_exit(
+            payload.plate_text,
+            country_code=payload.country_code,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/parking/exit", 200, elapsed_ms)
+        return decision
+
+    @router.get("/v1/parking/status", response_model=ParkingStatusResponse)
+    async def parking_status() -> ParkingStatusResponse:
+        status = ParkingStatusResponse(
+            occupancy_count=state.parking.occupancy_count,
+            capacity=state.parking.capacity,
+            total_revenue=state.parking.total_revenue(),
+            active_sessions=state.parking.active_sessions(),
+            closed_sessions=state.parking.closed_sessions(),
+        )
+        state.metrics.record_request("/v1/parking/status", 200, 0.1)
+        return status
+
+    @router.post("/v1/corridor/entry", response_model=CorridorEntryObservation)
+    async def corridor_entry(
+        payload: CorridorCheckpointEventRequest,
+    ) -> CorridorEntryObservation:
+        start = time.perf_counter()
+        observation = state.corridor.record_entry(
+            payload.plate_text,
+            country_code=payload.country_code,
+            checkpoint_id=payload.checkpoint_id,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/corridor/entry", 200, elapsed_ms)
+        return observation
+
+    @router.post("/v1/corridor/exit", response_model=CorridorPassageRecord)
+    async def corridor_exit(
+        payload: CorridorCheckpointEventRequest,
+    ) -> CorridorPassageRecord:
+        start = time.perf_counter()
+        record = state.corridor.record_exit(
+            payload.plate_text,
+            country_code=payload.country_code,
+            checkpoint_id=payload.checkpoint_id,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/corridor/exit", 200, elapsed_ms)
+        return record
+
+    @router.get("/v1/corridor/summary", response_model=CorridorAnalyticsSummary)
+    async def corridor_summary() -> CorridorAnalyticsSummary:
+        summary = state.corridor.summarize()
+        state.metrics.record_request("/v1/corridor/summary", 200, 0.1)
+        return summary
+
+    @router.post("/v1/lez/inspect", response_model=LezInspectionResult)
+    async def lez_inspect(
+        payload: LezInspectRequest,
+    ) -> LezInspectionResult:
+        start = time.perf_counter()
+        result = state.lez.inspect(
+            payload.plate_text,
+            country_code=payload.country_code,
+            day_of_month=payload.day_of_month,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/lez/inspect", 200, elapsed_ms)
+        return result
+
+    @router.get("/v1/lez/summary", response_model=LezEnforcementSummary)
+    async def lez_summary() -> LezEnforcementSummary:
+        summary = state.lez.summarize()
+        state.metrics.record_request("/v1/lez/summary", 200, 0.1)
+        return summary
+
+    @router.post("/v1/journey/sighting", response_model=CameraSighting)
+    async def journey_sighting(
+        payload: CameraSighting,
+    ) -> CameraSighting:
+        start = time.perf_counter()
+        recorded = state.journey.record_sighting(payload)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/journey/sighting", 200, elapsed_ms)
+        return recorded
+
+    @router.post("/v1/journey/query", response_model=VehicleJourneyReport)
+    async def journey_query(
+        payload: JourneyQueryRequest,
+    ) -> VehicleJourneyReport:
+        start = time.perf_counter()
+        report = state.journey.build_journey(
+            payload.plate_text,
+            country_code=payload.country_code,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/journey/query", 200, elapsed_ms)
+        return report
+
+    @router.post("/v1/camera/tamper/check", response_model=FrameHealthAssessment)
+    async def camera_tamper_check(
+        payload: CameraTamperCheckRequest,
+    ) -> FrameHealthAssessment:
+        start = time.perf_counter()
+        raw_bytes = decode_base64_payload(
+            payload.image_base64,
+            payload.mime_type,
+            state.config,
+        )
+
+        def _evaluate_tamper() -> FrameHealthAssessment:
+            grid = decode_image_to_grayscale(
+                raw_bytes,
+                max_payload_bytes=state.config.max_payload_bytes,
+            )
+            if payload.calibrate_reference:
+                state.tamper.calibrate_reference(payload.camera_id, grid)
+            return state.tamper.evaluate_grid(payload.camera_id, grid)
+
+        assessment = await run_in_threadpool(_evaluate_tamper)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/camera/tamper/check", 200, elapsed_ms)
+        return assessment
+
+    @router.get("/v1/camera/tamper/alerts", response_model=CameraTamperAlertsResponse)
+    async def camera_tamper_alerts() -> CameraTamperAlertsResponse:
+        alerts = state.tamper.alerted_cameras()
+        state.metrics.record_request("/v1/camera/tamper/alerts", 200, 0.1)
+        return CameraTamperAlertsResponse(alerted_cameras=alerts, count=len(alerts))
+
+    @router.post("/v1/fleet/check-in", response_model=FleetCheckInObservation)
+    async def fleet_check_in(
+        payload: FleetCheckInRequest,
+    ) -> FleetCheckInObservation:
+        start = time.perf_counter()
+        observation = state.fleet.check_in(
+            payload.plate_text,
+            country_code=payload.country_code,
+            carrier_name=payload.carrier_name,
+            assigned_zone=payload.assigned_zone,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/fleet/check-in", 200, elapsed_ms)
+        return observation
+
+    @router.post("/v1/fleet/check-out", response_model=FleetTurnaroundRecord)
+    async def fleet_check_out(
+        payload: FleetCheckOutRequest,
+    ) -> FleetTurnaroundRecord:
+        start = time.perf_counter()
+        record = state.fleet.check_out(
+            payload.plate_text,
+            country_code=payload.country_code,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/fleet/check-out", 200, elapsed_ms)
+        return record
+
+    @router.get("/v1/fleet/summary", response_model=FleetOperationsSummary)
+    async def fleet_summary() -> FleetOperationsSummary:
+        summary = state.fleet.summarize()
+        state.metrics.record_request("/v1/fleet/summary", 200, 0.1)
+        return summary
+
+    @router.post("/v1/toll/account", response_model=TollAccount)
+    async def toll_register_account(
+        payload: TollAccountRegisterRequest,
+    ) -> TollAccount:
+        start = time.perf_counter()
+        account = state.toll.register_account(
+            TollAccount(
+                plate_text=payload.plate_text,
+                country_code=payload.country_code,
+                vehicle_class=payload.vehicle_class,
+                balance=payload.balance,
+                postpaid_enabled=payload.postpaid_enabled,
+                is_exempt=payload.is_exempt,
+            )
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/toll/account", 200, elapsed_ms)
+        return account
+
+    @router.post("/v1/toll/top-up", response_model=TollAccount)
+    async def toll_top_up(
+        payload: TollTopUpRequest,
+    ) -> TollAccount:
+        start = time.perf_counter()
+        updated = state.toll.top_up_account(
+            payload.plate_text,
+            payload.amount,
+            country_code=payload.country_code,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/toll/top-up", 200, elapsed_ms)
+        return updated
+
+    @router.post("/v1/toll/passage", response_model=TollTransaction)
+    async def toll_process_passage(
+        payload: TollPassageRequest,
+    ) -> TollTransaction:
+        start = time.perf_counter()
+        transaction = state.toll.process_passage(
+            payload.plate_text,
+            timestamp_ms=payload.timestamp_ms,
+            country_code=payload.country_code,
+            vehicle_class=payload.vehicle_class,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/toll/passage", 200, elapsed_ms)
+        return transaction
+
+    @router.get("/v1/toll/summary", response_model=TollCollectionSummary)
+    async def toll_summary() -> TollCollectionSummary:
+        summary = state.toll.summary()
+        state.metrics.record_request("/v1/toll/summary", 200, 0.1)
+        return summary
+
+    @router.post("/v1/enforcement/rule", response_model=EnforcementZoneRule)
+    async def enforcement_register_rule(
+        payload: EnforcementRuleRegisterRequest,
+    ) -> EnforcementZoneRule:
+        start = time.perf_counter()
+        rule = EnforcementZoneRule(
+            zone_id=payload.zone_id,
+            violation_type=payload.violation_type,
+            fine_amount=payload.fine_amount,
+            currency=payload.currency,
+            red_light_grace_ms=payload.red_light_grace_ms,
+            cooldown_seconds=payload.cooldown_seconds,
+            min_confidence=payload.min_confidence,
+        )
+        state.enforcement.register_rule(rule)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/enforcement/rule", 200, elapsed_ms)
+        return rule
+
+    @router.post("/v1/enforcement/exempt", response_model=EnforcementExemptResponse)
+    async def enforcement_add_exempt(
+        payload: EnforcementExemptRequest,
+    ) -> EnforcementExemptResponse:
+        start = time.perf_counter()
+        normalized = state.enforcement.add_exempt_plate(
+            payload.plate_text,
+            country_code=payload.country_code,
+            zone_id=payload.zone_id,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/enforcement/exempt", 200, elapsed_ms)
+        return EnforcementExemptResponse(
+            plate_text=normalized,
+            country_code=payload.country_code.strip().upper(),
+            zone_id=payload.zone_id,
+        )
+
+    @router.post("/v1/enforcement/evaluate", response_model=EnforcementEvaluateResponse)
+    async def enforcement_evaluate(
+        payload: EnforcementEvaluateRequest,
+    ) -> EnforcementEvaluateResponse:
+        start = time.perf_counter()
+        obs = ViolationObservation(
+            zone_id=payload.zone_id,
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            timestamp_ms=payload.timestamp_ms,
+            confidence=payload.confidence,
+            frame_indices=payload.frame_indices,
+            signal_phase=payload.signal_phase,
+            signal_elapsed_ms=payload.signal_elapsed_ms,
+            speed_kmh=payload.speed_kmh,
+        )
+        ticket = state.enforcement.evaluate(obs)
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/enforcement/evaluate", 200, elapsed_ms)
+        return EnforcementEvaluateResponse(issued=(ticket is not None), ticket=ticket)
+
+    @router.get("/v1/enforcement/tickets", response_model=EnforcementTicketsResponse)
+    async def enforcement_tickets() -> EnforcementTicketsResponse:
+        tickets = tuple(state.enforcement.tickets())
+        state.metrics.record_request("/v1/enforcement/tickets", 200, 0.1)
+        return EnforcementTicketsResponse(tickets=tickets, count=len(tickets))
+
+    @router.get("/v1/enforcement/summary", response_model=EnforcementSummary)
+    async def enforcement_summary() -> EnforcementSummary:
+        summary = state.enforcement.summary()
+        state.metrics.record_request("/v1/enforcement/summary", 200, 0.1)
+        return summary
+
+    return router
+
+
+__all__ = ["build_domain_router"]
