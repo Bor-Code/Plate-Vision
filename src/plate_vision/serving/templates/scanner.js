@@ -87,9 +87,39 @@ const refreshAlBtn = document.getElementById("refreshAlBtn");
 const clearAlBtn = document.getElementById("clearAlBtn");
 const alQueueSummary = document.getElementById("alQueueSummary");
 const alQueueList = document.getElementById("alQueueList");
+const erpSidebar = document.getElementById("erpSidebar");
+const sidebarBackdrop = document.getElementById("sidebarBackdrop");
+const sidebarToggleBtn = document.getElementById("sidebarToggleBtn");
+const sidebarSearch = document.getElementById("sidebarSearch");
+const topbarTitle = document.getElementById("topbarTitle");
+const liveDateBadge = document.getElementById("liveDateBadge");
+const fullscreenBtn = document.getElementById("fullscreenBtn");
+const openManualEntryBtn = document.getElementById("openManualEntryBtn");
+const manualBarrierBtn = document.getElementById("manualBarrierBtn");
+const liveMovementsList = document.getElementById("liveMovementsList");
+const refreshMovementsBtn = document.getElementById("refreshMovementsBtn");
+const kpiParkingOccupancy = document.getElementById("kpiParkingOccupancy");
+const kpiParkingRevenue = document.getElementById("kpiParkingRevenue");
+const parkingPlateInput = document.getElementById("parkingPlateInput");
+const parkingEntryBtn = document.getElementById("parkingEntryBtn");
+const parkingExitBtn = document.getElementById("parkingExitBtn");
+const parkingResultMsg = document.getElementById("parkingResultMsg");
+const parkingOccupancyLabel = document.getElementById("parkingOccupancyLabel");
+const parkingOccupancyFill = document.getElementById("parkingOccupancyFill");
+const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
+const parkingActiveList = document.getElementById("parkingActiveList");
+const parkingClosedList = document.getElementById("parkingClosedList");
+const refreshParkingBtn = document.getElementById("refreshParkingBtn");
+const stageCardTitle = document.getElementById("stageCardTitle");
+const wlCheckInput = document.getElementById("wlCheckInput");
+const wlCheckBtn = document.getElementById("wlCheckBtn");
+const wlCheckResult = document.getElementById("wlCheckResult");
+const apiKeyInput = document.getElementById("apiKeyInput");
+const saveApiKeyBtn = document.getElementById("saveApiKeyBtn");
 
 let selectedImageFile = null;
 let lastRedactedDataUrl = null;
+let lastDetectedPlate = null;
 let mediaStream = null;
 let autoScanTimer = null;
 let scanBusy = false;
@@ -114,26 +144,134 @@ let liveWatchlistCheckedPlates = new Set();
 const liveCaptureCanvas = document.createElement("canvas");
 const liveCaptureCtx = liveCaptureCanvas.getContext("2d");
 
-document.querySelectorAll(".view-nav-btn").forEach((btn) => {
+function closeMobileSidebar() {
+  if (erpSidebar) erpSidebar.classList.remove("open");
+  if (sidebarBackdrop) sidebarBackdrop.classList.add("hidden");
+}
+
+function activateSourceTab(tabId) {
+  if (!tabId) return;
+  document.querySelectorAll(".tab-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === tabId);
+  });
+  document.querySelectorAll(".tab-panel").forEach((p) => {
+    p.classList.toggle("hidden", p.id !== tabId);
+  });
+  if (tabId !== "videoTab") {
+    stopLiveVideoPlayback();
+  }
+}
+
+const STAGE_TITLES_BY_NAV = {
+  dashboard: "Kamera_1 · Canlı Optik Sahne",
+  image: "Görsel Tarama · Araç Fotoğrafı Analizi",
+  video: "Kamera & Video Takip · 30 FPS Akış",
+  camera: "Webcam Kapısı · Canlı Kamera Akışı",
+};
+
+function switchWorkspaceView(navKey, viewId, tabId, titleText) {
+  const activeNav = navKey || "dashboard";
+  if (viewId) {
+    document.querySelectorAll(".view-panel").forEach((p) => {
+      p.classList.toggle("hidden", p.id !== viewId);
+    });
+    const heroNav = (activeNav === "image" || activeNav === "video" || activeNav === "camera")
+      ? "dashboard"
+      : activeNav;
+    document.querySelectorAll(".view-nav-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.nav === heroNav);
+    });
+    document.querySelectorAll(".sidebar-link").forEach((b) => {
+      b.classList.toggle("active", b.dataset.nav === activeNav);
+    });
+  }
+  if (tabId) {
+    activateSourceTab(tabId);
+  }
+  if (viewId === "scannerView" && stageCardTitle && STAGE_TITLES_BY_NAV[activeNav]) {
+    stageCardTitle.textContent = STAGE_TITLES_BY_NAV[activeNav];
+  }
+  if (titleText && topbarTitle) {
+    topbarTitle.textContent = titleText;
+  }
+  if (viewId === "parkingView") {
+    loadParkingStatus();
+  } else if (viewId === "operationsView") {
+    loadAuditSummary();
+    loadRecentAudit();
+  } else if (viewId === "watchlistView") {
+    loadWatchlist();
+  } else if (viewId === "activeLearningView") {
+    loadActiveLearningQueue();
+  } else if (viewId === "toolsView") {
+    loadRuntimeTelemetry();
+  }
+  closeMobileSidebar();
+}
+
+document.querySelectorAll(".view-nav-btn, .sidebar-link").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".view-nav-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".view-panel").forEach((p) => p.classList.add("hidden"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.view).classList.remove("hidden");
+    switchWorkspaceView(btn.dataset.nav, btn.dataset.view, btn.dataset.tab, btn.dataset.title);
   });
 });
 
 document.querySelectorAll(".tab-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.add("hidden"));
-    btn.classList.add("active");
-    document.getElementById(btn.dataset.tab).classList.remove("hidden");
-    if (btn.dataset.tab !== "videoTab") {
-      stopLiveVideoPlayback();
+    const tabId = btn.dataset.tab;
+    activateSourceTab(tabId);
+    const navForTab = tabId === "videoTab"
+      ? "video"
+      : (tabId === "cameraTab" ? "camera" : "image");
+    if (stageCardTitle && STAGE_TITLES_BY_NAV[navForTab]) {
+      stageCardTitle.textContent = STAGE_TITLES_BY_NAV[navForTab];
     }
   });
 });
+
+if (sidebarToggleBtn) {
+  sidebarToggleBtn.addEventListener("click", () => {
+    if (erpSidebar) erpSidebar.classList.toggle("open");
+    if (sidebarBackdrop) sidebarBackdrop.classList.toggle("hidden");
+  });
+}
+
+if (sidebarBackdrop) {
+  sidebarBackdrop.addEventListener("click", closeMobileSidebar);
+}
+
+if (sidebarSearch) {
+  sidebarSearch.addEventListener("input", () => {
+    const needle = (sidebarSearch.value || "").trim().toLowerCase();
+    document.querySelectorAll(".sidebar-link").forEach((link) => {
+      const text = (link.textContent || "").toLowerCase();
+      link.classList.toggle("hidden", Boolean(needle) && !text.includes(needle));
+    });
+  });
+}
+
+if (fullscreenBtn) {
+  fullscreenBtn.addEventListener("click", () => {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {});
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  });
+}
+
+function updateLiveDateBadge() {
+  if (!liveDateBadge) return;
+  try {
+    liveDateBadge.textContent = new Date().toLocaleDateString("tr-TR", {
+      day: "2-digit",
+      month: "long",
+      year: "numeric",
+      weekday: "long",
+    });
+  } catch (_err) {
+    liveDateBadge.textContent = new Date().toISOString().slice(0, 10);
+  }
+}
 
 async function checkReadiness() {
   try {
@@ -189,8 +327,46 @@ async function loadRuntimeTelemetry() {
   } catch (_err) {}
 }
 
+function renderLiveMovements(records) {
+  if (!liveMovementsList) return;
+  const list = records || [];
+  if (list.length === 0) {
+    liveMovementsList.innerHTML = '<div class="meta">Henüz hareket kaydı yok.</div>';
+    return;
+  }
+  liveMovementsList.innerHTML = list
+    .slice()
+    .reverse()
+    .slice(0, 12)
+    .map((rec) => {
+      const plates = rec.plate_texts || [];
+      const primaryPlate = plates[0] || "";
+      const displayPlate = escapeHtml(plates.join(", ") || "(tespit yok)");
+      const safeCountry = escapeHtml(rec.country_code || "TR");
+      const ms = escapeHtml(Number(rec.latency_ms || 0).toFixed(1));
+      const ts = rec.timestamp_epoch_ms
+        ? new Date(rec.timestamp_epoch_ms).toLocaleTimeString("tr-TR")
+        : "--:--:--";
+      const safeTs = escapeHtml(ts);
+      const parkBtn = primaryPlate
+        ? `<button type="button" class="mini-action-btn" data-park-plate="${escapeHtml(primaryPlate)}" data-park-country="${safeCountry}">Giriş</button>`
+        : "";
+      return (
+        `<div class="movement-row">`
+        + `<div class="movement-info">`
+        + `<span class="movement-plate">${displayPlate}</span>`
+        + `<span class="movement-sub">${safeTs} &middot; ${safeCountry} &middot; ${ms} ms</span>`
+        + `</div>`
+        + `<div class="movement-actions">${parkBtn}</div>`
+        + `</div>`
+      );
+    })
+    .join("");
+}
+
 function renderAuditRecords(records) {
   lastAuditRecords = records || [];
+  renderLiveMovements(lastAuditRecords);
   if (lastAuditRecords.length === 0) {
     auditList.textContent = "No matching scans recorded.";
     return;
@@ -369,6 +545,7 @@ function renderImageResult(data, imgSource) {
   drawImageWithDetections(imgSource, data.plates || []);
   rawJson.textContent = JSON.stringify(data, null, 2);
   const plates = data.plates || [];
+  lastDetectedPlate = plates.length > 0 ? plates[0] : null;
   const ms = data.latency_ms.toFixed(2);
   scanSummaryPill.textContent = `${plates.length} plate(s) | ${ms} ms`;
   statusMsg.textContent = `Detected ${plates.length} plate(s) in ${ms} ms.`;
@@ -1777,6 +1954,234 @@ clearAuditSearchBtn.addEventListener("click", () => {
   auditSearchPlate.value = "";
   loadRecentAudit();
 });
+
+async function loadParkingStatus() {
+  try {
+    const resp = await fetch("/v1/parking/status", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const occ = Number(data.occupancy_count || 0);
+    const cap = Math.max(1, Number(data.capacity || 500));
+    const rev = Number(data.total_revenue || 0).toFixed(2);
+    const pct = Math.min(100, Math.round((occ / cap) * 100));
+    if (kpiParkingOccupancy) kpiParkingOccupancy.textContent = `${occ} / ${cap}`;
+    if (kpiParkingRevenue) kpiParkingRevenue.textContent = `Gelir: ${rev} TRY`;
+    if (parkingOccupancyLabel) parkingOccupancyLabel.textContent = `${occ} / ${cap} İçeride (${pct}%)`;
+    if (parkingOccupancyFill) parkingOccupancyFill.style.width = `${pct}%`;
+    if (parkingRevenueTotal) parkingRevenueTotal.textContent = `${rev} TRY`;
+
+    const active = data.active_sessions || [];
+    if (parkingActiveList) {
+      if (active.length === 0) {
+        parkingActiveList.innerHTML = '<div class="meta">İçeride aktif araç yok.</div>';
+      } else {
+        parkingActiveList.innerHTML = active
+          .slice()
+          .reverse()
+          .map((s) => {
+            const safePlate = escapeHtml(s.plate_text);
+            const safeCountry = escapeHtml(s.country_code || "TR");
+            const entryTime = escapeHtml(new Date(s.entry_timestamp_ms).toLocaleTimeString("tr-TR"));
+            const vipTag = s.is_vip ? '<span class="cat-pill cat-vip">VIP</span>' : "";
+            return (
+              `<div class="audit-item">`
+              + `<span><strong>${safePlate}</strong> (${safeCountry})${vipTag} &middot; ${entryTime}</span>`
+              + `<button type="button" class="mini-action-btn" data-exit-plate="${safePlate}" data-exit-country="${safeCountry}">Çıkış Yap</button>`
+              + `</div>`
+            );
+          })
+          .join("");
+      }
+    }
+
+    const closed = data.closed_sessions || [];
+    if (parkingClosedList) {
+      if (closed.length === 0) {
+        parkingClosedList.innerHTML = '<div class="meta">Henüz kapanmış oturum yok.</div>';
+      } else {
+        parkingClosedList.innerHTML = closed
+          .slice()
+          .reverse()
+          .slice(0, 15)
+          .map((s) => {
+            const safePlate = escapeHtml(s.plate_text);
+            const fee = escapeHtml(Number(s.fee_amount || 0).toFixed(2));
+            const curr = escapeHtml(s.currency || "TRY");
+            const mins = escapeHtml(Number(s.duration_minutes || 0).toFixed(1));
+            return (
+              `<div class="audit-item">`
+              + `<span><strong>${safePlate}</strong> &middot; ${mins} dk</span>`
+              + `<span class="badge">${fee} ${curr}</span>`
+              + `</div>`
+            );
+          })
+          .join("");
+      }
+    }
+  } catch (_err) {}
+}
+
+async function submitParkingGate(direction, plateText, countryCode) {
+  const cleanPlate = (plateText || "").trim();
+  if (cleanPlate.length < 2) {
+    if (parkingResultMsg) {
+      parkingResultMsg.textContent = "Lütfen en az 2 karakterli bir plaka girin.";
+    }
+    return;
+  }
+  const endpoint = direction === "exit" ? "/v1/parking/exit" : "/v1/parking/entry";
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: getApiHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      plate_text: cleanPlate,
+      country_code: countryCode || countrySelect.value || "TR",
+      timestamp_ms: Date.now(),
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    const errText = `Hata ${resp.status}: ${data.message || "İşlem başarısız"}`;
+    if (parkingResultMsg) parkingResultMsg.textContent = errText;
+    statusMsg.textContent = errText;
+    return;
+  }
+  const feeText = data.session && typeof data.session.fee_amount === "number"
+    ? ` | Ücret: ${data.session.fee_amount.toFixed(2)} ${data.session.currency}`
+    : "";
+  const msg = `Bariyer: ${data.open_barrier ? "AÇILDI" : "REDDEDİLDİ"} (${data.reason})${feeText}`;
+  if (parkingResultMsg) parkingResultMsg.textContent = msg;
+  statusMsg.textContent = msg;
+  await loadParkingStatus();
+}
+
+if (openManualEntryBtn) {
+  openManualEntryBtn.addEventListener("click", () => {
+    switchWorkspaceView("parking", "parkingView", null, "İçerideki Araçlar & Bariyer");
+    if (parkingPlateInput) {
+      if (lastDetectedPlate && lastDetectedPlate.plate_text) {
+        parkingPlateInput.value = lastDetectedPlate.plate_text;
+      }
+      parkingPlateInput.focus();
+    }
+  });
+}
+
+if (manualBarrierBtn) {
+  manualBarrierBtn.addEventListener("click", async () => {
+    if (lastDetectedPlate && lastDetectedPlate.plate_text) {
+      await submitParkingGate(
+        "entry",
+        lastDetectedPlate.plate_text,
+        lastDetectedPlate.country_code || countrySelect.value || "TR"
+      );
+      return;
+    }
+    switchWorkspaceView("parking", "parkingView", null, "İçerideki Araçlar & Bariyer");
+    if (parkingPlateInput) parkingPlateInput.focus();
+  });
+}
+
+if (parkingEntryBtn) {
+  parkingEntryBtn.addEventListener("click", async () => {
+    await submitParkingGate("entry", parkingPlateInput ? parkingPlateInput.value : "", countrySelect.value || "TR");
+  });
+}
+
+if (parkingExitBtn) {
+  parkingExitBtn.addEventListener("click", async () => {
+    await submitParkingGate("exit", parkingPlateInput ? parkingPlateInput.value : "", countrySelect.value || "TR");
+  });
+}
+
+if (parkingActiveList) {
+  parkingActiveList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-exit-plate]");
+    if (!btn) return;
+    await submitParkingGate("exit", btn.dataset.exitPlate || "", btn.dataset.exitCountry || "TR");
+  });
+}
+
+if (liveMovementsList) {
+  liveMovementsList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-park-plate]");
+    if (!btn) return;
+    await submitParkingGate("entry", btn.dataset.parkPlate || "", btn.dataset.parkCountry || "TR");
+  });
+}
+
+if (refreshMovementsBtn) {
+  refreshMovementsBtn.addEventListener("click", () => {
+    loadRecentAudit();
+    loadAuditSummary();
+  });
+}
+
+if (refreshParkingBtn) {
+  refreshParkingBtn.addEventListener("click", loadParkingStatus);
+}
+
+if (wlCheckBtn) {
+  wlCheckBtn.addEventListener("click", async () => {
+    const rawPlate = (wlCheckInput ? wlCheckInput.value : "").trim();
+    if (rawPlate.length < 2) {
+      if (wlCheckResult) wlCheckResult.textContent = "Lütfen en az 2 karakterli bir plaka girin.";
+      return;
+    }
+    try {
+      const resp = await fetch("/v1/watchlist/check", {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          plate_text: rawPlate,
+          country_code: countrySelect.value || "TR",
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        if (wlCheckResult) {
+          wlCheckResult.textContent = `Hata ${resp.status}: ${data.message || "Sorgu başarısız"}`;
+        }
+        return;
+      }
+      if (data.matched) {
+        const cats = (data.matches || [])
+          .map((m) => `${m.entry.plate_text} [${m.entry.category}]`)
+          .join(", ");
+        if (wlCheckResult) wlCheckResult.textContent = `EŞLEŞME BULUNDU: ${cats}`;
+      } else if (wlCheckResult) {
+        wlCheckResult.textContent = `${rawPlate.toUpperCase()} için tanımlı kural bulunamadı.`;
+      }
+    } catch (_err) {
+      if (wlCheckResult) wlCheckResult.textContent = "Watchlist sorgusu başarısız.";
+    }
+  });
+}
+
+if (saveApiKeyBtn) {
+  saveApiKeyBtn.addEventListener("click", () => {
+    const keyVal = (apiKeyInput ? apiKeyInput.value : "").trim();
+    try {
+      if (keyVal) {
+        window.sessionStorage.setItem("pv_api_key", keyVal);
+        statusMsg.textContent = "API anahtarı oturuma kaydedildi.";
+      } else {
+        window.sessionStorage.removeItem("pv_api_key");
+        statusMsg.textContent = "API anahtarı oturumdan temizlendi.";
+      }
+    } catch (_err) {}
+    loadServiceInfo();
+    loadWatchlist();
+    loadAuditSummary();
+    loadRecentAudit();
+    loadActiveLearningQueue();
+    loadRuntimeTelemetry();
+    loadParkingStatus();
+  });
+}
+
+updateLiveDateBadge();
+setInterval(updateLiveDateBadge, 30000);
 checkReadiness();
 loadServiceInfo();
 loadWatchlist();
@@ -1784,4 +2189,4 @@ loadAuditSummary();
 loadRecentAudit();
 loadActiveLearningQueue();
 loadRuntimeTelemetry();
-  </script>
+loadParkingStatus();
