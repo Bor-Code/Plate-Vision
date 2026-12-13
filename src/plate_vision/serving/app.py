@@ -138,6 +138,10 @@ def _build_serving_config_from_env() -> ServingConfig:
     if al_dir_env:
         cfg_kwargs["active_learning_export_dir"] = Path(al_dir_env)
 
+    domain_sqlite_env = os.environ.get("PLATE_VISION_DOMAIN_SQLITE_PATH", "").strip()
+    if domain_sqlite_env:
+        cfg_kwargs["domain_sqlite_path"] = Path(domain_sqlite_env)
+
     wh_url_env = os.environ.get("PLATE_VISION_WEBHOOK_URL", "").strip()
     wh_secret_env = os.environ.get("PLATE_VISION_WEBHOOK_SECRET", "").strip()
     if wh_url_env:
@@ -417,7 +421,10 @@ def create_app(
     active_parking = (
         parking_manager
         if parking_manager is not None
-        else ParkingLotManager(watchlist=active_watchlist)
+        else ParkingLotManager(
+            watchlist=active_watchlist,
+            db_path=active_config.domain_sqlite_path,
+        )
     )
     active_webhook_dispatcher: WebhookAlertDispatcher | None
     if webhook_dispatcher is not None:
@@ -448,9 +455,15 @@ def create_app(
         journey=journey_tracker if journey_tracker is not None else MultiCameraJourneyTracker(),
         tamper=tamper_monitor if tamper_monitor is not None else CameraTamperMonitor(),
         fleet=fleet_controller if fleet_controller is not None else FleetTerminalController(),
-        toll=toll_engine if toll_engine is not None else TollGantryEngine(),
+        toll=(
+            toll_engine
+            if toll_engine is not None
+            else TollGantryEngine(db_path=active_config.domain_sqlite_path)
+        ),
         enforcement=(
-            enforcement_engine if enforcement_engine is not None else TrafficEnforcementEngine()
+            enforcement_engine
+            if enforcement_engine is not None
+            else TrafficEnforcementEngine(db_path=active_config.domain_sqlite_path)
         ),
         webhook_dispatcher=active_webhook_dispatcher,
         active_learning_queue=(

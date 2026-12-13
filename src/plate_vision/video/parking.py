@@ -1,11 +1,15 @@
 import math
+import sqlite3
+import threading
+from contextlib import closing
 from enum import StrEnum
+from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.data.profiles import get_country_profile
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistMatcher
-from plate_vision.utils.exceptions import ConfigurationError, InvalidInputError
+from plate_vision.utils.exceptions import ConfigurationError, DataIOError, InvalidInputError
 
 
 class GateDirection(StrEnum):
@@ -53,6 +57,7 @@ class ParkingLotManager:
         watchlist: WatchlistMatcher | None = None,
         *,
         capacity: int = 500,
+        db_path: Path | None = None,
     ) -> None:
         if capacity < 1:
             raise ConfigurationError(
@@ -62,9 +67,103 @@ class ParkingLotManager:
         self.tariff = tariff if tariff is not None else ParkingTariffConfig()
         self.watchlist = watchlist
         self.capacity = capacity
+        self.db_path = db_path
+        self._lock = threading.Lock()
         self._active_sessions: dict[str, ParkingSession] = {}
         self._closed_sessions: list[ParkingSession] = []
         self._next_seq = 1
+        if self.db_path is not None:
+            self._init_and_load_db(self.db_path)
+
+    def _init_and_load_db(self, db_path: Path) -> None:
+        try:
+            db_path.parent.mkdir(parents=True, exist_ok=True)
+            with closing(sqlite3.connect(db_path)) as conn:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_active_sessions ("
+                    "plate_key TEXT PRIMARY KEY, "
+                    "payload_json TEXT NOT NULL"
+                    ");"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_closed_sessions ("
+                    "seq INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "payload_json TEXT NOT NULL"
+                    ");"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_state_meta ("
+                    "key TEXT PRIMARY KEY, "
+                    "value_int INTEGER NOT NULL"
+                    ");"
+                )
+                for row in conn.execute(
+                    "SELECT plate_key, payload_json FROM parking_active_sessions;"
+                ).fetchall():
+                    session = ParkingSession.model_validate_json(str(row[1]))
+                    self._active_sessions[str(row[0])] = session
+                for row in conn.execute(
+                    "SELECT payload_json FROM parking_closed_sessions ORDER BY seq ASC;"
+                ).fetchall():
+                    self._closed_sessions.append(ParkingSession.model_validate_json(str(row[0])))
+                seq_row = conn.execute(
+                    "SELECT value_int FROM parking_state_meta WHERE key = 'next_seq';"
+                ).fetchone()
+                if seq_row is not None:
+                    self._next_seq = max(1, int(str(seq_row[0])))
+                else:
+                    total = len(self._active_sessions) + len(self._closed_sessions)
+                    if total > 0:
+                        self._next_seq = total + 1
+                conn.commit()
+        except (OSError, ValueError, sqlite3.Error) as exc:
+            raise DataIOError(
+                f"Failed to initialize parking SQLite store at {db_path}",
+                details={"path": str(db_path), "reason": str(exc)},
+            ) from exc
+
+    def _persist_entry(self, key: str, session: ParkingSession) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO parking_active_sessions (plate_key, payload_json) "
+                    "VALUES (?, ?);",
+                    (key, session.model_dump_json()),
+                )
+                conn.execute(
+                    "INSERT OR REPLACE INTO parking_state_meta (key, value_int) "
+                    "VALUES ('next_seq', ?);",
+                    (self._next_seq,),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist parking entry to {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def _persist_exit(self, key: str, closed: ParkingSession) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "DELETE FROM parking_active_sessions WHERE plate_key = ?;",
+                    (key,),
+                )
+                conn.execute(
+                    "INSERT INTO parking_closed_sessions (payload_json) VALUES (?);",
+                    (closed.model_dump_json(),),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist parking exit to {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
 
     @staticmethod
     def _normalize_plate(plate_text: str, country_code: str) -> tuple[str, str]:
@@ -106,37 +205,39 @@ class ParkingLotManager:
                 is_vip = True
 
         key = f"{code}:{norm}"
-        existing = self._active_sessions.get(key)
-        if existing is not None:
-            return GateAccessDecision(
-                open_barrier=False,
-                reason="already_parked",
-                session=existing,
-            )
+        with self._lock:
+            existing = self._active_sessions.get(key)
+            if existing is not None:
+                return GateAccessDecision(
+                    open_barrier=False,
+                    reason="already_parked",
+                    session=existing,
+                )
 
-        if len(self._active_sessions) >= self.capacity:
-            return GateAccessDecision(
-                open_barrier=False,
-                reason="lot_full",
-                session=None,
-            )
+            if len(self._active_sessions) >= self.capacity:
+                return GateAccessDecision(
+                    open_barrier=False,
+                    reason="lot_full",
+                    session=None,
+                )
 
-        session = ParkingSession(
-            session_id=f"sess_{self._next_seq:06d}",
-            plate_text=norm,
-            country_code=code,
-            entry_timestamp_ms=timestamp_ms,
-            currency=self.tariff.currency,
-            is_vip=is_vip,
-            is_active=True,
-        )
-        self._next_seq += 1
-        self._active_sessions[key] = session
-        return GateAccessDecision(
-            open_barrier=True,
-            reason="entry_granted",
-            session=session,
-        )
+            session = ParkingSession(
+                session_id=f"sess_{self._next_seq:06d}",
+                plate_text=norm,
+                country_code=code,
+                entry_timestamp_ms=timestamp_ms,
+                currency=self.tariff.currency,
+                is_vip=is_vip,
+                is_active=True,
+            )
+            self._next_seq += 1
+            self._active_sessions[key] = session
+            self._persist_entry(key, session)
+            return GateAccessDecision(
+                open_barrier=True,
+                reason="entry_granted",
+                session=session,
+            )
 
     def _compute_fee(self, duration_minutes: float, is_vip: bool) -> float:
         if is_vip and self.tariff.vip_free_parking:
@@ -163,56 +264,62 @@ class ParkingLotManager:
             )
         code, norm = self._normalize_plate(plate_text, country_code)
         key = f"{code}:{norm}"
-        active = self._active_sessions.get(key)
-        if active is None:
-            return GateAccessDecision(
-                open_barrier=False,
-                reason="no_active_session",
-                session=None,
-            )
-        if timestamp_ms < active.entry_timestamp_ms:
-            raise InvalidInputError(
-                "Exit timestamp cannot precede entry timestamp",
-                details={
-                    "entry_timestamp_ms": active.entry_timestamp_ms,
-                    "exit_timestamp_ms": timestamp_ms,
-                },
-            )
+        with self._lock:
+            active = self._active_sessions.get(key)
+            if active is None:
+                return GateAccessDecision(
+                    open_barrier=False,
+                    reason="no_active_session",
+                    session=None,
+                )
+            if timestamp_ms < active.entry_timestamp_ms:
+                raise InvalidInputError(
+                    "Exit timestamp cannot precede entry timestamp",
+                    details={
+                        "entry_timestamp_ms": active.entry_timestamp_ms,
+                        "exit_timestamp_ms": timestamp_ms,
+                    },
+                )
 
-        duration_minutes = (timestamp_ms - active.entry_timestamp_ms) / 60_000.0
-        fee = self._compute_fee(duration_minutes, active.is_vip)
-        closed = ParkingSession(
-            session_id=active.session_id,
-            plate_text=active.plate_text,
-            country_code=active.country_code,
-            entry_timestamp_ms=active.entry_timestamp_ms,
-            exit_timestamp_ms=timestamp_ms,
-            duration_minutes=round(duration_minutes, 4),
-            fee_amount=fee,
-            currency=active.currency,
-            is_vip=active.is_vip,
-            is_active=False,
-        )
-        del self._active_sessions[key]
-        self._closed_sessions.append(closed)
-        return GateAccessDecision(
-            open_barrier=True,
-            reason="exit_granted",
-            session=closed,
-        )
+            duration_minutes = (timestamp_ms - active.entry_timestamp_ms) / 60_000.0
+            fee = self._compute_fee(duration_minutes, active.is_vip)
+            closed = ParkingSession(
+                session_id=active.session_id,
+                plate_text=active.plate_text,
+                country_code=active.country_code,
+                entry_timestamp_ms=active.entry_timestamp_ms,
+                exit_timestamp_ms=timestamp_ms,
+                duration_minutes=round(duration_minutes, 4),
+                fee_amount=fee,
+                currency=active.currency,
+                is_vip=active.is_vip,
+                is_active=False,
+            )
+            del self._active_sessions[key]
+            self._closed_sessions.append(closed)
+            self._persist_exit(key, closed)
+            return GateAccessDecision(
+                open_barrier=True,
+                reason="exit_granted",
+                session=closed,
+            )
 
     @property
     def occupancy_count(self) -> int:
-        return len(self._active_sessions)
+        with self._lock:
+            return len(self._active_sessions)
 
     def total_revenue(self) -> float:
-        return round(sum(s.fee_amount for s in self._closed_sessions), 2)
+        with self._lock:
+            return round(sum(s.fee_amount for s in self._closed_sessions), 2)
 
     def active_sessions(self) -> tuple[ParkingSession, ...]:
-        return tuple(self._active_sessions.values())
+        with self._lock:
+            return tuple(self._active_sessions.values())
 
     def closed_sessions(self) -> tuple[ParkingSession, ...]:
-        return tuple(self._closed_sessions)
+        with self._lock:
+            return tuple(self._closed_sessions)
 
 
 __all__ = [
