@@ -162,8 +162,10 @@ __STYLES__
         </div>
         <div class="topbar-right">
           <span id="liveDateBadge" class="header-chip">--</span>
+          <span id="liveStreamStatusPill" class="header-chip">Canlı Akış: Bekliyor</span>
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
+          <button id="desktopNotifyBtn" type="button" class="secondary header-tool-btn" title="Masaüstü Bildirimleri">Bildirim: Kapalı</button>
           <button id="soundToggleBtn" type="button" class="secondary header-tool-btn" title="Alarm Sesi">Ses: Açık</button>
           <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
           <button id="logoutBtn" type="button" class="secondary logout-btn hidden">Çıkış Yap</button>
@@ -857,6 +859,9 @@ __STYLES__
             <div class="card-body">
               <div id="auditSummaryStrip" class="meta" style="margin-bottom: 10px;">
                 Total: 0 | Unique: 0 | Avg latency: 0.0 ms
+              </div>
+              <div id="liveEventFeedStrip" class="live-feed-strip meta" style="margin-bottom: 10px;">
+                Canlı Olay Akışı: Bağlantı bekleniyor...
               </div>
               <div class="controls-row">
                 <input id="auditSearchPlate" type="text" placeholder="Plaka ara (örn. 34ABC)" style="flex: 1;">

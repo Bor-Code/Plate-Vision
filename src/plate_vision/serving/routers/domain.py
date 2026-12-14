@@ -81,6 +81,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             country_code=payload.country_code,
             timestamp_ms=payload.timestamp_ms,
         )
+        state.event_hub.publish(
+            event_type="parking_entry",
+            plate_text=decision.session.plate_text if decision.session else payload.plate_text,
+            country_code=payload.country_code,
+            summary=f"Parking entry ({decision.reason}): {payload.plate_text}",
+            severity="ok" if decision.open_barrier else "warn",
+        )
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
         state.metrics.record_request("/v1/parking/entry", 200, elapsed_ms)
         return decision
@@ -94,6 +101,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             payload.plate_text,
             country_code=payload.country_code,
             timestamp_ms=payload.timestamp_ms,
+        )
+        state.event_hub.publish(
+            event_type="parking_exit",
+            plate_text=decision.session.plate_text if decision.session else payload.plate_text,
+            country_code=payload.country_code,
+            summary=f"Parking exit ({decision.reason}): {payload.plate_text}",
+            severity="ok" if decision.open_barrier else "warn",
         )
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
         state.metrics.record_request("/v1/parking/exit", 200, elapsed_ms)
@@ -511,6 +525,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             parking=state.parking,
             watchlist=state.watchlist,
             country_code=payload.country_code,
+        )
+        state.event_hub.publish(
+            event_type="camera_trigger",
+            plate_text=result.plate_text,
+            country_code=payload.country_code or "TR",
+            summary=f"[{result.camera_name}] {result.plate_text} -> {result.barrier_action}",
+            severity="alert" if result.watchlist_categories else "info",
         )
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
         state.metrics.record_request("/v1/cameras/{camera_id}/trigger", 200, elapsed_ms)

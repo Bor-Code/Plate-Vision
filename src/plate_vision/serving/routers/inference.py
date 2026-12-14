@@ -50,6 +50,16 @@ def build_inference_router(state: ServingState) -> APIRouter:
             cached=cached,
         )
         state.dispatch_watchlist_webhooks(result, route=route)
+        if result.plates:
+            top = result.plates[0]
+            pct = round(top.combined_confidence * 100)
+            state.event_hub.publish(
+                event_type="scan",
+                plate_text=top.plate_text,
+                country_code=top.country_code,
+                summary=f"{top.plate_text} tespit edildi ({pct}%)",
+                severity="ok",
+            )
         state.capture_active_learning(raw_bytes, result)
         state.record_shadow_comparison(raw_bytes, result)
         return result
@@ -354,6 +364,16 @@ def build_inference_router(state: ServingState) -> APIRouter:
                     cached=cached,
                 )
                 state.dispatch_watchlist_webhooks(res, route="/v1/predict/batch")
+                if res.plates:
+                    top = res.plates[0]
+                    pct = round(top.combined_confidence * 100)
+                    state.event_hub.publish(
+                        event_type="scan",
+                        plate_text=top.plate_text,
+                        country_code=top.country_code,
+                        summary=f"{top.plate_text} tespit edildi ({pct}%)",
+                        severity="ok",
+                    )
                 state.capture_active_learning(raw_bytes, res)
                 results.append(res)
                 total_plates += len(res.plates)
