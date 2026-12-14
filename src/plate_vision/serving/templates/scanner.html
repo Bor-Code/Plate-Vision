@@ -119,6 +119,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
           <span>HGS / Gişe Yönetimi</span>
         </button>
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="health" data-view="healthMonitorView" data-title="Webhook &amp; Kamera Sağlığı">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <span>Webhook &amp; Kamera Sağlığı</span>
+        </button>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="active-learning" data-view="activeLearningView" data-title="Aktif Öğrenme Kuyruğu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>Aktif Öğrenme</span>
@@ -757,6 +761,58 @@ __STYLES__
               <div id="auditList" class="meta scroll-list" style="max-height: 440px;">Yükleniyor...</div>
             </div>
           </div>
+        </div>
+
+        <div id="healthMonitorView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Webhook Bildirimleri &amp; Kamera Sabotaj Kontrolü</h2>
+              <p class="page-subtitle">Dış sistem webhook teslimatlarını yönetin, kuyruktakileri tekrar gönderin ve kamera lens sağlığını test edin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Webhook Teslimatları &amp; Yeniden Deneme</h3>
+                <button id="refreshWebhooksBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="whTestPlateInput" type="text" placeholder="Test plaka" value="34TEST01">
+                  <input id="whTestNoteInput" type="text" placeholder="Not" value="ui_test" style="flex: 1;">
+                  <button id="sendTestWebhookBtn" type="button" class="primary">Test Webhook</button>
+                  <button id="replayWebhooksBtn" type="button" class="secondary">Başarısızları Tekrar Dene</button>
+                </div>
+                <div id="whSummaryStrip" class="meta" style="margin-bottom: 8px;">
+                  Toplam: 0 | İletilen: 0 | Dead-Letter: 0
+                </div>
+                <div id="whDeliveriesList" class="scroll-list meta" style="max-height: 260px;">Henüz webhook kaydı yok.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Kamera Sabotaj (Tamper) &amp; Lens Sağlığı</h3>
+                <button id="refreshTamperBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="tamperCamIdInput" type="text" placeholder="Kamera ID" value="gate-in-1">
+                  <input id="tamperFileInput" type="file" accept="image/png,image/jpeg,image/webp" style="flex: 1;">
+                  <label class="inline-select">
+                    <input id="tamperCalibrateCheck" type="checkbox">
+                    Referans Kalibre Et
+                  </label>
+                  <button id="checkTamperBtn" type="button" class="primary">Sağlık Kontrolü</button>
+                </div>
+                <div id="tamperResultMsg" class="status-bar" style="margin-bottom: 10px;">
+                  Kamera karesi seçip lens/ışık sabotaj kontrolü yapabilirsiniz.
+                </div>
+                <div id="tamperAlertsList" class="scroll-list meta" style="max-height: 200px;">Alarmlı kamera yok.</div>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div id="tollView" class="view-panel hidden">
