@@ -251,6 +251,20 @@ const receiptModal = document.getElementById("receiptModal");
 const receiptBody = document.getElementById("receiptBody");
 const printReceiptBtn = document.getElementById("printReceiptBtn");
 const closeReceiptBtn = document.getElementById("closeReceiptBtn");
+const fleetPlateInput = document.getElementById("fleetPlateInput");
+const fleetCarrierInput = document.getElementById("fleetCarrierInput");
+const fleetZoneSelect = document.getElementById("fleetZoneSelect");
+const fleetCheckInBtn = document.getElementById("fleetCheckInBtn");
+const fleetCheckOutBtn = document.getElementById("fleetCheckOutBtn");
+const refreshFleetBtn = document.getElementById("refreshFleetBtn");
+const fleetSummaryStrip = document.getElementById("fleetSummaryStrip");
+const fleetResultMsg = document.getElementById("fleetResultMsg");
+const lezPlateInput = document.getElementById("lezPlateInput");
+const lezDayInput = document.getElementById("lezDayInput");
+const lezInspectBtn = document.getElementById("lezInspectBtn");
+const refreshLezBtn = document.getElementById("refreshLezBtn");
+const lezSummaryStrip = document.getElementById("lezSummaryStrip");
+const lezResultMsg = document.getElementById("lezResultMsg");
 
 let soundAlertsEnabled = true;
 
@@ -425,6 +439,9 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadCamerasList();
   } else if (targetView === "corridorView") {
     loadCorridorSummary();
+  } else if (targetView === "fleetLezView") {
+    loadFleetSummary();
+    loadLezSummary();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -3227,6 +3244,110 @@ async function submitCorridorEvent(direction) {
 if (corridorEntryBtn) corridorEntryBtn.addEventListener("click", () => submitCorridorEvent("entry"));
 if (corridorExitBtn) corridorExitBtn.addEventListener("click", () => submitCorridorEvent("exit"));
 if (refreshCorridorBtn) refreshCorridorBtn.addEventListener("click", loadCorridorSummary);
+
+async function loadFleetSummary() {
+  if (!fleetSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/fleet/summary", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const s = await resp.json();
+    fleetSummaryStrip.textContent =
+      `Aktif: ${s.active_vehicles} | Tamamlanan: ${s.completed_visits} `
+      + `| SLA İhlal: ${s.sla_breach_count} `
+      + `| Ort. Turnaround: ${Number(s.mean_turnaround_minutes || 0).toFixed(1)} dk`;
+  } catch (_err) {}
+}
+
+async function submitFleetAction(action) {
+  const plateText = (fleetPlateInput ? fleetPlateInput.value : "").trim();
+  const carrierName = (fleetCarrierInput ? fleetCarrierInput.value : "").trim() || "LOJISTIK_01";
+  const assignedZone = fleetZoneSelect ? fleetZoneSelect.value : "loading_dock";
+  const countryCode = countrySelect ? (countrySelect.value || "TR") : "TR";
+  if (plateText.length < 2) {
+    if (fleetResultMsg) fleetResultMsg.textContent = "Lütfen en az 2 karakterli bir plaka girin.";
+    return;
+  }
+  const isOut = action === "check-out";
+  const endpoint = isOut ? "/v1/fleet/check-out" : "/v1/fleet/check-in";
+  const body = isOut
+    ? { plate_text: plateText, country_code: countryCode, timestamp_ms: Date.now() }
+    : {
+        plate_text: plateText,
+        country_code: countryCode,
+        carrier_name: carrierName,
+        assigned_zone: assignedZone,
+        timestamp_ms: Date.now(),
+      };
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: getApiHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify(body),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    const errText = `Hata: ${data.message || resp.status}`;
+    if (fleetResultMsg) fleetResultMsg.textContent = errText;
+    showToast("Filo İşlemi Hatası", errText, "warn");
+    return;
+  }
+  const msg = isOut
+    ? `${data.plate_text} çıkış yaptı (${Number(data.turnaround_minutes || 0).toFixed(1)} dk)`
+      + `${data.sla_breached ? ` [SLA AŞIMI: ${data.demurrage_fee} ${data.currency}]` : " [SLA Uygun]"}`
+    : `${data.plate_text} terminale giriş yaptı (${data.carrier_name} / ${data.assigned_zone})`;
+  if (fleetResultMsg) fleetResultMsg.textContent = msg;
+  showToast("Filo Operasyonu", msg, isOut && data.sla_breached ? "warn" : "ok");
+  await loadFleetSummary();
+}
+
+if (fleetCheckInBtn) fleetCheckInBtn.addEventListener("click", () => submitFleetAction("check-in"));
+if (fleetCheckOutBtn) fleetCheckOutBtn.addEventListener("click", () => submitFleetAction("check-out"));
+if (refreshFleetBtn) refreshFleetBtn.addEventListener("click", loadFleetSummary);
+
+async function loadLezSummary() {
+  if (!lezSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/lez/summary", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const s = await resp.json();
+    lezSummaryStrip.textContent =
+      `Denetim: ${s.total_inspections} | Uyumlu: ${s.compliant_count} `
+      + `| İhlal: ${s.violation_count} `
+      + `| Toplam Ceza: ${Number(s.total_fine_amount || 0).toFixed(2)} ${s.currency}`;
+  } catch (_err) {}
+}
+
+async function inspectLezPlate() {
+  const plateText = (lezPlateInput ? lezPlateInput.value : "").trim();
+  const dayOfMonth = Math.min(31, Math.max(1, parseInt(lezDayInput ? lezDayInput.value : "15", 10) || 15));
+  const countryCode = countrySelect ? (countrySelect.value || "TR") : "TR";
+  if (plateText.length < 2) {
+    if (lezResultMsg) lezResultMsg.textContent = "Lütfen en az 2 karakterli bir plaka girin.";
+    return;
+  }
+  const resp = await fetch("/v1/lez/inspect", {
+    method: "POST",
+    headers: getApiHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      plate_text: plateText,
+      country_code: countryCode,
+      day_of_month: dayOfMonth,
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    if (lezResultMsg) lezResultMsg.textContent = `Hata: ${data.message || resp.status}`;
+    return;
+  }
+  const msg = data.is_compliant
+    ? `${data.plate_text}: UYUMLU (${data.emission_class})`
+    : `${data.plate_text}: İHLAL (${data.violation_reason || "emisyon"}) - ${data.fine_amount} ${data.currency}`;
+  if (lezResultMsg) lezResultMsg.textContent = msg;
+  showToast("LEZ Denetimi", msg, data.is_compliant ? "ok" : "warn");
+  await loadLezSummary();
+}
+
+if (lezInspectBtn) lezInspectBtn.addEventListener("click", inspectLezPlate);
+if (refreshLezBtn) refreshLezBtn.addEventListener("click", loadLezSummary);
 
 async function loadEnforcementPanel() {
   if (!isAdminUser()) return;

@@ -101,6 +101,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
           <span>Rota &amp; Hız Koridoru</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="fleet-lez" data-view="fleetLezView" data-title="Filo &amp; Düşük Emisyon (LEZ)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          <span>Filo &amp; LEZ</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -744,6 +748,66 @@ __STYLES__
                 </div>
                 <div id="journeyTimelineList" class="journey-timeline meta">
                   Plaka girip Rotayı Getir butonuna basın.
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="fleetLezView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Filo Lojistik Turnaround &amp; Düşük Emisyon Bölgesi (LEZ)</h2>
+              <p class="page-subtitle">Lojistik terminal araç giriş/çıkış SLA takibi ve düşük emisyon bölgesi uyumluluk denetimi</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Filo &amp; Lojistik Turnaround</h3>
+                <button id="refreshFleetBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="fleetPlateInput" type="text" placeholder="Filo Plaka (örn. 34LOG101)" style="flex: 1;">
+                  <input id="fleetCarrierInput" type="text" placeholder="Taşıyıcı" value="LOJISTIK_01">
+                  <select id="fleetZoneSelect">
+                    <option value="loading_dock" selected>loading_dock</option>
+                    <option value="yard">yard</option>
+                    <option value="weighbridge">weighbridge</option>
+                    <option value="staging">staging</option>
+                  </select>
+                </div>
+                <div class="controls-row">
+                  <button id="fleetCheckInBtn" type="button" class="primary">Terminal Girişi (Check-In)</button>
+                  <button id="fleetCheckOutBtn" type="button" class="secondary">Terminal Çıkışı (Check-Out)</button>
+                </div>
+                <div id="fleetSummaryStrip" class="meta" style="margin-bottom: 8px;">
+                  Aktif: 0 | Tamamlanan: 0 | SLA İhlal: 0 | Ort. Turnaround: 0.0 dk
+                </div>
+                <div id="fleetResultMsg" class="status-bar" style="margin-bottom: 0;">
+                  Filo aracı giriş/çıkış işlemi yaparak turnaround süresini takip edin.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Düşük Emisyon Bölgesi (LEZ) Denetimi</h3>
+                <button id="refreshLezBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="lezPlateInput" type="text" placeholder="Plaka (örn. 34LEZ101)" style="flex: 1;">
+                  <input id="lezDayInput" type="number" min="1" max="31" value="15" title="Ayın Günü">
+                  <button id="lezInspectBtn" type="button" class="primary">Emisyon Denetle</button>
+                </div>
+                <div id="lezSummaryStrip" class="meta" style="margin-bottom: 8px;">
+                  Denetim: 0 | Uyumlu: 0 | İhlal: 0 | Toplam Ceza: 0.00 TRY
+                </div>
+                <div id="lezResultMsg" class="status-bar" style="margin-bottom: 0;">
+                  Plaka girip LEZ emisyon ve tek/çift gün kuralını sorgulayın.
                 </div>
               </div>
             </div>
