@@ -58,6 +58,7 @@ from plate_vision.utils.storage import (
     PredictionStorageProtocol,
     SqlitePredictionStore,
 )
+from plate_vision.video.cameras import CameraRegistryManager
 from plate_vision.video.corridor import HighwayCorridorMonitor
 from plate_vision.video.enforcement import TrafficEnforcementEngine
 from plate_vision.video.fleet import FleetTerminalController
@@ -562,6 +563,7 @@ def create_app(
         ),
         shadow_runner=shadow_runner,
         session_manager=active_session_manager,
+        cameras=CameraRegistryManager(db_path=active_config.domain_sqlite_path),
         injected_pipeline=pipeline,
     )
 

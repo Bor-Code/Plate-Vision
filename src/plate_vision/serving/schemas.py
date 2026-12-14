@@ -11,6 +11,11 @@ from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, W
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.analytics import TrafficAnalyticsReport
+from plate_vision.video.cameras import (
+    CameraDispatchResult,
+    CameraGateDirection,
+    CameraStreamConfig,
+)
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
 from plate_vision.video.parking import ParkingSession
@@ -569,6 +574,57 @@ class AuthUserDeleteResponse(BaseModel):
     deleted: bool
 
 
+class CameraRegisterRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    camera_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    stream_url: str = Field(min_length=4)
+    gate_direction: CameraGateDirection = "entry"
+    auto_barrier: bool = True
+    enabled: bool = True
+    country_code: str = Field(default="TR", min_length=2)
+
+
+class CameraListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    cameras: tuple[CameraStreamConfig, ...]
+    count: int = Field(ge=0)
+
+
+class CameraRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    camera_id: str
+    removed: bool
+
+
+class CameraTriggerPlateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str | None = None
+    timestamp_ms: int = Field(ge=0)
+
+
+class CameraFrameScanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    image_base64: str = Field(min_length=1)
+    mime_type: str = Field(default="image/png", min_length=1)
+    timestamp_ms: int = Field(ge=0)
+
+
+class CameraFrameScanResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    camera_id: str
+    plates: tuple[PlatePredictionResult, ...]
+    dispatch: CameraDispatchResult | None = None
+    latency_ms: float = Field(ge=0.0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -592,8 +648,14 @@ __all__ = [
     "BatchPredictResponse",
     "CacheClearResponse",
     "CacheStatsResponse",
+    "CameraFrameScanRequest",
+    "CameraFrameScanResponse",
+    "CameraListResponse",
+    "CameraRegisterRequest",
+    "CameraRemoveResponse",
     "CameraTamperAlertsResponse",
     "CameraTamperCheckRequest",
+    "CameraTriggerPlateRequest",
     "CorridorCheckpointEventRequest",
     "CountryAutoDetectRequest",
     "CountryProfilesResponse",

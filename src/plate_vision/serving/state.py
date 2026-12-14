@@ -41,6 +41,7 @@ from plate_vision.utils.storage import (
     build_audit_record,
     compute_payload_sha256,
 )
+from plate_vision.video.cameras import CameraRegistryManager
 from plate_vision.video.corridor import HighwayCorridorMonitor
 from plate_vision.video.enforcement import TrafficEnforcementEngine
 from plate_vision.video.fleet import FleetTerminalController
@@ -209,6 +210,7 @@ class ServingState:
     active_learning_queue: ActiveLearningQueue
     shadow_runner: ShadowPipelineRunner | None
     session_manager: SessionManager | None = None
+    cameras: CameraRegistryManager = field(default_factory=CameraRegistryManager)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

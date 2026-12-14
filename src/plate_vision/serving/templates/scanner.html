@@ -93,6 +93,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h11l5 5v3a2 2 0 0 1-2 2h-2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
           <span>İçerideki Araçlar</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="cameras" data-view="camerasView" data-title="Çoklu Kamera &amp; Otomatik Bariyer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="9" height="8" rx="1"/><rect x="13" y="3" width="9" height="8" rx="1"/><rect x="2" y="13" width="9" height="8" rx="1"/><rect x="13" y="13" width="9" height="8" rx="1"/></svg>
+          <span>Çoklu Kamera &amp; Bariyer</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -566,6 +570,45 @@ __STYLES__
               </div>
             </div>
           </section>
+        </div>
+
+        <div id="camerasView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Çoklu RTSP / IP Kamera &amp; Otomatik Bariyer</h2>
+              <p class="page-subtitle">Giriş, çıkış veya izleme kameraları tanımlayın; okunan plakaya göre otomatik bariyer tetikleyin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <div class="card" style="margin-bottom: 16px;">
+            <div class="card-header">
+              <h3>Yeni Kamera Akışı Ekle</h3>
+              <button id="refreshCamerasBtn" type="button" class="secondary">Yenile</button>
+            </div>
+            <div class="card-body">
+              <div class="controls-row">
+                <input id="camIdInput" type="text" placeholder="Kamera ID (örn. gate-in-1)">
+                <input id="camNameInput" type="text" placeholder="Kamera Adı (örn. Kuzey Giriş)">
+                <input id="camUrlInput" type="text" placeholder="rtsp://192.168.1.20/stream1" style="flex: 1;">
+                <select id="camDirectionSelect">
+                  <option value="entry" selected>entry (Giriş Kapısı)</option>
+                  <option value="exit">exit (Çıkış Kapısı)</option>
+                  <option value="monitor">monitor (Sadece İzleme)</option>
+                </select>
+                <label class="inline-select">
+                  <input id="camAutoBarrierCheck" type="checkbox" checked>
+                  Otomatik Bariyer
+                </label>
+                <button id="addCameraBtn" type="button" class="primary">Kamera Ekle</button>
+              </div>
+              <div id="cameraDispatchMsg" class="status-bar" style="margin-bottom: 0;">
+                Kamera tanımlayıp plaka olayını test edebilirsiniz.
+              </div>
+            </div>
+          </div>
+          <div id="camerasGrid" class="cameras-grid">
+            <div class="meta">Henüz kayıtlı kamera yok.</div>
+          </div>
         </div>
 
         <div id="operationsView" class="view-panel hidden">

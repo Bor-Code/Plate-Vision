@@ -1886,6 +1886,37 @@ pre {
   .workspace-grid { grid-template-columns: 1fr; }
 }
 
+.cameras-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.camera-tile {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.camera-tile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.camera-tile-url {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  font-size: 0.74rem;
+  color: var(--muted);
+  word-break: break-all;
+}
+
 @media (max-width: 900px) {
   .erp-sidebar {
     position: fixed;
@@ -1899,7 +1930,8 @@ pre {
   .mobile-menu-btn {
     display: inline-flex;
   }
-  .modules-grid { grid-template-columns: 1fr; }
+  .modules-grid,
+  .cameras-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
