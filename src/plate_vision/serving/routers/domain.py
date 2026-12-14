@@ -1,6 +1,7 @@
 import time
 
 from fastapi import APIRouter
+from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
@@ -26,6 +27,7 @@ from plate_vision.serving.schemas import (
     LezInspectRequest,
     ParkingGateEventRequest,
     ParkingStatusResponse,
+    ParkingTariffUpdateRequest,
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
@@ -53,7 +55,11 @@ from plate_vision.video.fleet import (
 )
 from plate_vision.video.journey import CameraSighting, VehicleJourneyReport
 from plate_vision.video.lez import LezEnforcementSummary, LezInspectionResult
-from plate_vision.video.parking import GateAccessDecision
+from plate_vision.video.parking import (
+    GateAccessDecision,
+    ParkingAnalyticsReport,
+    ParkingTariffConfig,
+)
 from plate_vision.video.tamper import FrameHealthAssessment
 from plate_vision.video.toll import TollAccount, TollCollectionSummary, TollTransaction
 
@@ -100,6 +106,56 @@ def build_domain_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/parking/status", 200, 0.1)
         return status
+
+    @router.get("/v1/parking/tariff", response_model=ParkingTariffConfig)
+    async def parking_get_tariff() -> ParkingTariffConfig:
+        state.metrics.record_request("/v1/parking/tariff", 200, 0.1)
+        return state.parking.tariff
+
+    @router.post("/v1/parking/tariff", response_model=ParkingTariffConfig)
+    async def parking_update_tariff(
+        payload: ParkingTariffUpdateRequest,
+    ) -> ParkingTariffConfig:
+        updated = state.parking.update_tariff(
+            ParkingTariffConfig(
+                grace_period_minutes=payload.grace_period_minutes,
+                hourly_rate=payload.hourly_rate,
+                daily_max_rate=payload.daily_max_rate,
+                vip_free_parking=payload.vip_free_parking,
+                currency=payload.currency,
+            )
+        )
+        state.metrics.record_request("/v1/parking/tariff", 200, 0.1)
+        return updated
+
+    @router.get("/v1/parking/analytics", response_model=ParkingAnalyticsReport)
+    async def parking_analytics(
+        since_epoch_ms: int | None = None,
+        until_epoch_ms: int | None = None,
+    ) -> ParkingAnalyticsReport:
+        report = state.parking.analytics_report(
+            since_epoch_ms=since_epoch_ms,
+            until_epoch_ms=until_epoch_ms,
+        )
+        state.metrics.record_request("/v1/parking/analytics", 200, 0.1)
+        return report
+
+    @router.get("/v1/parking/report.csv")
+    async def parking_report_csv(
+        since_epoch_ms: int | None = None,
+        until_epoch_ms: int | None = None,
+    ) -> PlainTextResponse:
+        csv_body = state.parking.export_sessions_csv(
+            since_epoch_ms=since_epoch_ms,
+            until_epoch_ms=until_epoch_ms,
+        )
+        state.metrics.record_request("/v1/parking/report.csv", 200, 0.1)
+        return PlainTextResponse(
+            content=csv_body,
+            status_code=200,
+            media_type="text/csv",
+            headers={"Content-Disposition": 'attachment; filename="parking_report.csv"'},
+        )
 
     @router.post("/v1/corridor/entry", response_model=CorridorEntryObservation)
     async def corridor_entry(

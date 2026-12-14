@@ -569,6 +569,54 @@ __STYLES__
                 <div id="parkingClosedList" class="scroll-list meta">Henüz kapanmış oturum yok.</div>
               </div>
             </div>
+
+            <div class="card" data-role-only="admin">
+              <div class="card-header">
+                <h3>Ücret Tarifesi Yönetimi (Admin)</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <label>
+                    Ücretsiz Süre (dk)
+                    <input id="tariffGraceInput" type="number" min="0" step="1" value="15">
+                  </label>
+                  <label>
+                    Saatlik Ücret (TRY)
+                    <input id="tariffHourlyInput" type="number" min="0" step="5" value="50">
+                  </label>
+                  <label>
+                    Günlük Tavan (TRY)
+                    <input id="tariffDailyMaxInput" type="number" min="0" step="10" value="400">
+                  </label>
+                  <label class="inline-select">
+                    <input id="tariffVipFreeCheck" type="checkbox" checked>
+                    VIP Ücretsiz
+                  </label>
+                  <button id="saveTariffBtn" type="button" class="primary">Tarifeyi Kaydet</button>
+                </div>
+                <div id="tariffStatusMsg" class="status-bar" style="margin-bottom: 0;">
+                  Aktif otopark tarifesi yükleniyor...
+                </div>
+              </div>
+            </div>
+
+            <div class="card" data-role-only="admin">
+              <div class="card-header">
+                <h3>Gelir &amp; Yoğunluk Grafiği (Admin)</h3>
+                <div class="controls-row" style="margin: 0;">
+                  <button id="refreshAnalyticsBtn" type="button" class="secondary">Yenile</button>
+                  <button id="downloadParkingCsvBtn" type="button" class="secondary">Rapor CSV</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="analyticsSummaryStrip" class="meta" style="margin-bottom: 10px;">
+                  Giriş: 0 | Çıkış: 0 | Ortalama Süre: 0 dk | Gelir: 0.00 TRY
+                </div>
+                <div id="analyticsChartBars" class="analytics-bars">
+                  <div class="meta">Henüz grafik verisi yok.</div>
+                </div>
+              </div>
+            </div>
           </section>
         </div>
 
