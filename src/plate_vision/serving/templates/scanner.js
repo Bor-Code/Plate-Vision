@@ -214,13 +214,25 @@ const enfEvaluateBtn = document.getElementById("enfEvaluateBtn");
 const refreshEnfBtn = document.getElementById("refreshEnfBtn");
 const enfSummaryStrip = document.getElementById("enfSummaryStrip");
 const enfTicketsList = document.getElementById("enfTicketsList");
+const tollPlateInput = document.getElementById("tollPlateInput");
+const tollClassSelect = document.getElementById("tollClassSelect");
+const tollBalanceInput = document.getElementById("tollBalanceInput");
+const tollRegisterBtn = document.getElementById("tollRegisterBtn");
+const tollTopupPlateInput = document.getElementById("tollTopupPlateInput");
+const tollTopupAmountInput = document.getElementById("tollTopupAmountInput");
+const tollTopupBtn = document.getElementById("tollTopupBtn");
+const tollPassPlateInput = document.getElementById("tollPassPlateInput");
+const tollPassageBtn = document.getElementById("tollPassageBtn");
+const refreshTollBtn = document.getElementById("refreshTollBtn");
+const tollResultMsg = document.getElementById("tollResultMsg");
+const tollSummaryStrip = document.getElementById("tollSummaryStrip");
 
 let soundAlertsEnabled = true;
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
 let currentAuthUser = null;
-const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "active-learning", "tools"]);
+const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "active-learning", "tools"]);
 let lastRedactedDataUrl = null;
 let lastDetectedPlate = null;
 let mediaStream = null;
@@ -395,6 +407,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadWatchlist();
     } else if (targetView === "enforcementView") {
       loadEnforcementPanel();
+    } else if (targetView === "tollView") {
+      loadTollSummary();
     } else if (targetView === "activeLearningView") {
       loadActiveLearningQueue();
     } else if (targetView === "toolsView") {
@@ -3294,6 +3308,94 @@ if (enfEvaluateBtn) {
 }
 
 if (refreshEnfBtn) refreshEnfBtn.addEventListener("click", loadEnforcementPanel);
+
+async function loadTollSummary() {
+  if (!isAdminUser() || !tollSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/toll/summary", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const s = await resp.json();
+    tollSummaryStrip.textContent =
+      `Geçiş: ${s.total_passages} | Ödenen: ${Number(s.total_collected_revenue || 0).toFixed(2)} ${s.currency}`
+      + ` | Ödenmemiş İhlal: ${s.violation_count} (${Number(s.total_unpaid_amount || 0).toFixed(2)} ${s.currency})`;
+  } catch (_err) {}
+}
+
+if (tollRegisterBtn) {
+  tollRegisterBtn.addEventListener("click", async () => {
+    const plateText = (tollPlateInput ? tollPlateInput.value : "").trim();
+    const vehicleClass = tollClassSelect ? tollClassSelect.value : "passenger";
+    const balance = Math.max(0, Number(tollBalanceInput ? tollBalanceInput.value : 0));
+    if (plateText.length < 2) return;
+    const resp = await fetch("/v1/toll/account", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        vehicle_class: vehicleClass,
+        balance,
+      }),
+    });
+    const data = await resp.json();
+    if (tollResultMsg) {
+      tollResultMsg.textContent = resp.ok
+        ? `Hesap kaydedildi: ${data.plate_text} [${data.vehicle_class}] Bakiye: ${data.balance}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
+}
+
+if (tollTopupBtn) {
+  tollTopupBtn.addEventListener("click", async () => {
+    const plateText = (tollTopupPlateInput ? tollTopupPlateInput.value : "").trim();
+    const amount = Number(tollTopupAmountInput ? tollTopupAmountInput.value : 0);
+    if (plateText.length < 2 || amount <= 0) return;
+    const resp = await fetch("/v1/toll/top-up", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        amount,
+      }),
+    });
+    const data = await resp.json();
+    if (tollResultMsg) {
+      tollResultMsg.textContent = resp.ok
+        ? `Bakiye yüklendi: ${data.plate_text} -> Yeni bakiye: ${data.balance}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
+}
+
+if (tollPassageBtn) {
+  tollPassageBtn.addEventListener("click", async () => {
+    const plateText = (tollPassPlateInput ? tollPassPlateInput.value : "").trim();
+    if (plateText.length < 2) return;
+    const resp = await fetch("/v1/toll/passage", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        timestamp_ms: Date.now(),
+      }),
+    });
+    const data = await resp.json();
+    if (tollResultMsg) {
+      tollResultMsg.textContent = resp.ok
+        ? `Geçiş [${data.status}]: ${data.plate_text} | Ücret: ${data.total_fee} ${data.currency}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok && data.status === "unpaid_violation") {
+      showToast("Gişe İhlali", `${data.plate_text} yetersiz bakiye!`, "warn");
+    }
+    await loadTollSummary();
+  });
+}
+
+if (refreshTollBtn) refreshTollBtn.addEventListener("click", loadTollSummary);
 
 if (journeyRecordBtn) {
   journeyRecordBtn.addEventListener("click", async () => {

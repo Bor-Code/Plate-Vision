@@ -115,6 +115,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span>İhlal &amp; Ceza Yönetimi</span>
         </button>
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="toll" data-view="tollView" data-title="HGS / Gişe Geçiş &amp; Bakiye Yönetimi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+          <span>HGS / Gişe Yönetimi</span>
+        </button>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="active-learning" data-view="activeLearningView" data-title="Aktif Öğrenme Kuyruğu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>Aktif Öğrenme</span>
@@ -753,6 +757,61 @@ __STYLES__
               <div id="auditList" class="meta scroll-list" style="max-height: 440px;">Yükleniyor...</div>
             </div>
           </div>
+        </div>
+
+        <div id="tollView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>HGS / Gişe Geçiş &amp; Bakiye Yönetimi</h2>
+              <p class="page-subtitle">Araç geçiş hesabı tanımlayın, bakiye yükleyin ve gişe tahsilatlarını izleyin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Araç Hesabı &amp; Bakiye Yükleme</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="tollPlateInput" type="text" placeholder="Plaka (34HGS10)" style="flex: 1;">
+                  <select id="tollClassSelect">
+                    <option value="passenger" selected>passenger</option>
+                    <option value="motorcycle">motorcycle</option>
+                    <option value="van">van</option>
+                    <option value="truck">truck</option>
+                    <option value="electric">electric</option>
+                  </select>
+                  <input id="tollBalanceInput" type="number" min="0" step="10" value="200" placeholder="Bakiye">
+                  <button id="tollRegisterBtn" type="button" class="primary">Hesap Aç</button>
+                </div>
+                <div class="controls-row">
+                  <input id="tollTopupPlateInput" type="text" placeholder="Bakiye yüklenecek plaka" style="flex: 1;">
+                  <input id="tollTopupAmountInput" type="number" min="1" step="10" value="100" placeholder="Tutar (TRY)">
+                  <button id="tollTopupBtn" type="button" class="secondary">Bakiye Yükle</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Gişe Geçişi &amp; Tahsilat Özeti</h3>
+                <button id="refreshTollBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="tollPassPlateInput" type="text" placeholder="Gişeden geçen plaka (34HGS10)" style="flex: 1;">
+                  <button id="tollPassageBtn" type="button" class="primary">Geçiş İşlemi Yap</button>
+                </div>
+                <div id="tollSummaryStrip" class="meta" style="margin-bottom: 10px;">
+                  Geçiş: 0 | Tahsilat: 0.00 TRY | İhlal: 0
+                </div>
+                <div id="tollResultMsg" class="status-bar" style="margin-bottom: 0;">
+                  Hesap tanımlayıp gişe geçişini test edebilirsiniz.
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div id="enforcementView" class="view-panel hidden">
