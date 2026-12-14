@@ -154,6 +154,14 @@ const selectImageTriggerBtn = document.getElementById("selectImageTriggerBtn");
 const videoDropZone = document.getElementById("videoDropZone");
 const videoDropSub = document.getElementById("videoDropSub");
 const selectVideoTriggerBtn = document.getElementById("selectVideoTriggerBtn");
+const usersList = document.getElementById("usersList");
+const refreshUsersBtn = document.getElementById("refreshUsersBtn");
+const newUserUsername = document.getElementById("newUserUsername");
+const newUserDisplayName = document.getElementById("newUserDisplayName");
+const newUserPassword = document.getElementById("newUserPassword");
+const newUserRole = document.getElementById("newUserRole");
+const createUserBtn = document.getElementById("createUserBtn");
+const userMgmtMsg = document.getElementById("userMgmtMsg");
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
@@ -327,6 +335,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadActiveLearningQueue();
     } else if (targetView === "toolsView") {
       loadRuntimeTelemetry();
+      loadUsersList();
     }
   }
   closeMobileSidebar();
@@ -2451,6 +2460,7 @@ function applyAuthenticatedUser(user) {
     loadRecentAudit();
     loadActiveLearningQueue();
     loadRuntimeTelemetry();
+    loadUsersList();
   } else {
     switchWorkspaceView("image", "scannerView", "imageTab", "Görsel Plaka Tarama");
   }
@@ -2546,6 +2556,123 @@ if (logoutBtn) {
     stopLiveVideoPlayback();
     stopAutoScan();
     lockAuthOverlay("");
+  });
+}
+
+async function loadUsersList() {
+  if (!isAdminUser() || !usersList) return;
+  try {
+    const resp = await fetch("/v1/auth/users", { headers: getApiHeaders() });
+    if (!resp.ok) {
+      usersList.textContent = "Kullanıcı listesi alınamadı.";
+      return;
+    }
+    const data = await resp.json();
+    const users = data.users || [];
+    if (users.length === 0) {
+      usersList.textContent = "Kayıtlı kullanıcı yok.";
+      return;
+    }
+    usersList.innerHTML = users
+      .map((u) => {
+        const safeUser = escapeHtml(u.username);
+        const safeName = escapeHtml(u.display_name || u.username);
+        const safeRole = escapeHtml(u.role);
+        const activeText = u.is_active ? "Aktif" : "Pasif";
+        const toggleText = u.is_active ? "Pasife Al" : "Aktif Et";
+        const nextFlag = u.is_active ? "false" : "true";
+        const roleCls = u.role === "admin" ? "cat-vip" : "cat-allowlist";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${safeUser}</strong> (${safeName})`
+          + `<span class="cat-pill ${roleCls}">${safeRole}</span>`
+          + ` &middot; ${activeText}</span>`
+          + `<div class="movement-actions">`
+          + `<button type="button" class="mini-action-btn" data-toggle-user="${safeUser}" data-next-active="${nextFlag}">${toggleText}</button>`
+          + `<button type="button" class="mini-action-btn" data-delete-user="${safeUser}">Sil</button>`
+          + `</div></div>`
+        );
+      })
+      .join("");
+  } catch (_err) {
+    usersList.textContent = "Kullanıcılar yüklenirken hata oluştu.";
+  }
+}
+
+if (refreshUsersBtn) {
+  refreshUsersBtn.addEventListener("click", loadUsersList);
+}
+
+if (createUserBtn) {
+  createUserBtn.addEventListener("click", async () => {
+    const username = (newUserUsername ? newUserUsername.value : "").trim();
+    const displayName = (newUserDisplayName ? newUserDisplayName.value : "").trim();
+    const password = newUserPassword ? newUserPassword.value : "";
+    const role = newUserRole ? newUserRole.value : "operator";
+    if (username.length < 2 || password.length < 4) {
+      if (userMgmtMsg) {
+        userMgmtMsg.textContent = "Kullanıcı adı en az 2, şifre en az 4 karakter olmalıdır.";
+      }
+      return;
+    }
+    const resp = await fetch("/v1/auth/users", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        username,
+        password,
+        role,
+        display_name: displayName,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (userMgmtMsg) userMgmtMsg.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    if (newUserUsername) newUserUsername.value = "";
+    if (newUserDisplayName) newUserDisplayName.value = "";
+    if (newUserPassword) newUserPassword.value = "";
+    if (userMgmtMsg) userMgmtMsg.textContent = `Kullanıcı eklendi: ${data.username} (${data.role})`;
+    await loadUsersList();
+  });
+}
+
+if (usersList) {
+  usersList.addEventListener("click", async (event) => {
+    const toggleBtn = event.target.closest("[data-toggle-user]");
+    if (toggleBtn) {
+      const targetUser = toggleBtn.dataset.toggleUser || "";
+      const nextActive = toggleBtn.dataset.nextActive === "true";
+      const resp = await fetch(`/v1/auth/users/${encodeURIComponent(targetUser)}/status`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ is_active: nextActive }),
+      });
+      const data = await resp.json();
+      if (userMgmtMsg) {
+        userMgmtMsg.textContent = resp.ok
+          ? `${data.username} durumu güncellendi: ${data.is_active ? "Aktif" : "Pasif"}`
+          : `Hata: ${data.message || resp.status}`;
+      }
+      await loadUsersList();
+      return;
+    }
+    const deleteBtn = event.target.closest("[data-delete-user]");
+    if (deleteBtn) {
+      const targetUser = deleteBtn.dataset.deleteUser || "";
+      const resp = await fetch(`/v1/auth/users/${encodeURIComponent(targetUser)}`, {
+        method: "DELETE",
+        headers: getApiHeaders(),
+      });
+      const data = await resp.json();
+      if (userMgmtMsg) {
+        userMgmtMsg.textContent = resp.ok
+          ? `${data.username} silindi.`
+          : `Hata: ${data.message || resp.status}`;
+      }
+      await loadUsersList();
+    }
   });
 }
 

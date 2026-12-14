@@ -142,3 +142,88 @@ def test_serving_config_default_auth_credentials() -> None:
     resp = client.post("/v1/auth/login", json={"username": "admin", "password": "admin123"})
     assert resp.status_code == 200
     assert resp.json()["user"]["role"] == "admin"
+
+
+def test_persistent_sqlite_auth_users_and_sessions(
+    tmp_path: Any,
+    monkeypatch: Any,
+) -> None:
+    db_file = tmp_path / "auth_state.db"
+    monkeypatch.setenv("PLATE_VISION_AUTH_SQLITE_PATH", str(db_file))
+
+    app1 = create_app()
+    c1 = AsgiTestClient(app1)
+    admin_login = c1.post("/v1/auth/login", json={"username": "admin", "password": "admin123"})
+    assert admin_login.status_code == 200
+    admin_token = admin_login.json()["token"]
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    listed = c1.get("/v1/auth/users", headers=admin_headers)
+    assert listed.status_code == 200
+    assert listed.json()["count"] == 2
+
+    created = c1.post(
+        "/v1/auth/users",
+        json={
+            "username": "kapi_nobetcisi",
+            "password": "secret123",
+            "role": "operator",
+            "display_name": "Kuzey Kapi",
+        },
+        headers=admin_headers,
+    )
+    assert created.status_code == 200
+    assert created.json()["username"] == "kapi_nobetcisi"
+    assert created.json()["is_active"] is True
+
+    # New operator cannot manage users
+    op_login = c1.post(
+        "/v1/auth/login", json={"username": "kapi_nobetcisi", "password": "secret123"}
+    )
+    assert op_login.status_code == 200
+    op_headers = {"Authorization": f"Bearer {op_login.json()['token']}"}
+    assert c1.get("/v1/auth/users", headers=op_headers).status_code == 403
+
+    # Restart simulation: new app instance using same SQLite database preserves users & sessions
+    app2 = create_app()
+    c2 = AsgiTestClient(app2)
+    assert c2.get("/v1/auth/me", headers=admin_headers).status_code == 200
+    assert c2.get("/v1/auth/me", headers=op_headers).status_code == 200
+
+    # Password change works and invalidates old password
+    pw_changed = c2.post(
+        "/v1/auth/users/kapi_nobetcisi/password",
+        json={"new_password": "newpass999"},
+        headers=admin_headers,
+    )
+    assert pw_changed.status_code == 200
+    assert (
+        c2.post(
+            "/v1/auth/login", json={"username": "kapi_nobetcisi", "password": "secret123"}
+        ).status_code
+        == 401
+    )
+    assert (
+        c2.post(
+            "/v1/auth/login", json={"username": "kapi_nobetcisi", "password": "newpass999"}
+        ).status_code
+        == 200
+    )
+
+    # Deactivating user revokes their existing session
+    deact = c2.post(
+        "/v1/auth/users/kapi_nobetcisi/status",
+        json={"is_active": False},
+        headers=admin_headers,
+    )
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+    assert c2.get("/v1/auth/me", headers=op_headers).status_code == 401
+
+    # Deleting the last active admin is rejected
+    assert c2.request("DELETE", "/v1/auth/users/admin", headers=admin_headers).status_code == 422
+
+    # Delete created operator cleanly
+    deleted = c2.request("DELETE", "/v1/auth/users/kapi_nobetcisi", headers=admin_headers)
+    assert deleted.status_code == 200
+    assert deleted.json()["deleted"] is True

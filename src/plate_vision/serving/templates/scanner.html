@@ -710,6 +710,32 @@ __STYLES__
                 </div>
               </div>
             </div>
+
+            <div id="userManagementCard" class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <div>
+                  <h3>Kullanıcı &amp; Rol Yönetimi (SQLite)</h3>
+                  <div class="meta">Yeni operatör veya yönetici hesabı ekleyin, aktif/pasif yapın veya silin</div>
+                </div>
+                <button id="refreshUsersBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="newUserUsername" type="text" placeholder="Kullanıcı adı (örn. kapi1)">
+                  <input id="newUserDisplayName" type="text" placeholder="Ad Soyad / Görev (opsiyonel)">
+                  <input id="newUserPassword" type="password" placeholder="Şifre (en az 4 karakter)">
+                  <select id="newUserRole">
+                    <option value="operator" selected>operator</option>
+                    <option value="admin">admin</option>
+                  </select>
+                  <button id="createUserBtn" type="button" class="primary">Kullanıcı Ekle</button>
+                </div>
+                <div id="userMgmtMsg" class="status-bar">
+                  Kayıtlı kullanıcılar aşağıda listelenir.
+                </div>
+                <div id="usersList" class="meta scroll-list" style="max-height: 320px;">Yükleniyor...</div>
+              </div>
+            </div>
           </section>
         </div>
       </main>
