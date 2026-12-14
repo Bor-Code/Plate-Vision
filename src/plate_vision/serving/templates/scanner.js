@@ -200,13 +200,27 @@ const journeyRecordBtn = document.getElementById("journeyRecordBtn");
 const journeyQueryPlateInput = document.getElementById("journeyQueryPlateInput");
 const journeyQueryBtn = document.getElementById("journeyQueryBtn");
 const journeyTimelineList = document.getElementById("journeyTimelineList");
+const enfZoneInput = document.getElementById("enfZoneInput");
+const enfTypeSelect = document.getElementById("enfTypeSelect");
+const enfFineInput = document.getElementById("enfFineInput");
+const enfRegisterRuleBtn = document.getElementById("enfRegisterRuleBtn");
+const enfExemptPlateInput = document.getElementById("enfExemptPlateInput");
+const enfAddExemptBtn = document.getElementById("enfAddExemptBtn");
+const enfRuleMsg = document.getElementById("enfRuleMsg");
+const enfEvalZoneInput = document.getElementById("enfEvalZoneInput");
+const enfEvalPlateInput = document.getElementById("enfEvalPlateInput");
+const enfSignalSelect = document.getElementById("enfSignalSelect");
+const enfEvaluateBtn = document.getElementById("enfEvaluateBtn");
+const refreshEnfBtn = document.getElementById("refreshEnfBtn");
+const enfSummaryStrip = document.getElementById("enfSummaryStrip");
+const enfTicketsList = document.getElementById("enfTicketsList");
 
 let soundAlertsEnabled = true;
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
 let currentAuthUser = null;
-const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "active-learning", "tools"]);
+const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "active-learning", "tools"]);
 let lastRedactedDataUrl = null;
 let lastDetectedPlate = null;
 let mediaStream = null;
@@ -379,6 +393,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadRecentAudit();
     } else if (targetView === "watchlistView") {
       loadWatchlist();
+    } else if (targetView === "enforcementView") {
+      loadEnforcementPanel();
     } else if (targetView === "activeLearningView") {
       loadActiveLearningQueue();
     } else if (targetView === "toolsView") {
@@ -3165,6 +3181,119 @@ async function submitCorridorEvent(direction) {
 if (corridorEntryBtn) corridorEntryBtn.addEventListener("click", () => submitCorridorEvent("entry"));
 if (corridorExitBtn) corridorExitBtn.addEventListener("click", () => submitCorridorEvent("exit"));
 if (refreshCorridorBtn) refreshCorridorBtn.addEventListener("click", loadCorridorSummary);
+
+async function loadEnforcementPanel() {
+  if (!isAdminUser()) return;
+  try {
+    const [sumResp, tktResp] = await Promise.all([
+      fetch("/v1/enforcement/summary", { headers: getApiHeaders() }),
+      fetch("/v1/enforcement/tickets", { headers: getApiHeaders() }),
+    ]);
+    if (sumResp.ok && enfSummaryStrip) {
+      const s = await sumResp.json();
+      enfSummaryStrip.textContent =
+        `Bilet: ${s.tickets_issued} | Muaf Atlanan: ${s.exempt_skipped} `
+        + `| Toplam Ceza: ${Number(s.total_fine_amount || 0).toFixed(2)} ${s.currency}`;
+    }
+    if (tktResp.ok && enfTicketsList) {
+      const t = await tktResp.json();
+      const tickets = t.tickets || [];
+      if (tickets.length === 0) {
+        enfTicketsList.textContent = "Henüz kesilmiş ihlal bileti yok.";
+      } else {
+        enfTicketsList.innerHTML = tickets
+          .slice()
+          .reverse()
+          .map((item) => (
+            `<div class="audit-item">`
+            + `<span><strong>${escapeHtml(item.plate_text)}</strong>`
+            + `<span class="cat-pill cat-stolen">${escapeHtml(item.violation_type)}</span>`
+            + ` ${escapeHtml(item.zone_id)}</span>`
+            + `<span class="badge">${escapeHtml(Number(item.fine_amount).toFixed(0))} ${escapeHtml(item.currency)}</span>`
+            + `</div>`
+          ))
+          .join("");
+      }
+    }
+  } catch (_err) {}
+}
+
+if (enfRegisterRuleBtn) {
+  enfRegisterRuleBtn.addEventListener("click", async () => {
+    const zoneId = (enfZoneInput ? enfZoneInput.value : "").trim();
+    const vType = enfTypeSelect ? enfTypeSelect.value : "red_light";
+    const fine = Math.max(0, Number(enfFineInput ? enfFineInput.value : 1500));
+    if (!zoneId) return;
+    const resp = await fetch("/v1/enforcement/rule", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        zone_id: zoneId,
+        violation_type: vType,
+        fine_amount: fine,
+        currency: "TRY",
+      }),
+    });
+    const data = await resp.json();
+    if (enfRuleMsg) {
+      enfRuleMsg.textContent = resp.ok
+        ? `Kural eklendi: ${data.zone_id} (${data.violation_type} - ${data.fine_amount} ${data.currency})`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
+}
+
+if (enfAddExemptBtn) {
+  enfAddExemptBtn.addEventListener("click", async () => {
+    const plateText = (enfExemptPlateInput ? enfExemptPlateInput.value : "").trim();
+    if (plateText.length < 2) return;
+    const resp = await fetch("/v1/enforcement/exempt", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+      }),
+    });
+    const data = await resp.json();
+    if (enfRuleMsg) {
+      enfRuleMsg.textContent = resp.ok
+        ? `Muafiyet eklendi: ${data.plate_text}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
+}
+
+if (enfEvaluateBtn) {
+  enfEvaluateBtn.addEventListener("click", async () => {
+    const zoneId = (enfEvalZoneInput ? enfEvalZoneInput.value : "").trim();
+    const plateText = (enfEvalPlateInput ? enfEvalPlateInput.value : "").trim();
+    const signalPhase = enfSignalSelect ? enfSignalSelect.value : "red";
+    if (!zoneId || plateText.length < 2) return;
+    const resp = await fetch("/v1/enforcement/evaluate", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        zone_id: zoneId,
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        timestamp_ms: Date.now(),
+        confidence: 0.95,
+        signal_phase: signalPhase,
+        signal_elapsed_ms: 1500,
+      }),
+    });
+    const data = await resp.json();
+    if (enfRuleMsg) {
+      enfRuleMsg.textContent = resp.ok
+        ? (data.issued ? `CEZA KESİLDİ: ${data.ticket.plate_text}` : "İhlal oluşmadı (muaf/uyumlu).")
+        : `Hata: ${data.message || resp.status}`;
+    }
+    await loadEnforcementPanel();
+  });
+}
+
+if (refreshEnfBtn) refreshEnfBtn.addEventListener("click", loadEnforcementPanel);
 
 if (journeyRecordBtn) {
   journeyRecordBtn.addEventListener("click", async () => {
