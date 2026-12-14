@@ -22,7 +22,7 @@ from plate_vision.video.cameras import (
 )
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
-from plate_vision.video.parking import ParkingSession
+from plate_vision.video.parking import ParkingSession, ParkingSubscription
 from plate_vision.video.processor import VideoStreamSummary
 from plate_vision.video.toll import VehicleTollClass
 
@@ -301,6 +301,32 @@ class ParkingTariffUpdateRequest(BaseModel):
     daily_max_rate: float = Field(default=400.0, ge=0.0)
     vip_free_parking: bool = Field(default=True)
     currency: str = Field(default="TRY", min_length=3, max_length=3)
+
+
+class ParkingSubscriptionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(default="TR", min_length=2)
+    holder_name: str = ""
+    plan_name: str = "monthly"
+    valid_until_epoch_ms: int = Field(ge=0)
+    free_parking: bool = True
+
+
+class ParkingSubscriptionsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    subscriptions: tuple[ParkingSubscription, ...]
+    count: int = Field(ge=0)
+
+
+class ParkingSubscriptionRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str
+    country_code: str
+    removed: bool
 
 
 class CorridorCheckpointEventRequest(BaseModel):
@@ -715,6 +741,9 @@ __all__ = [
     "LezInspectRequest",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
+    "ParkingSubscriptionCreateRequest",
+    "ParkingSubscriptionRemoveResponse",
+    "ParkingSubscriptionsResponse",
     "ParkingTariffUpdateRequest",
     "PlateFormatValidateRequest",
     "PlateFormatValidateResponse",

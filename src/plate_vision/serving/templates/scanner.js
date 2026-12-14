@@ -240,6 +240,17 @@ const checkTamperBtn = document.getElementById("checkTamperBtn");
 const refreshTamperBtn = document.getElementById("refreshTamperBtn");
 const tamperResultMsg = document.getElementById("tamperResultMsg");
 const tamperAlertsList = document.getElementById("tamperAlertsList");
+const subPlateInput = document.getElementById("subPlateInput");
+const subHolderInput = document.getElementById("subHolderInput");
+const subDaysInput = document.getElementById("subDaysInput");
+const addSubBtn = document.getElementById("addSubBtn");
+const refreshSubsBtn = document.getElementById("refreshSubsBtn");
+const subStatusMsg = document.getElementById("subStatusMsg");
+const subscriptionsList = document.getElementById("subscriptionsList");
+const receiptModal = document.getElementById("receiptModal");
+const receiptBody = document.getElementById("receiptBody");
+const printReceiptBtn = document.getElementById("printReceiptBtn");
+const closeReceiptBtn = document.getElementById("closeReceiptBtn");
 
 let soundAlertsEnabled = true;
 
@@ -408,6 +419,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     if (isAdminUser()) {
       loadParkingTariff();
       loadParkingAnalytics();
+      loadParkingSubscriptions();
     }
   } else if (targetView === "camerasView") {
     loadCamerasList();
@@ -2486,11 +2498,14 @@ async function loadParkingStatus() {
             const fee = escapeHtml(Number(s.fee_amount || 0).toFixed(2));
             const curr = escapeHtml(s.currency || "TRY");
             const mins = escapeHtml(Number(s.duration_minutes || 0).toFixed(1));
+            const sid = escapeHtml(s.session_id || "");
             return (
               `<div class="audit-item">`
               + `<span><strong>${safePlate}</strong> &middot; ${mins} dk</span>`
+              + `<div class="movement-actions">`
               + `<span class="badge">${fee} ${curr}</span>`
-              + `</div>`
+              + `<button type="button" class="mini-action-btn" data-rec-id="${sid}" data-rec-plate="${safePlate}" data-rec-mins="${mins}" data-rec-fee="${fee}" data-rec-curr="${curr}">Fiş Yazdır</button>`
+              + `</div></div>`
             );
           })
           .join("");
@@ -3531,6 +3546,123 @@ if (checkTamperBtn) {
       playAlertBeep();
     }
     await loadTamperAlerts();
+  });
+}
+
+async function loadParkingSubscriptions() {
+  if (!subscriptionsList) return;
+  try {
+    const resp = await fetch("/v1/parking/subscriptions", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const subs = data.subscriptions || [];
+    if (subs.length === 0) {
+      subscriptionsList.textContent = "Henüz aktif abonelik yok.";
+      return;
+    }
+    const nowMs = Date.now();
+    subscriptionsList.innerHTML = subs
+      .map((s) => {
+        const safePlate = escapeHtml(s.plate_text);
+        const safeCountry = escapeHtml(s.country_code || "TR");
+        const safeHolder = escapeHtml(s.holder_name || "Abone");
+        const validStr = escapeHtml(new Date(s.valid_until_epoch_ms).toLocaleDateString("tr-TR"));
+        const isExpired = Number(s.valid_until_epoch_ms) < nowMs;
+        const badgeCls = isExpired ? "cat-stolen" : "cat-allowlist";
+        const badgeTxt = isExpired ? "Süresi Doldu" : "Aktif";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${safePlate}</strong> (${safeHolder}) <span class="cat-pill ${badgeCls}">${badgeTxt}</span> &middot; Bitiş: ${validStr}</span>`
+          + `<button type="button" class="mini-action-btn" data-del-sub-plate="${safePlate}" data-del-sub-country="${safeCountry}">İptal</button>`
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
+if (refreshSubsBtn) refreshSubsBtn.addEventListener("click", loadParkingSubscriptions);
+
+if (addSubBtn) {
+  addSubBtn.addEventListener("click", async () => {
+    const plateText = (subPlateInput ? subPlateInput.value : "").trim();
+    const holderName = (subHolderInput ? subHolderInput.value : "").trim();
+    const days = Math.max(1, parseInt(subDaysInput ? subDaysInput.value : "30", 10) || 30);
+    if (plateText.length < 2) return;
+    const validUntil = Date.now() + days * 24 * 60 * 60 * 1000;
+    const resp = await fetch("/v1/parking/subscriptions", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        holder_name: holderName,
+        plan_name: `${days}_days`,
+        valid_until_epoch_ms: validUntil,
+        free_parking: true,
+      }),
+    });
+    const data = await resp.json();
+    if (subStatusMsg) {
+      subStatusMsg.textContent = resp.ok
+        ? `Abonelik tanımlandı: ${data.plate_text} (${days} gün)`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok && subPlateInput) subPlateInput.value = "";
+    await loadParkingSubscriptions();
+  });
+}
+
+if (subscriptionsList) {
+  subscriptionsList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-del-sub-plate]");
+    if (!btn) return;
+    const plateEnc = encodeURIComponent(btn.dataset.delSubPlate || "");
+    const countryEnc = encodeURIComponent(btn.dataset.delSubCountry || "TR");
+    await fetch(`/v1/parking/subscriptions?plate_text=${plateEnc}&country_code=${countryEnc}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    await loadParkingSubscriptions();
+  });
+}
+
+function openParkingReceipt(sessionId, plateText, minsText, feeText, currText) {
+  if (!receiptModal || !receiptBody) return;
+  receiptBody.textContent =
+    `Oturum No : ${sessionId}\n`
+    + `Plaka     : ${plateText}\n`
+    + `Süre      : ${minsText} dk\n`
+    + `Toplam    : ${feeText} ${currText}\n`
+    + `Tarih     : ${new Date().toLocaleString("tr-TR")}\n`
+    + `-------------------------------\n`
+    + `Teşekkür ederiz.`;
+  receiptModal.classList.remove("hidden");
+}
+
+if (parkingClosedList) {
+  parkingClosedList.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-rec-plate]");
+    if (!btn) return;
+    openParkingReceipt(
+      btn.dataset.recId || "-",
+      btn.dataset.recPlate || "-",
+      btn.dataset.recMins || "0",
+      btn.dataset.recFee || "0.00",
+      btn.dataset.recCurr || "TRY"
+    );
+  });
+}
+
+if (printReceiptBtn) {
+  printReceiptBtn.addEventListener("click", () => {
+    if (window.print) window.print();
+  });
+}
+
+if (closeReceiptBtn) {
+  closeReceiptBtn.addEventListener("click", () => {
+    if (receiptModal) receiptModal.classList.add("hidden");
   });
 }
 

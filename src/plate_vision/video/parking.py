@@ -53,6 +53,17 @@ class GateAccessDecision(BaseModel):
     session: ParkingSession | None = None
 
 
+class ParkingSubscription(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(default="TR", min_length=2)
+    holder_name: str = Field(default="", max_length=120)
+    plan_name: str = Field(default="monthly", min_length=1)
+    valid_until_epoch_ms: int = Field(ge=0)
+    free_parking: bool = True
+
+
 class ParkingAnalyticsReport(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -89,6 +100,7 @@ class ParkingLotManager:
         self._lock = threading.Lock()
         self._active_sessions: dict[str, ParkingSession] = {}
         self._closed_sessions: list[ParkingSession] = []
+        self._subscriptions: dict[str, ParkingSubscription] = {}
         self._next_seq = 1
         if self.db_path is not None:
             self._init_and_load_db(self.db_path)
@@ -122,6 +134,17 @@ class ParkingLotManager:
                     "payload_json TEXT NOT NULL"
                     ");"
                 )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_subscriptions ("
+                    "plate_key TEXT PRIMARY KEY, "
+                    "payload_json TEXT NOT NULL"
+                    ");"
+                )
+                for row in conn.execute(
+                    "SELECT plate_key, payload_json FROM parking_subscriptions;"
+                ).fetchall():
+                    sub = ParkingSubscription.model_validate_json(str(row[1]))
+                    self._subscriptions[str(row[0])] = sub
                 tariff_row = conn.execute(
                     "SELECT payload_json FROM parking_tariff_config WHERE key = 'active';"
                 ).fetchone()
@@ -235,6 +258,14 @@ class ParkingLotManager:
 
         key = f"{code}:{norm}"
         with self._lock:
+            existing_sub = self._subscriptions.get(key)
+            if (
+                existing_sub is not None
+                and existing_sub.free_parking
+                and existing_sub.valid_until_epoch_ms >= timestamp_ms
+            ):
+                is_vip = True
+
             existing = self._active_sessions.get(key)
             if existing is not None:
                 return GateAccessDecision(
@@ -528,6 +559,100 @@ class ParkingLotManager:
                 )
         return buf.getvalue()
 
+    def _persist_subscription(self, key: str, sub: ParkingSubscription) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO parking_subscriptions (plate_key, payload_json) "
+                    "VALUES (?, ?);",
+                    (key, sub.model_dump_json()),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist parking subscription to {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def _delete_subscription_db(self, key: str) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "DELETE FROM parking_subscriptions WHERE plate_key = ?;",
+                    (key,),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to delete parking subscription from {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def register_subscription(
+        self,
+        *,
+        plate_text: str,
+        country_code: str = "TR",
+        holder_name: str = "",
+        plan_name: str = "monthly",
+        valid_until_epoch_ms: int,
+        free_parking: bool = True,
+    ) -> ParkingSubscription:
+        if valid_until_epoch_ms < 0:
+            raise InvalidInputError(
+                "valid_until_epoch_ms must be >= 0",
+                details={"valid_until_epoch_ms": valid_until_epoch_ms},
+            )
+        code, norm = self._normalize_plate(plate_text, country_code)
+        sub = ParkingSubscription(
+            plate_text=norm,
+            country_code=code,
+            holder_name=holder_name.strip(),
+            plan_name=plan_name.strip() or "monthly",
+            valid_until_epoch_ms=valid_until_epoch_ms,
+            free_parking=free_parking,
+        )
+        key = f"{code}:{norm}"
+        with self._lock:
+            self._subscriptions[key] = sub
+            self._persist_subscription(key, sub)
+        return sub
+
+    def list_subscriptions(self) -> tuple[ParkingSubscription, ...]:
+        with self._lock:
+            return tuple(
+                sorted(
+                    self._subscriptions.values(),
+                    key=lambda item: (item.country_code, item.plate_text),
+                )
+            )
+
+    def remove_subscription(self, plate_text: str, *, country_code: str = "TR") -> bool:
+        code, norm = self._normalize_plate(plate_text, country_code)
+        key = f"{code}:{norm}"
+        with self._lock:
+            existed = self._subscriptions.pop(key, None) is not None
+            if existed:
+                self._delete_subscription_db(key)
+            return existed
+
+    def has_active_subscription(
+        self,
+        plate_text: str,
+        *,
+        country_code: str = "TR",
+        timestamp_ms: int,
+    ) -> bool:
+        code, norm = self._normalize_plate(plate_text, country_code)
+        key = f"{code}:{norm}"
+        with self._lock:
+            sub = self._subscriptions.get(key)
+            return sub is not None and sub.valid_until_epoch_ms >= timestamp_ms
+
 
 __all__ = [
     "GateAccessDecision",
@@ -535,5 +660,6 @@ __all__ = [
     "ParkingAnalyticsReport",
     "ParkingLotManager",
     "ParkingSession",
+    "ParkingSubscription",
     "ParkingTariffConfig",
 ]
