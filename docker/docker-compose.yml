@@ -3,6 +3,8 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile
+      args:
+        INSTALL_ALPR: ${INSTALL_ALPR:-true}
     image: plate-vision:latest
     container_name: plate-vision-api
     restart: unless-stopped
@@ -12,14 +14,26 @@ services:
       PLATE_VISION_ENVIRONMENT: production
       PLATE_VISION_LOGGING__LEVEL: INFO
       PLATE_VISION_LOGGING__JSON_FORMAT: "true"
+      PLATE_VISION_INFERENCE_BACKEND: ${PLATE_VISION_INFERENCE_BACKEND:-fast_alpr}
+      PLATE_VISION_ADMIN_USERNAME: ${PLATE_VISION_ADMIN_USERNAME:-admin}
+      PLATE_VISION_ADMIN_PASSWORD: ${PLATE_VISION_ADMIN_PASSWORD:-admin123}
+      PLATE_VISION_OPERATOR_USERNAME: ${PLATE_VISION_OPERATOR_USERNAME:-operator}
+      PLATE_VISION_OPERATOR_PASSWORD: ${PLATE_VISION_OPERATOR_PASSWORD:-operator123}
+      PLATE_VISION_AUDIT_SQLITE_PATH: /app/data/audit.db
+      PLATE_VISION_AUTH_SQLITE_PATH: /app/data/auth.db
+      PLATE_VISION_DOMAIN_SQLITE_PATH: /app/data/domain.db
+      PLATE_VISION_WATCHLIST_PATH: /app/data/watchlist.json
+      PLATE_VISION_RATE_LIMIT_RPM: ${PLATE_VISION_RATE_LIMIT_RPM:-3600}
       PLATE_VISION_SERVING__HOST: 0.0.0.0
       PLATE_VISION_SERVING__PORT: "8000"
       PLATE_VISION_SERVING__DETECTOR_ONNX_PATH: /app/artifacts/models/detector.onnx
       PLATE_VISION_SERVING__RECOGNIZER_ONNX_PATH: /app/artifacts/models/recognizer.onnx
-      PLATE_VISION_SERVING__ACTIVE_LEARNING_EXPORT_DIR: /app/artifacts/active_learning
+      PLATE_VISION_SERVING__ACTIVE_LEARNING_EXPORT_DIR: /app/data/active_learning
     volumes:
       - ../configs:/app/configs:ro
       - ../artifacts:/app/artifacts:ro
+      - plate_vision_data:/app/data
+      - plate_vision_model_cache:/home/appuser/.cache
     healthcheck:
       test:
         - CMD
@@ -30,3 +44,7 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+
+volumes:
+  plate_vision_data:
+  plate_vision_model_cache:
