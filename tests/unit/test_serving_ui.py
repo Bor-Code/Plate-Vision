@@ -102,6 +102,8 @@ def test_render_scanner_html_exposes_erp_sidebar_hero_kpis_and_parking_controls(
         'id="camerasView"',
         'id="saveTariffBtn"',
         'id="analyticsChartBars"',
+        'id="alReviewedList"',
+        "/v1/active-learning/review",
         "/v1/cameras",
         "/v1/parking/tariff",
         "/v1/parking/analytics",

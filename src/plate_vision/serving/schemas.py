@@ -2,7 +2,11 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from plate_vision.data.active_learning import HardExampleCandidate
+from plate_vision.data.active_learning import (
+    HardExampleCandidate,
+    LabeledReviewRecord,
+    ReviewDecisionStatus,
+)
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
@@ -488,6 +492,30 @@ class ActiveLearningClearResponse(BaseModel):
     cleared_count: int = Field(ge=0)
 
 
+class ActiveLearningReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sample_id: str = Field(min_length=1)
+    status: ReviewDecisionStatus
+    corrected_plate_text: str | None = None
+    country_code: str | None = None
+    reviewer_note: str = ""
+
+
+class ActiveLearningReviewedResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    records: tuple[LabeledReviewRecord, ...]
+    count: int = Field(ge=0)
+
+
+class ActiveLearningReviewedExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    output_path: str = Field(min_length=1)
+    limit: int | None = Field(default=None, ge=1)
+
+
 class ShadowRecordsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -640,6 +668,9 @@ __all__ = [
     "ActiveLearningExportRequest",
     "ActiveLearningExportResponse",
     "ActiveLearningQueueResponse",
+    "ActiveLearningReviewRequest",
+    "ActiveLearningReviewedExportRequest",
+    "ActiveLearningReviewedResponse",
     "AnnotatedPredictRequest",
     "AnnotatedPredictResponse",
     "AuditLogResponse",

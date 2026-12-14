@@ -1,8 +1,10 @@
 import json
+import threading
+import time
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -15,6 +17,22 @@ class SelectionReason(StrEnum):
     LOW_DETECTION_CONFIDENCE = "low_detection_confidence"
     INVALID_PLATE_FORMAT = "invalid_plate_format"
     CONFUSION_CORRECTED = "confusion_corrected"
+
+
+ReviewDecisionStatus = Literal["approved", "corrected", "rejected"]
+
+
+class LabeledReviewRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sample_id: str = Field(min_length=1)
+    bbox: BoundingBox
+    original_plate_text: str
+    corrected_plate_text: str
+    country_code: str = Field(min_length=2)
+    status: ReviewDecisionStatus
+    reviewer_note: str = ""
+    reviewed_at_ms: int = Field(ge=0)
 
 
 class ActiveLearningConfig(BaseModel):
@@ -177,6 +195,8 @@ class ActiveLearningQueue:
         self.sampler = sampler if sampler is not None else ActiveLearningSampler()
         self.max_items = max_items
         self._candidates: list[HardExampleCandidate] = []
+        self._reviewed: list[LabeledReviewRecord] = []
+        self._lock = threading.Lock()
 
     @property
     def size(self) -> int:
@@ -232,9 +252,91 @@ class ActiveLearningQueue:
         return written, len(selected)
 
     def clear(self) -> int:
-        cleared = len(self._candidates)
-        self._candidates.clear()
-        return cleared
+        with self._lock:
+            cleared = len(self._candidates)
+            self._candidates.clear()
+            return cleared
+
+    def review_candidate(
+        self,
+        sample_id: str,
+        *,
+        status: ReviewDecisionStatus,
+        corrected_plate_text: str | None = None,
+        country_code: str | None = None,
+        reviewer_note: str = "",
+    ) -> LabeledReviewRecord:
+        clean_id = sample_id.strip()
+        if not clean_id:
+            raise InvalidInputError("sample_id must not be empty")
+        with self._lock:
+            target_idx = next(
+                (idx for idx, item in enumerate(self._candidates) if item.sample_id == clean_id),
+                None,
+            )
+            if target_idx is None:
+                raise InvalidInputError(
+                    f"Unknown active learning sample_id: {clean_id}",
+                    details={"sample_id": clean_id},
+                )
+            candidate = self._candidates.pop(target_idx)
+            clean_corrected = (
+                corrected_plate_text.strip().upper() if corrected_plate_text is not None else ""
+            )
+            if status == "corrected" and not clean_corrected:
+                self._candidates.insert(target_idx, candidate)
+                raise InvalidInputError(
+                    "corrected_plate_text is required when status is 'corrected'",
+                    details={"sample_id": clean_id},
+                )
+            resolved_text = clean_corrected if clean_corrected else candidate.plate_text
+            resolved_country = (
+                country_code.strip().upper()
+                if country_code is not None and country_code.strip()
+                else candidate.country_code
+            )
+            record = LabeledReviewRecord(
+                sample_id=candidate.sample_id,
+                bbox=candidate.bbox,
+                original_plate_text=candidate.plate_text,
+                corrected_plate_text=resolved_text,
+                country_code=resolved_country,
+                status=status,
+                reviewer_note=reviewer_note.strip(),
+                reviewed_at_ms=int(time.time() * 1000),
+            )
+            self._reviewed.append(record)
+            return record
+
+    def reviewed_records(self, limit: int | None = None) -> tuple[LabeledReviewRecord, ...]:
+        if limit is not None and limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        with self._lock:
+            items = list(self._reviewed)
+            if limit is not None:
+                items = items[-limit:]
+            return tuple(items)
+
+    def export_reviewed_manifest(
+        self,
+        output_path: Path,
+        limit: int | None = None,
+    ) -> tuple[Path, int]:
+        selected = self.reviewed_records(limit=limit)
+        try:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            lines = [json.dumps(item.model_dump(mode="json"), sort_keys=True) for item in selected]
+            content = "\n".join(lines) + ("\n" if lines else "")
+            output_path.write_text(content, encoding="utf-8")
+        except OSError as exc:
+            raise DataIOError(
+                f"Failed to write reviewed manifest to {output_path}",
+                details={"path": str(output_path), "reason": str(exc)},
+            ) from exc
+        return output_path, len(selected)
 
 
 __all__ = [
@@ -242,6 +344,8 @@ __all__ = [
     "ActiveLearningQueue",
     "ActiveLearningSampler",
     "HardExampleCandidate",
+    "LabeledReviewRecord",
     "PlateObservationProtocol",
+    "ReviewDecisionStatus",
     "SelectionReason",
 ]
