@@ -162,6 +162,15 @@ const newUserPassword = document.getElementById("newUserPassword");
 const newUserRole = document.getElementById("newUserRole");
 const createUserBtn = document.getElementById("createUserBtn");
 const userMgmtMsg = document.getElementById("userMgmtMsg");
+const camerasGrid = document.getElementById("camerasGrid");
+const refreshCamerasBtn = document.getElementById("refreshCamerasBtn");
+const camIdInput = document.getElementById("camIdInput");
+const camNameInput = document.getElementById("camNameInput");
+const camUrlInput = document.getElementById("camUrlInput");
+const camDirectionSelect = document.getElementById("camDirectionSelect");
+const camAutoBarrierCheck = document.getElementById("camAutoBarrierCheck");
+const addCameraBtn = document.getElementById("addCameraBtn");
+const cameraDispatchMsg = document.getElementById("cameraDispatchMsg");
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
@@ -325,6 +334,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
   }
   if (targetView === "parkingView") {
     loadParkingStatus();
+  } else if (targetView === "camerasView") {
+    loadCamerasList();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -2672,6 +2683,129 @@ if (usersList) {
           : `Hata: ${data.message || resp.status}`;
       }
       await loadUsersList();
+    }
+  });
+}
+
+async function loadCamerasList() {
+  if (!camerasGrid) return;
+  try {
+    const resp = await fetch("/v1/cameras", { headers: getApiHeaders() });
+    if (!resp.ok) {
+      camerasGrid.textContent = "Kameralar yüklenemedi.";
+      return;
+    }
+    const data = await resp.json();
+    const cams = data.cameras || [];
+    if (cams.length === 0) {
+      camerasGrid.innerHTML = '<div class="meta">Henüz kayıtlı kamera yok.</div>';
+      return;
+    }
+    camerasGrid.innerHTML = cams
+      .map((cam) => {
+        const safeId = escapeHtml(cam.camera_id);
+        const safeName = escapeHtml(cam.name);
+        const safeUrl = escapeHtml(cam.stream_url);
+        const safeDir = escapeHtml(cam.gate_direction);
+        const safeCountry = escapeHtml(cam.country_code || "TR");
+        const autoLabel = cam.auto_barrier ? "Otomatik Bariyer Açık" : "Sadece İzleme";
+        return (
+          `<div class="camera-tile">`
+          + `<div class="camera-tile-head">`
+          + `<strong>${safeName} (${safeId})</strong>`
+          + `<span class="badge">${safeDir} &middot; ${safeCountry}</span>`
+          + `</div>`
+          + `<div class="camera-tile-url">${safeUrl}</div>`
+          + `<div class="meta">${escapeHtml(autoLabel)}</div>`
+          + `<div class="controls-row" style="margin: 0;">`
+          + `<input type="text" data-cam-plate="${safeId}" placeholder="Plaka simüle et (34ABC123)" style="flex: 1;">`
+          + `<button type="button" class="primary" data-trigger-cam="${safeId}">Tetikle</button>`
+          + `<button type="button" class="danger" data-remove-cam="${safeId}">Sil</button>`
+          + `</div></div>`
+        );
+      })
+      .join("");
+  } catch (_err) {
+    camerasGrid.textContent = "Kamera listesi alınamadı.";
+  }
+}
+
+if (refreshCamerasBtn) {
+  refreshCamerasBtn.addEventListener("click", loadCamerasList);
+}
+
+if (addCameraBtn) {
+  addCameraBtn.addEventListener("click", async () => {
+    const cameraId = (camIdInput ? camIdInput.value : "").trim();
+    const name = (camNameInput ? camNameInput.value : "").trim();
+    const streamUrl = (camUrlInput ? camUrlInput.value : "").trim();
+    const gateDirection = camDirectionSelect ? camDirectionSelect.value : "entry";
+    const autoBarrier = camAutoBarrierCheck ? Boolean(camAutoBarrierCheck.checked) : true;
+    const country = countrySelect ? (countrySelect.value || "TR") : "TR";
+    if (!cameraId || !name || !streamUrl) {
+      if (cameraDispatchMsg) {
+        cameraDispatchMsg.textContent = "Kamera ID, ad ve akış URL alanlarını doldurun.";
+      }
+      return;
+    }
+    const resp = await fetch("/v1/cameras", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        camera_id: cameraId,
+        name,
+        stream_url: streamUrl,
+        gate_direction: gateDirection,
+        auto_barrier: autoBarrier,
+        country_code: country,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (cameraDispatchMsg) cameraDispatchMsg.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    if (camIdInput) camIdInput.value = "";
+    if (camNameInput) camNameInput.value = "";
+    if (camUrlInput) camUrlInput.value = "";
+    if (cameraDispatchMsg) cameraDispatchMsg.textContent = `Kamera eklendi: ${data.name}`;
+    await loadCamerasList();
+  });
+}
+
+if (camerasGrid) {
+  camerasGrid.addEventListener("click", async (event) => {
+    const triggerBtn = event.target.closest("[data-trigger-cam]");
+    if (triggerBtn) {
+      const camId = triggerBtn.dataset.triggerCam || "";
+      const inputEl = camerasGrid.querySelector(`[data-cam-plate="${CSS.escape(camId)}"]`);
+      const plateText = (inputEl ? inputEl.value : "").trim();
+      if (plateText.length < 2) {
+        if (cameraDispatchMsg) cameraDispatchMsg.textContent = "Lütfen test için plaka girin.";
+        return;
+      }
+      const resp = await fetch(`/v1/cameras/${encodeURIComponent(camId)}/trigger`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ plate_text: plateText, timestamp_ms: Date.now() }),
+      });
+      const data = await resp.json();
+      if (cameraDispatchMsg) {
+        cameraDispatchMsg.textContent = resp.ok
+          ? `[${data.camera_name}] ${data.plate_text} -> Bariyer: ${data.barrier_action}`
+          : `Hata: ${data.message || resp.status}`;
+      }
+      await loadParkingStatus();
+      return;
+    }
+    const removeBtn = event.target.closest("[data-remove-cam]");
+    if (removeBtn) {
+      const camId = removeBtn.dataset.removeCam || "";
+      await fetch(`/v1/cameras/${encodeURIComponent(camId)}`, {
+        method: "DELETE",
+        headers: getApiHeaders(),
+      });
+      await loadCamerasList();
     }
   });
 }

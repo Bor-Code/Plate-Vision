@@ -5,8 +5,14 @@ from starlette.concurrency import run_in_threadpool
 
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.serving.schemas import (
+    CameraFrameScanRequest,
+    CameraFrameScanResponse,
+    CameraListResponse,
+    CameraRegisterRequest,
+    CameraRemoveResponse,
     CameraTamperAlertsResponse,
     CameraTamperCheckRequest,
+    CameraTriggerPlateRequest,
     CorridorCheckpointEventRequest,
     EnforcementEvaluateRequest,
     EnforcementEvaluateResponse,
@@ -24,7 +30,12 @@ from plate_vision.serving.schemas import (
     TollPassageRequest,
     TollTopUpRequest,
 )
-from plate_vision.serving.state import ServingState, decode_base64_payload
+from plate_vision.serving.state import (
+    ServingState,
+    decode_base64_payload,
+    predict_bytes_with_optional_country,
+)
+from plate_vision.video.cameras import CameraDispatchResult, CameraStreamConfig
 from plate_vision.video.corridor import (
     CorridorAnalyticsSummary,
     CorridorEntryObservation,
@@ -359,6 +370,100 @@ def build_domain_router(state: ServingState) -> APIRouter:
         summary = state.enforcement.summary()
         state.metrics.record_request("/v1/enforcement/summary", 200, 0.1)
         return summary
+
+    @router.get("/v1/cameras", response_model=CameraListResponse)
+    async def list_cameras() -> CameraListResponse:
+        cameras = state.cameras.list_cameras()
+        state.metrics.record_request("/v1/cameras", 200, 0.1)
+        return CameraListResponse(cameras=cameras, count=len(cameras))
+
+    @router.post("/v1/cameras", response_model=CameraStreamConfig)
+    async def register_camera(payload: CameraRegisterRequest) -> CameraStreamConfig:
+        start = time.perf_counter()
+        registered = state.cameras.register_camera(
+            CameraStreamConfig(
+                camera_id=payload.camera_id,
+                name=payload.name,
+                stream_url=payload.stream_url,
+                gate_direction=payload.gate_direction,
+                auto_barrier=payload.auto_barrier,
+                enabled=payload.enabled,
+                country_code=payload.country_code,
+            )
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/cameras", 200, elapsed_ms)
+        return registered
+
+    @router.delete("/v1/cameras/{camera_id}", response_model=CameraRemoveResponse)
+    async def remove_camera(camera_id: str) -> CameraRemoveResponse:
+        removed = state.cameras.remove_camera(camera_id)
+        state.metrics.record_request("/v1/cameras/{camera_id}", 200, 0.1)
+        return CameraRemoveResponse(camera_id=camera_id, removed=removed)
+
+    @router.post("/v1/cameras/{camera_id}/trigger", response_model=CameraDispatchResult)
+    async def trigger_camera_plate(
+        camera_id: str,
+        payload: CameraTriggerPlateRequest,
+    ) -> CameraDispatchResult:
+        start = time.perf_counter()
+        result = state.cameras.dispatch_plate_event(
+            camera_id,
+            payload.plate_text,
+            timestamp_ms=payload.timestamp_ms,
+            parking=state.parking,
+            watchlist=state.watchlist,
+            country_code=payload.country_code,
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/cameras/{camera_id}/trigger", 200, elapsed_ms)
+        return result
+
+    @router.post("/v1/cameras/{camera_id}/scan-frame", response_model=CameraFrameScanResponse)
+    async def scan_camera_frame(
+        camera_id: str,
+        payload: CameraFrameScanRequest,
+    ) -> CameraFrameScanResponse:
+        start = time.perf_counter()
+        cfg = state.cameras.get_camera(camera_id)
+        raw_bytes = decode_base64_payload(
+            payload.image_base64,
+            payload.mime_type,
+            state.config,
+        )
+        runner = state.resolve_pipeline()
+        result, cached = await run_in_threadpool(
+            predict_bytes_with_optional_country,
+            runner,
+            raw_bytes,
+            cfg.country_code,
+        )
+        state.persist_audit_if_needed(
+            runner=runner,
+            raw_bytes=raw_bytes,
+            result=result,
+            country_code=cfg.country_code,
+            cached=cached,
+        )
+        dispatch: CameraDispatchResult | None = None
+        if result.plates:
+            top_plate = result.plates[0]
+            dispatch = state.cameras.dispatch_plate_event(
+                camera_id,
+                top_plate.plate_text,
+                timestamp_ms=payload.timestamp_ms,
+                parking=state.parking,
+                watchlist=state.watchlist,
+                country_code=top_plate.country_code,
+            )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/cameras/{camera_id}/scan-frame", 200, elapsed_ms)
+        return CameraFrameScanResponse(
+            camera_id=cfg.camera_id,
+            plates=result.plates,
+            dispatch=dispatch,
+            latency_ms=round(elapsed_ms, 4),
+        )
 
     return router
 

@@ -99,6 +99,8 @@ def test_render_scanner_html_exposes_erp_sidebar_hero_kpis_and_parking_controls(
         'class="workspace-grid"',
         'data-role-only="admin"',
         'id="userManagementCard"',
+        'id="camerasView"',
+        "/v1/cameras",
         "/v1/auth/login",
         "/v1/auth/me",
         "/v1/auth/logout",
