@@ -635,6 +635,25 @@ __STYLES__
                 </div>
               </div>
             </div>
+
+            <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Otopark Abonelik Yönetimi (Admin)</h3>
+                <button id="refreshSubsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="subPlateInput" type="text" placeholder="Plaka (örn. 34ABN100)">
+                  <input id="subHolderInput" type="text" placeholder="Abone Adı / Firma" style="flex: 1;">
+                  <input id="subDaysInput" type="number" min="1" max="3650" value="30" placeholder="Gün">
+                  <button id="addSubBtn" type="button" class="primary">Abonelik Ekle</button>
+                </div>
+                <div id="subStatusMsg" class="status-bar">
+                  Aktif aboneler ücretsiz VIP giriş hakkı kazanır.
+                </div>
+                <div id="subscriptionsList" class="scroll-list meta" style="max-height: 220px;">Henüz abonelik yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -1083,6 +1102,19 @@ __STYLES__
           </section>
         </div>
       </main>
+    </div>
+  </div>
+
+  <div id="receiptModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="receipt-card">
+      <div class="receipt-header">
+        <strong>Plate-Vision Otopark Ödeme Makbuzu</strong>
+      </div>
+      <pre id="receiptBody" class="receipt-pre"></pre>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="printReceiptBtn" type="button" class="primary">Yazdır</button>
+        <button id="closeReceiptBtn" type="button" class="secondary">Kapat</button>
+      </div>
     </div>
   </div>
 

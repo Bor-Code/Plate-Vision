@@ -27,6 +27,9 @@ from plate_vision.serving.schemas import (
     LezInspectRequest,
     ParkingGateEventRequest,
     ParkingStatusResponse,
+    ParkingSubscriptionCreateRequest,
+    ParkingSubscriptionRemoveResponse,
+    ParkingSubscriptionsResponse,
     ParkingTariffUpdateRequest,
     TollAccountRegisterRequest,
     TollPassageRequest,
@@ -58,6 +61,7 @@ from plate_vision.video.lez import LezEnforcementSummary, LezInspectionResult
 from plate_vision.video.parking import (
     GateAccessDecision,
     ParkingAnalyticsReport,
+    ParkingSubscription,
     ParkingTariffConfig,
 )
 from plate_vision.video.tamper import FrameHealthAssessment
@@ -155,6 +159,43 @@ def build_domain_router(state: ServingState) -> APIRouter:
             status_code=200,
             media_type="text/csv",
             headers={"Content-Disposition": 'attachment; filename="parking_report.csv"'},
+        )
+
+    @router.get("/v1/parking/subscriptions", response_model=ParkingSubscriptionsResponse)
+    async def parking_list_subscriptions() -> ParkingSubscriptionsResponse:
+        subs = state.parking.list_subscriptions()
+        state.metrics.record_request("/v1/parking/subscriptions", 200, 0.1)
+        return ParkingSubscriptionsResponse(subscriptions=subs, count=len(subs))
+
+    @router.post("/v1/parking/subscriptions", response_model=ParkingSubscription)
+    async def parking_create_subscription(
+        payload: ParkingSubscriptionCreateRequest,
+    ) -> ParkingSubscription:
+        created = state.parking.register_subscription(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            holder_name=payload.holder_name,
+            plan_name=payload.plan_name,
+            valid_until_epoch_ms=payload.valid_until_epoch_ms,
+            free_parking=payload.free_parking,
+        )
+        state.metrics.record_request("/v1/parking/subscriptions", 200, 0.1)
+        return created
+
+    @router.delete(
+        "/v1/parking/subscriptions",
+        response_model=ParkingSubscriptionRemoveResponse,
+    )
+    async def parking_remove_subscription(
+        plate_text: str,
+        country_code: str = "TR",
+    ) -> ParkingSubscriptionRemoveResponse:
+        removed = state.parking.remove_subscription(plate_text, country_code=country_code)
+        state.metrics.record_request("/v1/parking/subscriptions", 200, 0.1)
+        return ParkingSubscriptionRemoveResponse(
+            plate_text=plate_text.strip().upper(),
+            country_code=country_code.strip().upper(),
+            removed=removed,
         )
 
     @router.post("/v1/corridor/entry", response_model=CorridorEntryObservation)
