@@ -274,6 +274,17 @@ const wlBulkInput = document.getElementById("wlBulkInput");
 const wlBulkDefaultCategory = document.getElementById("wlBulkDefaultCategory");
 const wlBulkImportBtn = document.getElementById("wlBulkImportBtn");
 const wlBulkStatusMsg = document.getElementById("wlBulkStatusMsg");
+const refreshShadowBtn = document.getElementById("refreshShadowBtn");
+const clearShadowBtn = document.getElementById("clearShadowBtn");
+const shadowSummaryStrip = document.getElementById("shadowSummaryStrip");
+const shadowRecordsList = document.getElementById("shadowRecordsList");
+const driftBrightnessInput = document.getElementById("driftBrightnessInput");
+const driftContrastInput = document.getElementById("driftContrastInput");
+const driftConfInput = document.getElementById("driftConfInput");
+const runDriftEvalBtn = document.getElementById("runDriftEvalBtn");
+const driftResultMsg = document.getElementById("driftResultMsg");
+const scanVideoAnalyticsBtn = document.getElementById("scanVideoAnalyticsBtn");
+const videoAnalyticsStrip = document.getElementById("videoAnalyticsStrip");
 let lastBatchRows = [];
 
 let soundAlertsEnabled = true;
@@ -281,7 +292,7 @@ let soundAlertsEnabled = true;
 let selectedImageFile = null;
 let selectedVideoFile = null;
 let currentAuthUser = null;
-const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "health", "active-learning", "tools"]);
+const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "health", "model-health", "active-learning", "tools"]);
 let lastRedactedDataUrl = null;
 let lastDetectedPlate = null;
 let mediaStream = null;
@@ -465,6 +476,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     } else if (targetView === "healthMonitorView") {
       loadWebhookDeliveries();
       loadTamperAlerts();
+    } else if (targetView === "modelHealthView") {
+      loadShadowPanel();
     } else if (targetView === "activeLearningView") {
       loadActiveLearningQueue();
     } else if (targetView === "toolsView") {
@@ -2092,6 +2105,65 @@ scanVideoBtn.addEventListener("click", async () => {
   if (isAdminUser()) loadRuntimeTelemetry();
 });
 
+if (scanVideoAnalyticsBtn) {
+  scanVideoAnalyticsBtn.addEventListener("click", async () => {
+    const file = selectedVideoFile || (videoInput.files && videoInput.files[0]);
+    if (!file) {
+      statusMsg.textContent = "Önce bir video dosyası seçin veya sürükleyin.";
+      return;
+    }
+    const maxFrames = Math.min(16, Math.max(1, parseInt(maxVideoFramesInput.value || "8", 10)));
+    const objectUrl = URL.createObjectURL(file);
+    hiddenVideo.src = objectUrl;
+    await new Promise((resolve) => {
+      hiddenVideo.onloadedmetadata = () => resolve();
+    });
+    const duration = Math.max(hiddenVideo.duration || 1.0, 0.2);
+    const offscreen = document.createElement("canvas");
+    offscreen.width = hiddenVideo.videoWidth || 640;
+    offscreen.height = hiddenVideo.videoHeight || 360;
+    const octx = offscreen.getContext("2d");
+    const country = countrySelect ? (countrySelect.value || null) : null;
+    const frames = [];
+    for (let i = 0; i < maxFrames; i++) {
+      const targetTime = maxFrames === 1 ? 0 : (duration * 0.9 * i) / (maxFrames - 1);
+      hiddenVideo.currentTime = targetTime;
+      await new Promise((resolve) => {
+        hiddenVideo.onseeked = () => resolve();
+      });
+      octx.drawImage(hiddenVideo, 0, 0, offscreen.width, offscreen.height);
+      const b64 = offscreen.toDataURL("image/png").split(",")[1];
+      frames.push({ image_base64: b64, mime_type: "image/png", country_code: country });
+    }
+    URL.revokeObjectURL(objectUrl);
+    statusMsg.textContent = "Video trafik analitiği hesaplanıyor...";
+    const resp = await fetch("/v1/predict/video/analytics", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        frames,
+        fps: 10.0,
+        pixels_per_meter: 20.0,
+        speed_limit_kmh: 50.0,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      statusMsg.textContent = `Hata ${resp.status}: ${data.message || "Video analytics failed"}`;
+      return;
+    }
+    if (data.stream_summary) renderVideoResult(data.stream_summary);
+    const a = data.analytics || {};
+    if (videoAnalyticsStrip) {
+      videoAnalyticsStrip.classList.remove("hidden");
+      videoAnalyticsStrip.textContent =
+        `Trafik Analitiği: ${a.total_vehicles || 0} araç | Aşırı Hız: ${a.speeding_count || 0}`;
+    }
+    if (rawJson) rawJson.textContent = JSON.stringify(data, null, 2);
+    showToast("Video Trafik Analitiği", `${a.total_vehicles || 0} araç analiz edildi`, "ok");
+  });
+}
+
 startCamBtn.addEventListener("click", async () => {
   try {
     mediaStream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -3492,6 +3564,95 @@ if (wlBulkImportBtn) {
       if (wlBulkInput) wlBulkInput.value = "";
       showToast("Toplu Watchlist", `${entries.length} plaka içe aktarıldı`, "ok");
       await loadWatchlist();
+    }
+  });
+}
+
+async function loadShadowPanel() {
+  if (!isAdminUser()) return;
+  try {
+    const [sumResp, recResp] = await Promise.all([
+      fetch("/v1/shadow/summary", { headers: getApiHeaders() }),
+      fetch("/v1/shadow/records?limit=20", { headers: getApiHeaders() }),
+    ]);
+    if (sumResp.status === 503) {
+      if (shadowSummaryStrip) shadowSummaryStrip.textContent = "Shadow A/B runner yapılandırılmadı.";
+    } else if (sumResp.ok && shadowSummaryStrip) {
+      const s = await sumResp.json();
+      const pct = Math.round(Number(s.agreement_rate || 0) * 100);
+      shadowSummaryStrip.textContent =
+        `Örnek: ${s.total_samples} | Uyum: %${pct} `
+        + `| Gecikme Farkı: ${Number(s.mean_latency_delta_ms || 0).toFixed(1)} ms`
+        + `${s.promote_recommended ? " [Terfi Uygun]" : ""}`;
+    }
+    if (recResp.ok && shadowRecordsList) {
+      const r = await recResp.json();
+      const recs = r.records || [];
+      if (recs.length === 0) {
+        shadowRecordsList.textContent = "Henüz shadow karşılaştırma kaydı yok.";
+      } else {
+        shadowRecordsList.innerHTML = recs
+          .slice()
+          .reverse()
+          .map((item) => {
+            const cls = item.exact_agreement ? "cat-allowlist" : "cat-stolen";
+            const txt = item.exact_agreement ? "EŞLEŞTİ" : "FARKLI";
+            return (
+              `<div class="audit-item">`
+              + `<span><strong>${escapeHtml((item.primary_plates || []).join(",") || "--")}</strong>`
+              + ` vs ${escapeHtml((item.candidate_plates || []).join(",") || "--")}`
+              + ` <span class="cat-pill ${cls}">${txt}</span></span>`
+              + `<span class="badge">${escapeHtml(item.sample_id)}</span>`
+              + `</div>`
+            );
+          })
+          .join("");
+      }
+    }
+  } catch (_err) {}
+}
+
+if (refreshShadowBtn) refreshShadowBtn.addEventListener("click", loadShadowPanel);
+
+if (clearShadowBtn) {
+  clearShadowBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/shadow/records", {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    if (shadowSummaryStrip && resp.status === 503) {
+      shadowSummaryStrip.textContent = "Shadow A/B runner yapılandırılmadı.";
+      return;
+    }
+    await loadShadowPanel();
+  });
+}
+
+if (runDriftEvalBtn) {
+  runDriftEvalBtn.addEventListener("click", async () => {
+    const parseNums = (str) =>
+      String(str || "")
+        .split(",")
+        .map((x) => parseFloat(x.trim()))
+        .filter((n) => Number.isFinite(n));
+    const brightness = parseNums(driftBrightnessInput ? driftBrightnessInput.value : "");
+    const contrast = parseNums(driftContrastInput ? driftContrastInput.value : "");
+    const confidences = parseNums(driftConfInput ? driftConfInput.value : "");
+    if (!brightness.length || !contrast.length || !confidences.length) {
+      if (driftResultMsg) driftResultMsg.textContent = "Geçerli sayısal değer listeleri girin.";
+      return;
+    }
+    const resp = await fetch("/v1/monitoring/drift", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ brightness, contrast, confidences }),
+    });
+    const data = await resp.json();
+    if (driftResultMsg) {
+      driftResultMsg.textContent = resp.ok
+        ? `Durum: ${data.status} | Maks PSI: ${Number(data.max_psi || 0).toFixed(4)} `
+          + `(Parlaklık: ${Number(data.brightness_psi || 0).toFixed(3)}, Güven: ${Number(data.confidence_psi || 0).toFixed(3)})`
+        : `Bilgi (${resp.status}): ${data.message || "Drift değerlendirmesi yapılamadı"}`;
     }
   });
 }

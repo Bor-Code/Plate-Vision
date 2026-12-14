@@ -127,6 +127,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
           <span>Webhook &amp; Kamera Sağlığı</span>
         </button>
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="model-health" data-view="modelHealthView" data-title="Model Sağlığı: Shadow &amp; Drift">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18.7 8l-5.1 5.2-2.8-2.7L7 14.3"/></svg>
+          <span>Model Sağlığı &amp; Drift</span>
+        </button>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="active-learning" data-view="activeLearningView" data-title="Aktif Öğrenme Kuyruğu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>Aktif Öğrenme</span>
@@ -477,7 +481,9 @@ __STYLES__
                         <input id="maxVideoFrames" type="number" min="1" max="16" value="8">
                       </label>
                       <button id="scanVideoBtn" type="button" class="dock-btn">Toplu Analiz</button>
+                      <button id="scanVideoAnalyticsBtn" type="button" class="dock-btn">Trafik Analitiği</button>
                     </div>
+                    <div id="videoAnalyticsStrip" class="meta hidden" style="margin-top: 8px;"></div>
                   </div>
 
                   <div id="imageActionBar" class="image-action-bar">
@@ -909,6 +915,54 @@ __STYLES__
                   Kamera karesi seçip lens/ışık sabotaj kontrolü yapabilirsiniz.
                 </div>
                 <div id="tamperAlertsList" class="scroll-list meta" style="max-height: 200px;">Alarmlı kamera yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="modelHealthView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Model Sağlığı: Shadow A/B Karşılaştırma &amp; Drift İzleme</h2>
+              <p class="page-subtitle">Aday modelin canlı uyum oranını, gecikme farkını ve güven skoru kaymasını (PSI) değerlendirin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Shadow A/B Model Karşılaştırması</h3>
+                <div class="controls-row" style="margin: 0;">
+                  <button id="refreshShadowBtn" type="button" class="secondary">Yenile</button>
+                  <button id="clearShadowBtn" type="button" class="danger">Temizle</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="shadowSummaryStrip" class="meta" style="margin-bottom: 10px;">
+                  Örnek: 0 | Uyum: 0% | Gecikme Farkı: 0.0 ms
+                </div>
+                <div id="shadowRecordsList" class="scroll-list meta" style="max-height: 260px;">
+                  Henüz shadow karşılaştırma kaydı yok.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Veri &amp; Güven Sapması (Drift)</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="driftBrightnessInput" type="text" value="120, 118, 124" placeholder="Parlaklık (virgülle)">
+                  <input id="driftContrastInput" type="text" value="46, 44, 49" placeholder="Kontrast (virgülle)">
+                </div>
+                <div class="controls-row">
+                  <input id="driftConfInput" type="text" value="0.92, 0.89, 0.94" placeholder="Güven skorları (virgülle)" style="flex: 1;">
+                  <button id="runDriftEvalBtn" type="button" class="primary">Drift Hesapla</button>
+                </div>
+                <div id="driftResultMsg" class="status-bar" style="margin-bottom: 0;">
+                  Referans dağılıma göre PSI (Population Stability Index) hesaplayın.
+                </div>
               </div>
             </div>
           </section>
