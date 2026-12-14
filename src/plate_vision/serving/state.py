@@ -27,6 +27,7 @@ from plate_vision.pipeline.runner import (
 )
 from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.serving.auth import SessionManager
+from plate_vision.serving.events import RealtimeEventHub
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
@@ -211,6 +212,7 @@ class ServingState:
     shadow_runner: ShadowPipelineRunner | None
     session_manager: SessionManager | None = None
     cameras: CameraRegistryManager = field(default_factory=CameraRegistryManager)
+    event_hub: RealtimeEventHub = field(default_factory=RealtimeEventHub)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
@@ -284,11 +286,19 @@ class ServingState:
         *,
         route: str,
     ) -> None:
-        if self.webhook_dispatcher is None:
-            return
         for plate in result.plates:
             matches = self.watchlist.check(plate.plate_text, country_code=plate.country_code)
             if not matches:
+                continue
+            cats = ", ".join(match.entry.category.value for match in matches)
+            self.event_hub.publish(
+                event_type="watchlist_hit",
+                plate_text=plate.plate_text,
+                country_code=plate.country_code,
+                summary=f"ALARM ({cats}): {plate.plate_text}",
+                severity="alert",
+            )
+            if self.webhook_dispatcher is None:
                 continue
             event = WebhookAlertEvent(
                 event_id=uuid.uuid4().hex,

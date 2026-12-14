@@ -1,8 +1,10 @@
+import asyncio
 import time
 import uuid
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
 from plate_vision import __version__
@@ -37,6 +39,7 @@ from plate_vision.serving.schemas import (
     DriftEvaluationRequest,
     PlateFormatValidateRequest,
     PlateFormatValidateResponse,
+    RealtimeEventsResponse,
     ServiceInfoResponse,
     ShadowClearResponse,
     ShadowRecordsResponse,
@@ -538,6 +541,78 @@ def build_operations_router(state: ServingState) -> APIRouter:
         cleared_entries = cache.size
         cache.clear()
         return CacheClearResponse(cleared_entries=cleared_entries, cache_enabled=True)
+
+    @router.get("/v1/events/recent", response_model=RealtimeEventsResponse)
+    async def list_realtime_events(
+        after_id: int = 0,
+        limit: int = 25,
+    ) -> RealtimeEventsResponse:
+        if limit < 1:
+            raise InvalidInputError(
+                "limit must be >= 1",
+                details={"limit": limit},
+            )
+        events = state.event_hub.recent(after_id=after_id, limit=limit)
+        state.metrics.record_request("/v1/events/recent", 200, 0.1)
+        return RealtimeEventsResponse(
+            events=events,
+            count=len(events),
+            last_event_id=state.event_hub.last_event_id,
+        )
+
+    @router.get("/v1/events/stream")
+    async def stream_realtime_events(
+        after_id: int = 0,
+        max_events: int | None = None,
+        heartbeat_seconds: float = 15.0,
+    ) -> StreamingResponse:
+        if max_events is not None and max_events < 1:
+            raise InvalidInputError(
+                "max_events must be >= 1",
+                details={"max_events": max_events},
+            )
+        wait_timeout = min(max(heartbeat_seconds, 0.1), 30.0)
+
+        async def _event_generator() -> AsyncIterator[str]:
+            cursor = max(0, after_id)
+            sent = 0
+            initial = state.event_hub.recent(after_id=cursor, limit=50)
+            for ev in initial:
+                yield state.event_hub.format_sse(ev)
+                cursor = ev.event_id
+                sent += 1
+                if max_events is not None and sent >= max_events:
+                    return
+            yield ": connected\n\n"
+            try:
+                while max_events is None or sent < max_events:
+                    batch = await run_in_threadpool(
+                        state.event_hub.wait_for_events,
+                        after_id=cursor,
+                        timeout_seconds=wait_timeout,
+                    )
+                    if not batch:
+                        yield ": ping\n\n"
+                        continue
+                    for ev in batch:
+                        yield state.event_hub.format_sse(ev)
+                        cursor = ev.event_id
+                        sent += 1
+                        if max_events is not None and sent >= max_events:
+                            return
+            except asyncio.CancelledError:
+                return
+
+        state.metrics.record_request("/v1/events/stream", 200, 0.1)
+        return StreamingResponse(
+            _event_generator(),
+            media_type="text/event-stream",
+            headers={
+                "Cache-Control": "no-cache",
+                "Connection": "keep-alive",
+                "X-Accel-Buffering": "no",
+            },
+        )
 
     return router
 

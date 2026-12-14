@@ -12,6 +12,7 @@ from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.analytics import TrafficAnalyticsReport
@@ -689,6 +690,14 @@ class CameraFrameScanResponse(BaseModel):
     latency_ms: float = Field(ge=0.0)
 
 
+class RealtimeEventsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    events: tuple[RealtimeEvent, ...]
+    count: int = Field(ge=0)
+    last_event_id: int = Field(ge=0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -750,6 +759,7 @@ __all__ = [
     "PrivacyRedactRequest",
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
+    "RealtimeEventsResponse",
     "ServiceInfoResponse",
     "ShadowClearResponse",
     "ShadowRecordsResponse",

@@ -285,7 +285,14 @@ const runDriftEvalBtn = document.getElementById("runDriftEvalBtn");
 const driftResultMsg = document.getElementById("driftResultMsg");
 const scanVideoAnalyticsBtn = document.getElementById("scanVideoAnalyticsBtn");
 const videoAnalyticsStrip = document.getElementById("videoAnalyticsStrip");
+const liveStreamStatusPill = document.getElementById("liveStreamStatusPill");
+const desktopNotifyBtn = document.getElementById("desktopNotifyBtn");
+const liveEventFeedStrip = document.getElementById("liveEventFeedStrip");
 let lastBatchRows = [];
+let desktopNotifyEnabled = false;
+let sseAbortController = null;
+let lastStreamEventId = 0;
+const recentStreamLines = [];
 
 let soundAlertsEnabled = true;
 
@@ -2913,6 +2920,7 @@ function applyAuthenticatedUser(user) {
 
   checkReadiness();
   loadParkingStatus();
+  startRealtimeEventStream();
   if (adminFlag) {
     switchWorkspaceView("dashboard", "scannerView", null, "Otopark Yönetim Paneli");
     loadServiceInfo();
@@ -3018,6 +3026,7 @@ if (logoutBtn) {
     } catch (_err) {}
     stopLiveVideoPlayback();
     stopAutoScan();
+    stopRealtimeEventStream();
     lockAuthOverlay("");
   });
 }
@@ -4178,6 +4187,127 @@ try {
     applyThemePreference(window.localStorage.getItem("pv_theme") || "light");
     const savedSound = window.localStorage.getItem("pv_sound_enabled");
     applySoundPreference(savedSound !== "0");
+  }
+} catch (_err) {}
+
+function updateDesktopNotifyButton() {
+  if (!desktopNotifyBtn) return;
+  desktopNotifyBtn.textContent = desktopNotifyEnabled ? "Bildirim: Açık" : "Bildirim: Kapalı";
+}
+
+function sendBrowserNotification(ev) {
+  if (!desktopNotifyEnabled || typeof Notification === "undefined") return;
+  if (Notification.permission !== "granted") return;
+  try {
+    new Notification("Plate-Vision", { body: ev.summary || ev.plate_text || ev.event_type });
+  } catch (_err) {}
+}
+
+function handleIncomingRealtimeEvent(ev) {
+  if (!ev || typeof ev.event_id !== "number") return;
+  if (ev.event_id <= lastStreamEventId) return;
+  lastStreamEventId = ev.event_id;
+  const line = `[#${ev.event_id}] ${ev.summary}`;
+  recentStreamLines.unshift(line);
+  if (recentStreamLines.length > 5) recentStreamLines.pop();
+  if (liveEventFeedStrip) {
+    liveEventFeedStrip.innerHTML = recentStreamLines.map((item) => escapeHtml(item)).join(" &middot; ");
+  }
+  if (ev.severity === "alert") {
+    showToast("Anlık Alarm", ev.summary, "err");
+    playAlertBeep();
+    sendBrowserNotification(ev);
+  } else if (ev.severity === "warn") {
+    showToast("Canlı Uyarı", ev.summary, "warn");
+  }
+}
+
+function stopRealtimeEventStream() {
+  if (sseAbortController) {
+    sseAbortController.abort();
+    sseAbortController = null;
+  }
+  if (liveStreamStatusPill) liveStreamStatusPill.textContent = "Canlı Akış: Kapalı";
+}
+
+async function startRealtimeEventStream() {
+  stopRealtimeEventStream();
+  try {
+    const recResp = await fetch(`/v1/events/recent?limit=8`, { headers: getApiHeaders() });
+    if (recResp.ok) {
+      const recData = await recResp.json();
+      if (typeof recData.last_event_id === "number") {
+        lastStreamEventId = Math.max(lastStreamEventId, recData.last_event_id);
+      }
+      const evs = recData.events || [];
+      if (liveEventFeedStrip && evs.length > 0) {
+        liveEventFeedStrip.innerHTML = evs
+          .slice(-4)
+          .reverse()
+          .map((e) => escapeHtml(`[#${e.event_id}] ${e.summary}`))
+          .join(" &middot; ");
+      }
+    }
+  } catch (_err) {}
+
+  sseAbortController = new AbortController();
+  const signal = sseAbortController.signal;
+  if (liveStreamStatusPill) liveStreamStatusPill.textContent = "Canlı Akış: Aktif";
+  try {
+    const resp = await fetch(`/v1/events/stream?after_id=${lastStreamEventId}`, {
+      headers: getApiHeaders(),
+      signal,
+    });
+    if (!resp.ok || !resp.body || !resp.body.getReader) {
+      if (liveStreamStatusPill) liveStreamStatusPill.textContent = "Canlı Akış: Hata";
+      return;
+    }
+    const reader = resp.body.getReader();
+    const decoder = new TextDecoder("utf-8");
+    let buffer = "";
+    while (!signal.aborted) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+      for (const line of lines) {
+        if (!line.startsWith("data:")) continue;
+        const jsonText = line.slice(5).trim();
+        if (!jsonText) continue;
+        try {
+          handleIncomingRealtimeEvent(JSON.parse(jsonText));
+        } catch (_err) {}
+      }
+    }
+  } catch (_err) {
+    if (!signal.aborted && liveStreamStatusPill) {
+      liveStreamStatusPill.textContent = "Canlı Akış: Kesildi";
+    }
+  }
+}
+
+if (desktopNotifyBtn) {
+  desktopNotifyBtn.addEventListener("click", async () => {
+    if (!desktopNotifyEnabled && typeof Notification !== "undefined" && Notification.requestPermission) {
+      try {
+        await Notification.requestPermission();
+      } catch (_err) {}
+    }
+    desktopNotifyEnabled = !desktopNotifyEnabled;
+    updateDesktopNotifyButton();
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem("pv_desktop_notify", desktopNotifyEnabled ? "1" : "0");
+      }
+    } catch (_err) {}
+  });
+}
+
+try {
+  if (window.localStorage) {
+    desktopNotifyEnabled = window.localStorage.getItem("pv_desktop_notify") === "1";
+    updateDesktopNotifyButton();
   }
 } catch (_err) {}
 
