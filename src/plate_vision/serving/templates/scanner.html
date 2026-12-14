@@ -97,6 +97,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="9" height="8" rx="1"/><rect x="13" y="3" width="9" height="8" rx="1"/><rect x="2" y="13" width="9" height="8" rx="1"/><rect x="13" y="13" width="9" height="8" rx="1"/></svg>
           <span>Çoklu Kamera &amp; Bariyer</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="corridor" data-view="corridorView" data-title="Rota &amp; Hız Koridoru">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+          <span>Rota &amp; Hız Koridoru</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -659,6 +663,60 @@ __STYLES__
           <div id="camerasGrid" class="cameras-grid">
             <div class="meta">Henüz kayıtlı kamera yok.</div>
           </div>
+        </div>
+
+        <div id="corridorView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Araç Rota Geçmişi &amp; Ortalama Hız Koridoru</h2>
+              <p class="page-subtitle">Otoyol koridor giriş/çıkış hız kontrolü ve çoklu kamera rota zaman çizelgesi</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>Ortalama Hız Koridoru</h3>
+                <button id="refreshCorridorBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="corridorPlateInput" type="text" placeholder="Plaka (örn. 34ABC123)" style="flex: 1;">
+                  <input id="corridorCheckpointInput" type="text" placeholder="Kontrol Noktası (CP_01)" value="CP_01">
+                </div>
+                <div class="controls-row">
+                  <button id="corridorEntryBtn" type="button" class="primary">Koridor Girişi</button>
+                  <button id="corridorExitBtn" type="button" class="secondary">Koridor Çıkışı &amp; Hız Ölç</button>
+                </div>
+                <div id="corridorSummaryStrip" class="meta" style="margin-bottom: 8px;">
+                  Geçiş: 0 | İhlal: 0 | Ort. Hız: 0.0 km/s | Gelir: 0.00 TRY
+                </div>
+                <div id="corridorResultMsg" class="status-bar" style="margin-bottom: 0;">
+                  Koridor giriş veya çıkış olayı gönderin.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Kamera Görüntüleme &amp; Rota Zaman Çizelgesi</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="journeyCamInput" type="text" placeholder="Kamera ID (örn. CAM_A)" value="CAM_A">
+                  <input id="journeyPlateInput" type="text" placeholder="Plaka (örn. 34ABC123)" style="flex: 1;">
+                  <button id="journeyRecordBtn" type="button" class="secondary">Görülme Kaydet</button>
+                </div>
+                <div class="controls-row">
+                  <input id="journeyQueryPlateInput" type="text" placeholder="Rota sorgula (örn. 34ABC123)" style="flex: 1;">
+                  <button id="journeyQueryBtn" type="button" class="primary">Rotayı Getir</button>
+                </div>
+                <div id="journeyTimelineList" class="journey-timeline meta">
+                  Plaka girip Rotayı Getir butonuna basın.
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div id="operationsView" class="view-panel hidden">

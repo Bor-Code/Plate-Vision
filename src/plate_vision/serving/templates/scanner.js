@@ -187,6 +187,19 @@ const exportReviewedBtn = document.getElementById("exportReviewedBtn");
 const themeToggleBtn = document.getElementById("themeToggleBtn");
 const soundToggleBtn = document.getElementById("soundToggleBtn");
 const toastContainer = document.getElementById("toastContainer");
+const corridorPlateInput = document.getElementById("corridorPlateInput");
+const corridorCheckpointInput = document.getElementById("corridorCheckpointInput");
+const corridorEntryBtn = document.getElementById("corridorEntryBtn");
+const corridorExitBtn = document.getElementById("corridorExitBtn");
+const refreshCorridorBtn = document.getElementById("refreshCorridorBtn");
+const corridorSummaryStrip = document.getElementById("corridorSummaryStrip");
+const corridorResultMsg = document.getElementById("corridorResultMsg");
+const journeyCamInput = document.getElementById("journeyCamInput");
+const journeyPlateInput = document.getElementById("journeyPlateInput");
+const journeyRecordBtn = document.getElementById("journeyRecordBtn");
+const journeyQueryPlateInput = document.getElementById("journeyQueryPlateInput");
+const journeyQueryBtn = document.getElementById("journeyQueryBtn");
+const journeyTimelineList = document.getElementById("journeyTimelineList");
 
 let soundAlertsEnabled = true;
 
@@ -358,6 +371,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     }
   } else if (targetView === "camerasView") {
     loadCamerasList();
+  } else if (targetView === "corridorView") {
+    loadCorridorSummary();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -3096,6 +3111,119 @@ if (themeToggleBtn) {
 if (soundToggleBtn) {
   soundToggleBtn.addEventListener("click", () => {
     applySoundPreference(!soundAlertsEnabled);
+  });
+}
+
+async function loadCorridorSummary() {
+  if (!corridorSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/corridor/summary", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const s = await resp.json();
+    corridorSummaryStrip.textContent =
+      `Geçiş: ${s.total_passages} | İhlal: ${s.violation_count} `
+      + `| Ort. Hız: ${Number(s.mean_speed_kmh || 0).toFixed(1)} km/s `
+      + `| Gelir: ${(Number(s.total_toll_revenue || 0) + Number(s.total_fine_revenue || 0)).toFixed(2)} ${s.currency}`;
+  } catch (_err) {}
+}
+
+async function submitCorridorEvent(direction) {
+  const plateText = (corridorPlateInput ? corridorPlateInput.value : "").trim();
+  const checkpointId = (corridorCheckpointInput ? corridorCheckpointInput.value : "").trim() || "CP_01";
+  if (plateText.length < 2) {
+    if (corridorResultMsg) corridorResultMsg.textContent = "Lütfen en az 2 karakterli bir plaka girin.";
+    return;
+  }
+  const endpoint = direction === "exit" ? "/v1/corridor/exit" : "/v1/corridor/entry";
+  const resp = await fetch(endpoint, {
+    method: "POST",
+    headers: getApiHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      plate_text: plateText,
+      country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+      checkpoint_id: checkpointId,
+      timestamp_ms: Date.now(),
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    if (corridorResultMsg) corridorResultMsg.textContent = `Hata: ${data.message || resp.status}`;
+    return;
+  }
+  if (corridorResultMsg) {
+    corridorResultMsg.textContent = direction === "exit"
+      ? `${data.plate_text}: ${Number(data.average_speed_kmh || 0).toFixed(1)} km/s`
+        + `${data.is_speed_violation ? " [HIZ İHLALİ!]" : " [Normal]"} (${data.total_charge} ${data.currency})`
+      : `${data.plate_text} koridora giriş yaptı (${data.entry_checkpoint_id}).`;
+  }
+  if (direction === "exit" && data.is_speed_violation) {
+    showToast("Hız Koridoru İhlali", `${data.plate_text}: ${data.average_speed_kmh} km/s`, "warn");
+  }
+  await loadCorridorSummary();
+}
+
+if (corridorEntryBtn) corridorEntryBtn.addEventListener("click", () => submitCorridorEvent("entry"));
+if (corridorExitBtn) corridorExitBtn.addEventListener("click", () => submitCorridorEvent("exit"));
+if (refreshCorridorBtn) refreshCorridorBtn.addEventListener("click", loadCorridorSummary);
+
+if (journeyRecordBtn) {
+  journeyRecordBtn.addEventListener("click", async () => {
+    const camId = (journeyCamInput ? journeyCamInput.value : "").trim();
+    const plateText = (journeyPlateInput ? journeyPlateInput.value : "").trim();
+    if (!camId || plateText.length < 2) return;
+    const resp = await fetch("/v1/journey/sighting", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        camera_id: camId,
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        timestamp_ms: Date.now(),
+        confidence: 0.95,
+      }),
+    });
+    const data = await resp.json();
+    if (journeyTimelineList) {
+      journeyTimelineList.textContent = resp.ok
+        ? `Kaydedildi: ${data.plate_text} @ ${data.camera_id}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
+}
+
+if (journeyQueryBtn) {
+  journeyQueryBtn.addEventListener("click", async () => {
+    const plateText = (journeyQueryPlateInput ? journeyQueryPlateInput.value : "").trim();
+    if (!journeyTimelineList || plateText.length < 2) return;
+    const resp = await fetch("/v1/journey/query", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      journeyTimelineList.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    const legs = data.legs || [];
+    const header =
+      `<div class="audit-item"><strong>${escapeHtml(data.plate_text)}</strong>`
+      + `<span>${escapeHtml(data.sightings_count)} görülme &middot; ${Number(data.total_distance_km || 0).toFixed(2)} km</span></div>`;
+    const stepsHtml = legs.length === 0
+      ? `<div class="timeline-step"><span class="timeline-dot"></span><div>Kameralar: ${escapeHtml((data.visited_camera_ids || []).join(" -> "))}</div></div>`
+      : legs.map((leg) => {
+        const spd = leg.estimated_speed_kmh !== null ? `${Number(leg.estimated_speed_kmh).toFixed(1)} km/s` : "--";
+        const anom = leg.is_cloned_plate_anomaly ? ' <span class="cat-pill cat-stolen">KLON ŞÜPHESİ</span>' : "";
+        return (
+          `<div class="timeline-step"><span class="timeline-dot"></span>`
+          + `<div><strong>${escapeHtml(leg.from_camera_id)} &rarr; ${escapeHtml(leg.to_camera_id)}</strong>${anom}`
+          + `<div class="meta">${Number(leg.distance_km).toFixed(2)} km &middot; ${Number(leg.duration_seconds).toFixed(1)} sn &middot; ${escapeHtml(spd)}</div></div></div>`
+        );
+      }).join("");
+    journeyTimelineList.innerHTML = header + stepsHtml;
   });
 }
 
