@@ -184,6 +184,11 @@ const downloadParkingCsvBtn = document.getElementById("downloadParkingCsvBtn");
 const alReviewedList = document.getElementById("alReviewedList");
 const alReviewMsg = document.getElementById("alReviewMsg");
 const exportReviewedBtn = document.getElementById("exportReviewedBtn");
+const themeToggleBtn = document.getElementById("themeToggleBtn");
+const soundToggleBtn = document.getElementById("soundToggleBtn");
+const toastContainer = document.getElementById("toastContainer");
+
+let soundAlertsEnabled = true;
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
@@ -677,6 +682,63 @@ wlList.addEventListener("click", async (event) => {
   await loadWatchlist();
 });
 
+function showToast(title, message, variant) {
+  if (!toastContainer) return;
+  const item = document.createElement("div");
+  const cls = variant === "err" || variant === "warn" || variant === "ok"
+    ? `toast-${variant}`
+    : "toast-info";
+  item.className = `toast-item ${cls}`;
+  item.innerHTML =
+    `<strong>${escapeHtml(title)}</strong>`
+    + `<span>${escapeHtml(message)}</span>`;
+  toastContainer.appendChild(item);
+  setTimeout(() => {
+    item.remove();
+  }, 4500);
+}
+
+function playAlertBeep() {
+  if (!soundAlertsEnabled) return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctxAudio = new AudioCtx();
+    const osc = ctxAudio.createOscillator();
+    const gain = ctxAudio.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(880, ctxAudio.currentTime);
+    gain.gain.setValueAtTime(0.08, ctxAudio.currentTime);
+    osc.connect(gain);
+    gain.connect(ctxAudio.destination);
+    osc.start();
+    osc.stop(ctxAudio.currentTime + 0.18);
+  } catch (_err) {}
+}
+
+function applyThemePreference(theme) {
+  const mode = theme === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = mode;
+  if (themeToggleBtn) {
+    themeToggleBtn.textContent = mode === "dark" ? "Açık Tema" : "Koyu Tema";
+  }
+  try {
+    if (window.localStorage) window.localStorage.setItem("pv_theme", mode);
+  } catch (_err) {}
+}
+
+function applySoundPreference(enabled) {
+  soundAlertsEnabled = Boolean(enabled);
+  if (soundToggleBtn) {
+    soundToggleBtn.textContent = soundAlertsEnabled ? "Ses: Açık" : "Ses: Kapalı";
+  }
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem("pv_sound_enabled", soundAlertsEnabled ? "1" : "0");
+    }
+  } catch (_err) {}
+}
+
 async function checkWatchlistMatches(plates) {
   wlAlertBanner.classList.add("hidden");
   wlAlertBanner.textContent = "";
@@ -702,8 +764,11 @@ async function checkWatchlistMatches(plates) {
     } catch (_err) {}
   }
   if (alerts.length > 0) {
-    wlAlertBanner.textContent = `WATCHLIST ALERT: ${alerts.join(" | ")}`;
+    const alertText = alerts.join(" | ");
+    wlAlertBanner.textContent = `WATCHLIST ALERT: ${alertText}`;
     wlAlertBanner.classList.remove("hidden");
+    showToast("Tanımlı Plaka Uyarısı", alertText, "err");
+    playAlertBeep();
   }
 }
 
@@ -766,6 +831,7 @@ function renderImageResult(data, imgSource) {
       <div style="text-align:right;">
         <span class="badge">${pct}%</span>
         <div class="conf-track"><div class="conf-fill" style="width:${pct}%"></div></div>
+        <button type="button" class="mini-action-btn copy-plate-btn" data-copy-plate="${safePlateText}">Kopyala</button>
       </div>
     </div>
   `;
@@ -802,10 +868,28 @@ function renderVideoResult(data) {
       <div style="text-align:right;">
         <span class="badge">${pct}%</span>
         <div class="conf-track"><div class="conf-fill" style="width:${pct}%"></div></div>
+        <button type="button" class="mini-action-btn copy-plate-btn" data-copy-plate="${safeConsensusText}">Kopyala</button>
       </div>
     </div>
   `;
   }).join("");
+}
+
+if (platesContainer) {
+  platesContainer.addEventListener("click", async (event) => {
+    const copyBtn = event.target.closest("[data-copy-plate]");
+    if (!copyBtn) return;
+    const plateVal = copyBtn.dataset.copyPlate || "";
+    if (!plateVal) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(plateVal);
+      }
+      showToast("Kopyalandı", `${plateVal} panoya kopyalandı.`, "ok");
+    } catch (_err) {
+      showToast("Plaka", plateVal, "info");
+    }
+  });
 }
 
 function handleImageFile(file) {
@@ -3001,6 +3085,44 @@ if (camerasGrid) {
     }
   });
 }
+
+if (themeToggleBtn) {
+  themeToggleBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    applyThemePreference(next);
+  });
+}
+
+if (soundToggleBtn) {
+  soundToggleBtn.addEventListener("click", () => {
+    applySoundPreference(!soundAlertsEnabled);
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  const tag = (event.target && event.target.tagName) ? event.target.tagName.toUpperCase() : "";
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (!event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === "s" && scanImageBtn) {
+    event.preventDefault();
+    scanImageBtn.click();
+  } else if (key === "b" && manualBarrierBtn) {
+    event.preventDefault();
+    manualBarrierBtn.click();
+  } else if (key === "d" && themeToggleBtn) {
+    event.preventDefault();
+    themeToggleBtn.click();
+  }
+});
+
+try {
+  if (window.localStorage) {
+    applyThemePreference(window.localStorage.getItem("pv_theme") || "light");
+    const savedSound = window.localStorage.getItem("pv_sound_enabled");
+    applySoundPreference(savedSound !== "0");
+  }
+} catch (_err) {}
 
 updateLiveDateBadge();
 setInterval(updateLiveDateBadge, 30000);
