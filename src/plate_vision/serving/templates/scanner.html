@@ -382,6 +382,22 @@ __STYLES__
                       <button id="selectImageTriggerBtn" type="button" class="primary studio-pick-btn">Görsel Seç</button>
                       <input id="imageInput" type="file" accept="image/png,image/jpeg,image/webp" class="hidden">
                     </div>
+                    <details id="batchScanDetails" class="tools-details" style="margin-top: 10px;">
+                      <summary>Toplu Fotoğraf Tarama (Batch &middot; Çoklu Görsel)</summary>
+                      <div class="tools-panel">
+                        <div class="controls-row">
+                          <input id="batchFilesInput" type="file" accept="image/png,image/jpeg,image/webp" multiple style="flex: 1;">
+                          <button id="runBatchScanBtn" type="button" class="primary">Toplu Tara</button>
+                          <button id="exportBatchCsvBtn" type="button" class="secondary">Batch CSV İndir</button>
+                        </div>
+                        <div id="batchScanStatus" class="meta" style="margin-bottom: 8px;">
+                          Birden fazla araç görseli seçip tek seferde tarayabilirsiniz (en fazla 16 dosya).
+                        </div>
+                        <div id="batchScanResults" class="scroll-list meta" style="max-height: 220px;">
+                          Henüz toplu tarama yapılmadı.
+                        </div>
+                      </div>
+                    </details>
                   </div>
 
                   <div id="videoTab" class="tab-panel hidden">
@@ -1055,6 +1071,27 @@ __STYLES__
                 </div>
                 <div id="wlCheckResult" class="status-bar" style="margin-bottom: 0;">
                   Watchlist eşleşmesi için plaka girip Sorgula butonuna basın.
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Toplu Plaka İçe Aktarma (Bulk Watchlist)</h3>
+              </div>
+              <div class="card-body">
+                <textarea id="wlBulkInput" class="bulk-textarea" rows="4" placeholder="Her satıra: PLAKA veya PLAKA,kategori,not (örn. 34VIP01,vip,Yönetim)"></textarea>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <select id="wlBulkDefaultCategory">
+                    <option value="stolen">stolen</option>
+                    <option value="blocklist">blocklist</option>
+                    <option value="vip" selected>vip</option>
+                    <option value="allowlist">allowlist</option>
+                  </select>
+                  <button id="wlBulkImportBtn" type="button" class="primary">Toplu Ekle</button>
+                </div>
+                <div id="wlBulkStatusMsg" class="status-bar" style="margin-bottom: 0;">
+                  Çok satırlı veya CSV formatında plaka listesi yapıştırın.
                 </div>
               </div>
             </div>

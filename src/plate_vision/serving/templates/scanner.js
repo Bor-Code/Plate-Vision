@@ -265,6 +265,16 @@ const lezInspectBtn = document.getElementById("lezInspectBtn");
 const refreshLezBtn = document.getElementById("refreshLezBtn");
 const lezSummaryStrip = document.getElementById("lezSummaryStrip");
 const lezResultMsg = document.getElementById("lezResultMsg");
+const batchFilesInput = document.getElementById("batchFilesInput");
+const runBatchScanBtn = document.getElementById("runBatchScanBtn");
+const exportBatchCsvBtn = document.getElementById("exportBatchCsvBtn");
+const batchScanStatus = document.getElementById("batchScanStatus");
+const batchScanResults = document.getElementById("batchScanResults");
+const wlBulkInput = document.getElementById("wlBulkInput");
+const wlBulkDefaultCategory = document.getElementById("wlBulkDefaultCategory");
+const wlBulkImportBtn = document.getElementById("wlBulkImportBtn");
+const wlBulkStatusMsg = document.getElementById("wlBulkStatusMsg");
+let lastBatchRows = [];
 
 let soundAlertsEnabled = true;
 
@@ -3348,6 +3358,143 @@ async function inspectLezPlate() {
 
 if (lezInspectBtn) lezInspectBtn.addEventListener("click", inspectLezPlate);
 if (refreshLezBtn) refreshLezBtn.addEventListener("click", loadLezSummary);
+
+function readFileAsBase64Payload(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || "");
+      const parts = dataUrl.split(",", 2);
+      resolve({
+        image_base64: parts[1] || "",
+        mime_type: file.type || "image/png",
+        country_code: countrySelect ? (countrySelect.value || null) : null,
+      });
+    };
+    reader.onerror = () => reject(new Error("File read failed"));
+    reader.readAsDataURL(file);
+  });
+}
+
+if (runBatchScanBtn) {
+  runBatchScanBtn.addEventListener("click", async () => {
+    const files = batchFilesInput && batchFilesInput.files ? Array.from(batchFilesInput.files).slice(0, 16) : [];
+    if (files.length === 0) {
+      if (batchScanStatus) batchScanStatus.textContent = "Lütfen en az 1 araç görseli seçin.";
+      return;
+    }
+    if (batchScanStatus) batchScanStatus.textContent = `${files.length} görsel taranıyor...`;
+    const items = await Promise.all(files.map(readFileAsBase64Payload));
+    const resp = await fetch("/v1/predict/batch", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ items }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (batchScanStatus) batchScanStatus.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    const results = data.results || [];
+    lastBatchRows = [];
+    if (batchScanResults) {
+      batchScanResults.innerHTML = results
+        .map((res, idx) => {
+          const fname = files[idx] ? files[idx].name : `frame_${idx + 1}`;
+          const plates = res.plates || [];
+          if (plates.length === 0) {
+            lastBatchRows.push({ file_name: fname, plate_text: "", country_code: "", confidence: 0, valid: false });
+            return `<div class="audit-item"><strong>${escapeHtml(fname)}</strong><span class="meta">Plaka bulunamadı</span></div>`;
+          }
+          return plates
+            .map((p) => {
+              lastBatchRows.push({
+                file_name: fname,
+                plate_text: p.plate_text,
+                country_code: p.country_code,
+                confidence: p.combined_confidence,
+                valid: p.is_valid_format,
+              });
+              const pct = Math.round(Number(p.combined_confidence || 0) * 100);
+              return (
+                `<div class="audit-item">`
+                + `<span><strong>${escapeHtml(p.plate_text)}</strong> (${escapeHtml(fname)})</span>`
+                + `<span class="badge">${pct}% &middot; ${escapeHtml(p.country_code)}</span>`
+                + `</div>`
+              );
+            })
+            .join("");
+        })
+        .join("");
+    }
+    if (batchScanStatus) {
+      batchScanStatus.textContent = `Tamamlandı: ${results.length} görsel, ${data.total_plates} plaka (${Number(data.batch_latency_ms || 0).toFixed(1)} ms)`;
+    }
+    if (rawJson) rawJson.textContent = JSON.stringify(data, null, 2);
+    showToast("Toplu Tarama Tamamlandı", `${results.length} görselde ${data.total_plates} plaka bulundu`, "ok");
+  });
+}
+
+if (exportBatchCsvBtn) {
+  exportBatchCsvBtn.addEventListener("click", () => {
+    if (lastBatchRows.length === 0) return;
+    const header = "file_name,plate_text,country_code,confidence,valid";
+    const lines = lastBatchRows.map((r) => {
+      const safeFile = String(r.file_name || "").replace(/"/g, '""');
+      const safePlate = String(r.plate_text || "").replace(/"/g, '""');
+      return `"${safeFile}","${safePlate}",${r.country_code},${Number(r.confidence || 0).toFixed(4)},${Boolean(r.valid)}`;
+    });
+    const blob = new Blob([`${header}\n${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "batch_plates.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}
+
+if (wlBulkImportBtn) {
+  wlBulkImportBtn.addEventListener("click", async () => {
+    const rawText = (wlBulkInput ? wlBulkInput.value : "").trim();
+    const defaultCat = wlBulkDefaultCategory ? wlBulkDefaultCategory.value : "vip";
+    const country = countrySelect ? (countrySelect.value || "TR") : "TR";
+    const validCats = new Set(["stolen", "blocklist", "vip", "allowlist"]);
+    const entries = rawText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split(/[,;]/).map((p) => p.trim());
+        const plateText = parts[0] || "";
+        const catCandidate = (parts[1] || "").toLowerCase();
+        const category = validCats.has(catCandidate) ? catCandidate : defaultCat;
+        const note = parts.slice(2).join(", ");
+        return { plate_text: plateText, country_code: country, category, note };
+      })
+      .filter((item) => item.plate_text.length >= 2);
+    if (entries.length === 0) {
+      if (wlBulkStatusMsg) wlBulkStatusMsg.textContent = "Geçerli en az 1 plaka satırı girin.";
+      return;
+    }
+    const resp = await fetch("/v1/watchlist/bulk", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ entries }),
+    });
+    const data = await resp.json();
+    if (wlBulkStatusMsg) {
+      wlBulkStatusMsg.textContent = resp.ok
+        ? `${entries.length} plaka eklendi (Toplam: ${data.count}).`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok) {
+      if (wlBulkInput) wlBulkInput.value = "";
+      showToast("Toplu Watchlist", `${entries.length} plaka içe aktarıldı`, "ok");
+      await loadWatchlist();
+    }
+  });
+}
 
 async function loadEnforcementPanel() {
   if (!isAdminUser()) return;
