@@ -299,6 +299,22 @@ const closePwdModalBtn = document.getElementById("closePwdModalBtn");
 const adminResetUserInput = document.getElementById("adminResetUserInput");
 const adminResetPwdInput = document.getElementById("adminResetPwdInput");
 const adminResetPwdBtn = document.getElementById("adminResetPwdBtn");
+const parkingZoneSelect = document.getElementById("parkingZoneSelect");
+const parkingZonesList = document.getElementById("parkingZonesList");
+const refreshZonesBtn = document.getElementById("refreshZonesBtn");
+const zoneIdInput = document.getElementById("zoneIdInput");
+const zoneNameInput = document.getElementById("zoneNameInput");
+const zoneCapInput = document.getElementById("zoneCapInput");
+const saveZoneBtn = document.getElementById("saveZoneBtn");
+const zoneStatusMsg = document.getElementById("zoneStatusMsg");
+const visitorPlateInput = document.getElementById("visitorPlateInput");
+const visitorNameInput = document.getElementById("visitorNameInput");
+const visitorZoneInput = document.getElementById("visitorZoneInput");
+const visitorHoursInput = document.getElementById("visitorHoursInput");
+const addVisitorBtn = document.getElementById("addVisitorBtn");
+const refreshVisitorsBtn = document.getElementById("refreshVisitorsBtn");
+const visitorStatusMsg = document.getElementById("visitorStatusMsg");
+const visitorsList = document.getElementById("visitorsList");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -469,6 +485,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
   }
   if (targetView === "parkingView") {
     loadParkingStatus();
+    loadParkingZones();
+    loadVisitorPasses();
     if (isAdminUser()) {
       loadParkingTariff();
       loadParkingAnalytics();
@@ -2647,6 +2665,7 @@ async function submitParkingGate(direction, plateText, countryCode) {
       plate_text: cleanPlate,
       country_code: countryCode || countrySelect.value || "TR",
       timestamp_ms: Date.now(),
+      zone_id: parkingZoneSelect ? (parkingZoneSelect.value || "MAIN") : "MAIN",
     }),
   });
   const data = await resp.json();
@@ -2663,6 +2682,7 @@ async function submitParkingGate(direction, plateText, countryCode) {
   if (parkingResultMsg) parkingResultMsg.textContent = msg;
   statusMsg.textContent = msg;
   await loadParkingStatus();
+  await loadParkingZones();
   if (isAdminUser()) {
     await loadParkingAnalytics();
   }
@@ -4458,6 +4478,159 @@ try {
     applyLanguagePreference(window.localStorage.getItem("pv_lang") || "tr");
   }
 } catch (_err) {}
+async function loadParkingZones() {
+  if (!parkingZonesList) return;
+  try {
+    const resp = await fetch("/v1/parking/zones", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const zones = data.zones || [];
+    if (parkingZoneSelect) {
+      const prev = parkingZoneSelect.value || "MAIN";
+      const ids = ["MAIN"];
+      zones.forEach((z) => {
+        if (z.zone_id && !ids.includes(z.zone_id)) ids.push(z.zone_id);
+      });
+      parkingZoneSelect.innerHTML = ids
+        .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
+        .join("");
+      parkingZoneSelect.value = ids.includes(prev) ? prev : "MAIN";
+    }
+    if (zones.length === 0) {
+      parkingZonesList.innerHTML = '<div class="meta">Henüz bölge tanımlanmadı (varsayılan: MAIN).</div>';
+      return;
+    }
+    parkingZonesList.innerHTML = zones
+      .map((z) => {
+        const pct = Math.min(100, Math.round((Number(z.occupied || 0) / Math.max(1, Number(z.capacity || 1))) * 100));
+        return (
+          `<div class="zone-bar-row">`
+          + `<span><strong>${escapeHtml(z.zone_id)}</strong> (${escapeHtml(z.name)})</span>`
+          + `<div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${pct}%"></div></div>`
+          + `<strong>${escapeHtml(z.occupied)} / ${escapeHtml(z.capacity)}</strong>`
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
+if (refreshZonesBtn) refreshZonesBtn.addEventListener("click", loadParkingZones);
+
+if (saveZoneBtn) {
+  saveZoneBtn.addEventListener("click", async () => {
+    const zoneId = (zoneIdInput ? zoneIdInput.value : "").trim();
+    const name = (zoneNameInput ? zoneNameInput.value : "").trim() || zoneId;
+    const capacity = Math.max(1, parseInt(zoneCapInput ? zoneCapInput.value : "50", 10) || 50);
+    if (!zoneId) return;
+    const resp = await fetch("/v1/parking/zones", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ zone_id: zoneId, name, capacity }),
+    });
+    const data = await resp.json();
+    if (zoneStatusMsg) {
+      zoneStatusMsg.textContent = resp.ok
+        ? `Bölge kaydedildi: ${data.zone_id} (${data.occupied}/${data.capacity})`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok) {
+      if (zoneIdInput) zoneIdInput.value = "";
+      if (zoneNameInput) zoneNameInput.value = "";
+      showToast("Otopark Bölgesi", `${data.zone_id} kaydedildi`, "ok");
+      await loadParkingZones();
+    }
+  });
+}
+
+async function loadVisitorPasses() {
+  if (!visitorsList) return;
+  try {
+    const resp = await fetch("/v1/parking/visitors", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const list = data.visitors || [];
+    if (list.length === 0) {
+      visitorsList.textContent = "Henüz ziyaretçi kaydı yok.";
+      return;
+    }
+    const canDelete = isAdminUser();
+    visitorsList.innerHTML = list
+      .map((v) => {
+        const safePlate = escapeHtml(v.plate_text);
+        const safeCountry = escapeHtml(v.country_code || "TR");
+        const safeGuest = escapeHtml(v.guest_name || "Misafir");
+        const safeZone = escapeHtml(v.zone_id || "MAIN");
+        const delBtn = canDelete
+          ? `<button type="button" class="mini-action-btn" data-del-vis-plate="${safePlate}" data-del-vis-country="${safeCountry}">Sil</button>`
+          : "";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${safePlate}</strong> (${safeGuest}) &middot; ${safeZone} &middot; ${escapeHtml(v.free_minutes)} dk ücretsiz</span>`
+          + delBtn
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
+if (refreshVisitorsBtn) refreshVisitorsBtn.addEventListener("click", loadVisitorPasses);
+
+if (addVisitorBtn) {
+  addVisitorBtn.addEventListener("click", async () => {
+    const plateText = (visitorPlateInput ? visitorPlateInput.value : "").trim();
+    const guestName = (visitorNameInput ? visitorNameInput.value : "").trim();
+    const zoneId = (visitorZoneInput ? visitorZoneInput.value : "MAIN").trim() || "MAIN";
+    const hours = Math.max(1, parseInt(visitorHoursInput ? visitorHoursInput.value : "2", 10) || 2);
+    if (plateText.length < 2) return;
+    const resp = await fetch("/v1/parking/visitors", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plateText,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        guest_name: guestName,
+        zone_id: zoneId,
+        valid_until_epoch_ms: Date.now() + hours * 3600000,
+        free_minutes: hours * 60,
+      }),
+    });
+    const data = await resp.json();
+    if (visitorStatusMsg) {
+      visitorStatusMsg.textContent = resp.ok
+        ? `Misafir kaydı eklendi: ${data.plate_text} (${hours} saat)`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok && visitorPlateInput) {
+      visitorPlateInput.value = "";
+      showToast("Ziyaretçi Ön-Kayıt", `${data.plate_text} eklendi`, "ok");
+      await loadVisitorPasses();
+    }
+  });
+}
+
+if (visitorsList) {
+  visitorsList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-del-vis-plate]");
+    if (!btn) return;
+    const pEnc = encodeURIComponent(btn.dataset.delVisPlate || "");
+    const cEnc = encodeURIComponent(btn.dataset.delVisCountry || "TR");
+    await fetch(`/v1/parking/visitors?plate_text=${pEnc}&country_code=${cEnc}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    await loadVisitorPasses();
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  closeMobileSidebar();
+  if (receiptModal) receiptModal.classList.add("hidden");
+  if (changePasswordModal) changePasswordModal.classList.add("hidden");
+});
+
 setInterval(updateLiveDateBadge, 30000);
 checkReadiness();
 bootstrapAuthSession();

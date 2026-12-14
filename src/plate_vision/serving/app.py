@@ -273,7 +273,9 @@ class SecurityAndAuditMiddleware:
                 )
                 return
 
-            if path != "/" and not verify_api_key(provided_api_key, self.config.api_keys):
+            if path not in ("/", "/manifest.webmanifest") and not verify_api_key(
+                provided_api_key, self.config.api_keys
+            ):
                 self.metrics.record_error("UNAUTHORIZED")
                 self.metrics.record_request(route="__middleware__", status_code=401, latency_ms=0.0)
                 err_body = StructuredErrorResponse(
@@ -324,6 +326,7 @@ class SecurityAndAuditMiddleware:
 
             if self.session_manager is not None and path not in (
                 "/",
+                "/manifest.webmanifest",
                 "/healthz",
                 "/readyz",
                 "/v1/auth/login",
@@ -614,6 +617,21 @@ def create_app(
             headers={
                 "Cache-Control": "no-store, no-cache, must-revalidate",
                 "Pragma": "no-cache",
+            },
+        )
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def web_manifest() -> JSONResponse:
+        active_metrics.record_request("/manifest.webmanifest", 200, 0.1)
+        return JSONResponse(
+            media_type="application/manifest+json",
+            content={
+                "name": "Plate-Vision ANPR ERP",
+                "short_name": "Plate-Vision",
+                "start_url": "/",
+                "display": "standalone",
+                "background_color": "#0f172a",
+                "theme_color": "#0f172a",
             },
         )
 

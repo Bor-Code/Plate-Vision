@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="manifest" href="/manifest.webmanifest">
   <title>__TITLE__</title>
   <style>
 __STYLES__
@@ -574,6 +576,9 @@ __STYLES__
               <div class="card-body">
                 <div class="controls-row">
                   <input id="parkingPlateInput" type="text" placeholder="Örn: 34ABC123" style="flex: 1;">
+                  <select id="parkingZoneSelect" title="Kat / Bölge">
+                    <option value="MAIN" selected>MAIN</option>
+                  </select>
                   <button id="parkingEntryBtn" type="button" class="primary">Giriş Yap (Bariyer Aç)</button>
                   <button id="parkingExitBtn" type="button" class="secondary">Çıkış &amp; Ücret Hesapla</button>
                 </div>
@@ -682,6 +687,47 @@ __STYLES__
                   Aktif aboneler ücretsiz VIP giriş hakkı kazanır.
                 </div>
                 <div id="subscriptionsList" class="scroll-list meta" style="max-height: 220px;">Henüz abonelik yok.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Kat / Bölge Dolulukları</h3>
+                <button id="refreshZonesBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="parkingZonesList" class="analytics-bars" style="margin-bottom: 10px;">
+                  <div class="meta">Henüz bölge tanımlanmadı (varsayılan: MAIN).</div>
+                </div>
+                <div data-role-only="admin">
+                  <div class="controls-row">
+                    <input id="zoneIdInput" type="text" placeholder="Kod (B1, VIP)">
+                    <input id="zoneNameInput" type="text" placeholder="Kat Adı (1. Kat)" style="flex: 1;">
+                    <input id="zoneCapInput" type="number" min="1" value="50" placeholder="Kapasite">
+                    <button id="saveZoneBtn" type="button" class="primary">Bölge Kaydet</button>
+                  </div>
+                  <div id="zoneStatusMsg" class="status-bar" style="margin-bottom: 0;">Kat/bölge kapasiteleri dolu olduğunda yeni girişi durdurur.</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Ziyaretçi / Misafir Ön-Kayıt</h3>
+                <button id="refreshVisitorsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="visitorPlateInput" type="text" placeholder="Plaka (örn. 34MIS10)">
+                  <input id="visitorNameInput" type="text" placeholder="Misafir Adı" style="flex: 1;">
+                  <input id="visitorZoneInput" type="text" value="MAIN" placeholder="Bölge">
+                  <input id="visitorHoursInput" type="number" min="1" max="720" value="2" title="Ücretsiz Saat">
+                  <button id="addVisitorBtn" type="button" class="primary">Misafir Ekle</button>
+                </div>
+                <div id="visitorStatusMsg" class="status-bar">
+                  Ön-kayıtlı ziyaretçiler belirlenen ücretsiz saat içinde ücret ödemez.
+                </div>
+                <div id="visitorsList" class="scroll-list meta" style="max-height: 220px;">Henüz ziyaretçi kaydı yok.</div>
               </div>
             </div>
           </section>

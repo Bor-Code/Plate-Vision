@@ -43,6 +43,27 @@ class ParkingSession(BaseModel):
     currency: str = Field(default="TRY", min_length=3, max_length=3)
     is_vip: bool = False
     is_active: bool = True
+    zone_id: str = Field(default="MAIN", min_length=1)
+
+
+class ParkingZone(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zone_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    capacity: int = Field(ge=1)
+    occupied: int = Field(default=0, ge=0)
+
+
+class VisitorPass(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(default="TR", min_length=2)
+    guest_name: str = Field(default="", max_length=120)
+    zone_id: str = Field(default="MAIN", min_length=1)
+    valid_until_epoch_ms: int = Field(ge=0)
+    free_minutes: float = Field(default=120.0, ge=0.0)
 
 
 class GateAccessDecision(BaseModel):
@@ -101,6 +122,8 @@ class ParkingLotManager:
         self._active_sessions: dict[str, ParkingSession] = {}
         self._closed_sessions: list[ParkingSession] = []
         self._subscriptions: dict[str, ParkingSubscription] = {}
+        self._zones: dict[str, ParkingZone] = {}
+        self._visitor_passes: dict[str, VisitorPass] = {}
         self._next_seq = 1
         if self.db_path is not None:
             self._init_and_load_db(self.db_path)
@@ -140,6 +163,28 @@ class ParkingLotManager:
                     "payload_json TEXT NOT NULL"
                     ");"
                 )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_zones ("
+                    "zone_id TEXT PRIMARY KEY, "
+                    "payload_json TEXT NOT NULL"
+                    ");"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_visitor_passes ("
+                    "plate_key TEXT PRIMARY KEY, "
+                    "payload_json TEXT NOT NULL"
+                    ");"
+                )
+                for row in conn.execute(
+                    "SELECT zone_id, payload_json FROM parking_zones;"
+                ).fetchall():
+                    zone = ParkingZone.model_validate_json(str(row[1]))
+                    self._zones[str(row[0])] = zone
+                for row in conn.execute(
+                    "SELECT plate_key, payload_json FROM parking_visitor_passes;"
+                ).fetchall():
+                    vpass = VisitorPass.model_validate_json(str(row[1]))
+                    self._visitor_passes[str(row[0])] = vpass
                 for row in conn.execute(
                     "SELECT plate_key, payload_json FROM parking_subscriptions;"
                 ).fetchall():
@@ -235,6 +280,7 @@ class ParkingLotManager:
         *,
         country_code: str = "TR",
         timestamp_ms: int,
+        zone_id: str | None = None,
     ) -> GateAccessDecision:
         if timestamp_ms < 0:
             raise InvalidInputError(
@@ -281,6 +327,21 @@ class ParkingLotManager:
                     session=None,
                 )
 
+            vpass = self._active_visitor_pass_locked(key, at_epoch_ms=timestamp_ms)
+            raw_zone = zone_id.strip().upper() if zone_id is not None else ""
+            resolved_zone = raw_zone or (vpass.zone_id if vpass is not None else "MAIN")
+            zone_cfg = self._zones.get(resolved_zone)
+            if zone_cfg is not None:
+                zone_occ = sum(
+                    1 for s in self._active_sessions.values() if s.zone_id == resolved_zone
+                )
+                if zone_occ >= zone_cfg.capacity:
+                    return GateAccessDecision(
+                        open_barrier=False,
+                        reason="zone_full",
+                        session=None,
+                    )
+
             session = ParkingSession(
                 session_id=f"sess_{self._next_seq:06d}",
                 plate_text=norm,
@@ -289,6 +350,7 @@ class ParkingLotManager:
                 currency=self.tariff.currency,
                 is_vip=is_vip,
                 is_active=True,
+                zone_id=resolved_zone,
             )
             self._next_seq += 1
             self._active_sessions[key] = session
@@ -299,16 +361,40 @@ class ParkingLotManager:
                 session=session,
             )
 
-    def _compute_fee(self, duration_minutes: float, is_vip: bool) -> float:
+    def _compute_fee(
+        self,
+        duration_minutes: float,
+        is_vip: bool,
+        *,
+        visitor_free_minutes: float | None = None,
+    ) -> float:
         if is_vip and self.tariff.vip_free_parking:
             return 0.0
-        if duration_minutes <= self.tariff.grace_period_minutes:
-            return 0.0
-        billable_hours = math.ceil(duration_minutes / 60.0)
+        if visitor_free_minutes is not None:
+            effective_grace = max(self.tariff.grace_period_minutes, visitor_free_minutes)
+            if duration_minutes <= effective_grace:
+                return 0.0
+            billable_minutes = duration_minutes - effective_grace
+            billable_hours = math.ceil(billable_minutes / 60.0)
+        else:
+            if duration_minutes <= self.tariff.grace_period_minutes:
+                return 0.0
+            billable_hours = math.ceil(duration_minutes / 60.0)
         raw_fee = billable_hours * self.tariff.hourly_rate
         days = max(1, math.ceil(duration_minutes / 1440.0))
         capped = min(raw_fee, days * self.tariff.daily_max_rate)
         return round(capped, 2)
+
+    def _active_visitor_pass_locked(
+        self,
+        key: str,
+        *,
+        at_epoch_ms: int,
+    ) -> VisitorPass | None:
+        vpass = self._visitor_passes.get(key)
+        if vpass is not None and vpass.valid_until_epoch_ms >= at_epoch_ms:
+            return vpass
+        return None
 
     def record_exit(
         self,
@@ -342,7 +428,12 @@ class ParkingLotManager:
                 )
 
             duration_minutes = (timestamp_ms - active.entry_timestamp_ms) / 60_000.0
-            fee = self._compute_fee(duration_minutes, active.is_vip)
+            vpass = self._active_visitor_pass_locked(key, at_epoch_ms=timestamp_ms)
+            fee = self._compute_fee(
+                duration_minutes,
+                active.is_vip,
+                visitor_free_minutes=vpass.free_minutes if vpass is not None else None,
+            )
             closed = ParkingSession(
                 session_id=active.session_id,
                 plate_text=active.plate_text,
@@ -354,6 +445,7 @@ class ParkingLotManager:
                 currency=active.currency,
                 is_vip=active.is_vip,
                 is_active=False,
+                zone_id=active.zone_id,
             )
             del self._active_sessions[key]
             self._closed_sessions.append(closed)
@@ -653,6 +745,153 @@ class ParkingLotManager:
             sub = self._subscriptions.get(key)
             return sub is not None and sub.valid_until_epoch_ms >= timestamp_ms
 
+    def _persist_zone(self, zone: ParkingZone) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO parking_zones (zone_id, payload_json) VALUES (?, ?);",
+                    (zone.zone_id, zone.model_dump_json()),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist parking zone to {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def _persist_visitor_pass(self, key: str, vpass: VisitorPass) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO parking_visitor_passes (plate_key, payload_json) "
+                    "VALUES (?, ?);",
+                    (key, vpass.model_dump_json()),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist visitor pass to {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def _delete_visitor_pass_db(self, key: str) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "DELETE FROM parking_visitor_passes WHERE plate_key = ?;",
+                    (key,),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to delete visitor pass from {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def upsert_zone(self, zone_id: str, *, name: str, capacity: int) -> ParkingZone:
+        clean_id = zone_id.strip().upper()
+        clean_name = name.strip() or clean_id
+        if not clean_id:
+            raise InvalidInputError("zone_id must not be empty")
+        if capacity < 1:
+            raise InvalidInputError("capacity must be >= 1", details={"capacity": capacity})
+        with self._lock:
+            occupied = sum(1 for s in self._active_sessions.values() if s.zone_id == clean_id)
+            zone = ParkingZone(
+                zone_id=clean_id,
+                name=clean_name,
+                capacity=capacity,
+                occupied=occupied,
+            )
+            self._zones[clean_id] = zone
+            self._persist_zone(zone)
+            return zone
+
+    def list_zones(self) -> tuple[ParkingZone, ...]:
+        with self._lock:
+            counts: dict[str, int] = {}
+            for s in self._active_sessions.values():
+                counts[s.zone_id] = counts.get(s.zone_id, 0) + 1
+            result: list[ParkingZone] = []
+            for zone_id in sorted(self._zones):
+                z = self._zones[zone_id]
+                result.append(
+                    ParkingZone(
+                        zone_id=z.zone_id,
+                        name=z.name,
+                        capacity=z.capacity,
+                        occupied=counts.get(z.zone_id, 0),
+                    )
+                )
+            return tuple(result)
+
+    def register_visitor_pass(
+        self,
+        *,
+        plate_text: str,
+        country_code: str = "TR",
+        guest_name: str = "",
+        zone_id: str = "MAIN",
+        valid_until_epoch_ms: int,
+        free_minutes: float = 120.0,
+    ) -> VisitorPass:
+        if valid_until_epoch_ms < 0:
+            raise InvalidInputError(
+                "valid_until_epoch_ms must be >= 0",
+                details={"valid_until_epoch_ms": valid_until_epoch_ms},
+            )
+        code, norm = self._normalize_plate(plate_text, country_code)
+        clean_zone = zone_id.strip().upper() or "MAIN"
+        vpass = VisitorPass(
+            plate_text=norm,
+            country_code=code,
+            guest_name=guest_name.strip(),
+            zone_id=clean_zone,
+            valid_until_epoch_ms=valid_until_epoch_ms,
+            free_minutes=max(0.0, free_minutes),
+        )
+        key = f"{code}:{norm}"
+        with self._lock:
+            self._visitor_passes[key] = vpass
+            self._persist_visitor_pass(key, vpass)
+        return vpass
+
+    def list_visitor_passes(self) -> tuple[VisitorPass, ...]:
+        with self._lock:
+            return tuple(
+                sorted(
+                    self._visitor_passes.values(),
+                    key=lambda item: (item.country_code, item.plate_text),
+                )
+            )
+
+    def remove_visitor_pass(self, plate_text: str, *, country_code: str = "TR") -> bool:
+        code, norm = self._normalize_plate(plate_text, country_code)
+        key = f"{code}:{norm}"
+        with self._lock:
+            existed = self._visitor_passes.pop(key, None) is not None
+            if existed:
+                self._delete_visitor_pass_db(key)
+            return existed
+
+    def active_visitor_pass(
+        self,
+        plate_text: str,
+        *,
+        country_code: str = "TR",
+        at_epoch_ms: int,
+    ) -> VisitorPass | None:
+        code, norm = self._normalize_plate(plate_text, country_code)
+        key = f"{code}:{norm}"
+        with self._lock:
+            return self._active_visitor_pass_locked(key, at_epoch_ms=at_epoch_ms)
+
 
 __all__ = [
     "GateAccessDecision",
@@ -662,4 +901,6 @@ __all__ = [
     "ParkingSession",
     "ParkingSubscription",
     "ParkingTariffConfig",
+    "ParkingZone",
+    "VisitorPass",
 ]

@@ -569,6 +569,10 @@ def is_admin_only_path(path: str, method: str) -> bool:
         return True
     if clean_path == "/v1/parking/subscriptions" and upper_method in ("POST", "DELETE"):
         return True
+    if clean_path == "/v1/parking/zones" and upper_method == "POST":
+        return True
+    if clean_path == "/v1/parking/visitors" and upper_method == "DELETE":
+        return True
     if clean_path in ("/v1/parking/analytics", "/v1/parking/report.csv"):
         return True
     admin_prefixes = (
