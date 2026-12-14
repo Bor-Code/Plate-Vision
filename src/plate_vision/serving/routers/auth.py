@@ -7,6 +7,7 @@ from plate_vision.serving.schemas import (
     AuthLoginResponse,
     AuthLogoutResponse,
     AuthPasswordChangeRequest,
+    AuthSelfPasswordChangeRequest,
     AuthUserCreateRequest,
     AuthUserDeleteResponse,
     AuthUserResponse,
@@ -90,6 +91,40 @@ def build_auth_router(state: ServingState) -> APIRouter:
         revoked = manager.revoke(token)
         state.metrics.record_request("/v1/auth/logout", 200, 0.1)
         return AuthLogoutResponse(logged_out=revoked)
+
+    @router.post(
+        "/v1/auth/me/password",
+        response_model=AuthUserSummary | StructuredErrorResponse,
+    )
+    async def auth_change_own_password(
+        request: Request,
+        payload: AuthSelfPasswordChangeRequest,
+    ) -> AuthUserSummary | JSONResponse:
+        manager = _resolve_session_manager(state)
+        token = extract_session_token(request.headers)
+        user = manager.get_session(token)
+        if user is None:
+            state.metrics.record_error("UNAUTHORIZED")
+            state.metrics.record_request("/v1/auth/me/password", 401, 0.1)
+            err = StructuredErrorResponse(
+                error_code="UNAUTHORIZED",
+                message="Missing or expired session",
+                details={},
+            )
+            return JSONResponse(status_code=401, content=err.model_dump())
+        rec = manager.verify_and_change_password(
+            user.username,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+        )
+        state.metrics.record_request("/v1/auth/me/password", 200, 0.1)
+        return AuthUserSummary(
+            username=rec.username,
+            role=rec.role,
+            display_name=rec.display_name,
+            is_active=rec.is_active,
+            created_at_ms=rec.created_at_ms,
+        )
 
     @router.get("/v1/auth/users", response_model=AuthUsersListResponse)
     async def auth_list_users() -> AuthUsersListResponse:

@@ -15,7 +15,7 @@ __STYLES__
         <span class="brand-logo auth-logo" aria-hidden="true">PV</span>
         <div>
           <h2 id="authOverlayTitle">__TITLE__</h2>
-          <p>Devam etmek için rolünüzle giriş yapın</p>
+          <p data-i18n="login_subtitle">Devam etmek için rolünüzle giriş yapın</p>
         </div>
       </div>
 
@@ -23,14 +23,14 @@ __STYLES__
 
       <form id="loginForm" class="auth-form">
         <label>
-          Kullanıcı Adı
+          <span data-i18n="login_username">Kullanıcı Adı</span>
           <input id="loginUsername" type="text" autocomplete="username" placeholder="admin veya operator" required>
         </label>
         <label>
-          Şifre
+          <span data-i18n="login_password">Şifre</span>
           <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Şifrenizi girin" required>
         </label>
-        <button id="loginSubmitBtn" type="submit" class="primary auth-submit-btn">Giriş Yap</button>
+        <button id="loginSubmitBtn" type="submit" class="primary auth-submit-btn" data-i18n="login_submit">Giriş Yap</button>
       </form>
 
       <div class="auth-demo-section">
@@ -75,35 +75,35 @@ __STYLES__
         <div class="sidebar-section-label">Otopark &amp; ANPR</div>
         <button type="button" class="sidebar-link active" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-          <span>Yönetim Paneli</span>
+          <span data-i18n="nav_dashboard">Yönetim Paneli</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="image" data-view="scannerView" data-tab="imageTab" data-title="Görsel Plaka Tarama">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
-          <span>Görsel Tarama</span>
+          <span data-i18n="nav_image">Görsel Tarama</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="video" data-view="scannerView" data-tab="videoTab" data-title="Canlı Video &amp; Plaka Takip">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
-          <span>Kamera &amp; Video Takip</span>
+          <span data-i18n="nav_video">Kamera &amp; Video Takip</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="camera" data-view="scannerView" data-tab="cameraTab" data-title="Canlı Webcam Kapısı">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          <span>Webcam Kapısı</span>
+          <span data-i18n="nav_camera">Webcam Kapısı</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h11l5 5v3a2 2 0 0 1-2 2h-2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
-          <span>İçerideki Araçlar</span>
+          <span data-i18n="nav_parking">İçerideki Araçlar</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="cameras" data-view="camerasView" data-title="Çoklu Kamera &amp; Otomatik Bariyer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="9" height="8" rx="1"/><rect x="13" y="3" width="9" height="8" rx="1"/><rect x="2" y="13" width="9" height="8" rx="1"/><rect x="13" y="13" width="9" height="8" rx="1"/></svg>
-          <span>Çoklu Kamera &amp; Bariyer</span>
+          <span data-i18n="nav_cameras">Çoklu Kamera &amp; Bariyer</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="corridor" data-view="corridorView" data-title="Rota &amp; Hız Koridoru">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
-          <span>Rota &amp; Hız Koridoru</span>
+          <span data-i18n="nav_corridor">Rota &amp; Hız Koridoru</span>
         </button>
         <button type="button" class="sidebar-link" data-nav="fleet-lez" data-view="fleetLezView" data-title="Filo &amp; Düşük Emisyon (LEZ)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
-          <span>Filo &amp; LEZ</span>
+          <span data-i18n="nav_fleet_lez">Filo &amp; LEZ</span>
         </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
@@ -168,7 +168,9 @@ __STYLES__
           <button id="desktopNotifyBtn" type="button" class="secondary header-tool-btn" title="Masaüstü Bildirimleri">Bildirim: Kapalı</button>
           <button id="soundToggleBtn" type="button" class="secondary header-tool-btn" title="Alarm Sesi">Ses: Açık</button>
           <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
-          <button id="logoutBtn" type="button" class="secondary logout-btn hidden">Çıkış Yap</button>
+          <button id="langToggleBtn" type="button" class="secondary header-tool-btn" title="Dil / Language">EN</button>
+          <button id="changeMyPwdBtn" type="button" class="secondary header-tool-btn hidden" data-i18n="btn_change_pwd">Şifre</button>
+          <button id="logoutBtn" type="button" class="secondary logout-btn hidden" data-i18n="btn_logout">Çıkış Yap</button>
           <button id="fullscreenBtn" type="button" class="icon-square-btn" title="Tam ekran" aria-label="Tam ekran">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
@@ -1256,6 +1258,11 @@ __STYLES__
                 <div id="userMgmtMsg" class="status-bar">
                   Kayıtlı kullanıcılar aşağıda listelenir.
                 </div>
+                <div class="controls-row">
+                  <input id="adminResetUserInput" type="text" placeholder="Şifresi sıfırlanacak kullanıcı">
+                  <input id="adminResetPwdInput" type="password" placeholder="Yeni şifre (en az 4)">
+                  <button id="adminResetPwdBtn" type="button" class="secondary">Şifre Sıfırla</button>
+                </div>
                 <div id="usersList" class="meta scroll-list" style="max-height: 320px;">Yükleniyor...</div>
               </div>
             </div>
@@ -1274,6 +1281,21 @@ __STYLES__
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="printReceiptBtn" type="button" class="primary">Yazdır</button>
         <button id="closeReceiptBtn" type="button" class="secondary">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="changePasswordModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="receipt-card">
+      <div class="receipt-header">
+        <strong data-i18n="pwd_modal_title">Şifre Değiştir</strong>
+      </div>
+      <input id="currentPwdInput" type="password" placeholder="Mevcut şifre">
+      <input id="newSelfPwdInput" type="password" placeholder="Yeni şifre (en az 4 karakter)">
+      <div id="selfPwdMsg" class="meta">Mevcut şifrenizi doğrulayarak yeni şifre belirleyin.</div>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="submitSelfPwdBtn" type="button" class="primary" data-i18n="pwd_save_btn">Güncelle</button>
+        <button id="closePwdModalBtn" type="button" class="secondary" data-i18n="btn_close">Kapat</button>
       </div>
     </div>
   </div>

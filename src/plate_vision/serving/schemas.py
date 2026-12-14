@@ -632,6 +632,13 @@ class AuthPasswordChangeRequest(BaseModel):
     new_password: str = Field(min_length=4)
 
 
+class AuthSelfPasswordChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=4, max_length=128)
+
+
 class AuthUserDeleteResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -714,6 +721,7 @@ __all__ = [
     "AuthLoginResponse",
     "AuthLogoutResponse",
     "AuthPasswordChangeRequest",
+    "AuthSelfPasswordChangeRequest",
     "AuthUserCreateRequest",
     "AuthUserDeleteResponse",
     "AuthUserResponse",
