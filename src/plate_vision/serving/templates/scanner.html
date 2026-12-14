@@ -111,6 +111,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>Tanımlı Plakalar</span>
         </button>
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="enforcement" data-view="enforcementView" data-title="Trafik İhlal &amp; Ceza Yönetimi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>İhlal &amp; Ceza Yönetimi</span>
+        </button>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="active-learning" data-view="activeLearningView" data-title="Aktif Öğrenme Kuyruğu">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
           <span>Aktif Öğrenme</span>
@@ -749,6 +753,67 @@ __STYLES__
               <div id="auditList" class="meta scroll-list" style="max-height: 440px;">Yükleniyor...</div>
             </div>
           </div>
+        </div>
+
+        <div id="enforcementView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Trafik İhlal &amp; Ceza Yönetimi</h2>
+              <p class="page-subtitle">Kırmızı ışık, şerit ihlali kuralları tanımlayın, muaf plakalar ekleyin ve kesilen cezaları izleyin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header">
+                <h3>İhlal Bölgesi Kuralı &amp; Muafiyet</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="enfZoneInput" type="text" placeholder="Bölge ID (örn. ZONE_01)" value="ZONE_01">
+                  <select id="enfTypeSelect">
+                    <option value="red_light" selected>red_light</option>
+                    <option value="bus_lane">bus_lane</option>
+                    <option value="restricted_zone">restricted_zone</option>
+                    <option value="wrong_way">wrong_way</option>
+                    <option value="shoulder_driving">shoulder_driving</option>
+                  </select>
+                  <input id="enfFineInput" type="number" min="0" step="50" value="1500" placeholder="Ceza (TRY)">
+                  <button id="enfRegisterRuleBtn" type="button" class="primary">Kural Ekle</button>
+                </div>
+                <div class="controls-row">
+                  <input id="enfExemptPlateInput" type="text" placeholder="Muaf plaka (örn. 06AMB112)" style="flex: 1;">
+                  <button id="enfAddExemptBtn" type="button" class="secondary">Muaf Ekle</button>
+                </div>
+                <div id="enfRuleMsg" class="status-bar" style="margin-bottom: 0;">
+                  Önce kural bölgesi kaydedin veya muaf araç ekleyin.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>İhlal Değerlendirme &amp; Biletler</h3>
+                <button id="refreshEnfBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="enfEvalZoneInput" type="text" placeholder="Bölge ID" value="ZONE_01">
+                  <input id="enfEvalPlateInput" type="text" placeholder="Plaka (34IH101)" style="flex: 1;">
+                  <select id="enfSignalSelect">
+                    <option value="red" selected>red</option>
+                    <option value="yellow">yellow</option>
+                    <option value="green">green</option>
+                  </select>
+                  <button id="enfEvaluateBtn" type="button" class="primary">İhlal Test Et</button>
+                </div>
+                <div id="enfSummaryStrip" class="meta" style="margin-bottom: 10px;">
+                  Bilet: 0 | Toplam Ceza: 0.00 TRY
+                </div>
+                <div id="enfTicketsList" class="scroll-list meta" style="max-height: 260px;">Henüz kesilmiş ihlal bileti yok.</div>
+              </div>
+            </div>
+          </section>
         </div>
 
         <div id="watchlistView" class="view-panel hidden">
