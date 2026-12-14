@@ -1,4 +1,4 @@
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -524,6 +524,51 @@ class AuthLogoutResponse(BaseModel):
     logged_out: bool
 
 
+class AuthUserSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    username: str
+    role: str
+    display_name: str
+    is_active: bool
+    created_at_ms: int
+
+
+class AuthUsersListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    users: tuple[AuthUserSummary, ...]
+    count: int = Field(ge=0)
+
+
+class AuthUserCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    username: str = Field(min_length=2)
+    password: str = Field(min_length=4)
+    role: Literal["admin", "operator"] = "operator"
+    display_name: str = ""
+
+
+class AuthUserStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    is_active: bool
+
+
+class AuthPasswordChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    new_password: str = Field(min_length=4)
+
+
+class AuthUserDeleteResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    username: str
+    deleted: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -536,7 +581,13 @@ __all__ = [
     "AuthLoginRequest",
     "AuthLoginResponse",
     "AuthLogoutResponse",
+    "AuthPasswordChangeRequest",
+    "AuthUserCreateRequest",
+    "AuthUserDeleteResponse",
     "AuthUserResponse",
+    "AuthUserStatusRequest",
+    "AuthUserSummary",
+    "AuthUsersListResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
     "CacheClearResponse",

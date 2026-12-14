@@ -151,6 +151,10 @@ def _build_serving_config_from_env() -> ServingConfig:
     if domain_sqlite_env:
         cfg_kwargs["domain_sqlite_path"] = Path(domain_sqlite_env)
 
+    auth_sqlite_env = os.environ.get("PLATE_VISION_AUTH_SQLITE_PATH", "").strip()
+    if auth_sqlite_env:
+        cfg_kwargs["auth_sqlite_path"] = Path(auth_sqlite_env)
+
     wh_url_env = os.environ.get("PLATE_VISION_WEBHOOK_URL", "").strip()
     wh_secret_env = os.environ.get("PLATE_VISION_WEBHOOK_SECRET", "").strip()
     if wh_url_env:
@@ -526,6 +530,7 @@ def create_app(
         operator_username=active_config.operator_username,
         operator_password=active_config.operator_password,
         ttl_seconds=active_config.session_ttl_seconds,
+        db_path=active_config.auth_sqlite_path,
     )
 
     state = ServingState(
