@@ -1917,6 +1917,33 @@ pre {
   word-break: break-all;
 }
 
+.analytics-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.analytics-bar-row {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.77rem;
+}
+
+.analytics-bar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+
+.analytics-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2563eb 0%, #6366f1 100%);
+}
+
 @media (max-width: 900px) {
   .erp-sidebar {
     position: fixed;

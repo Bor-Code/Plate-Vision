@@ -171,6 +171,16 @@ const camDirectionSelect = document.getElementById("camDirectionSelect");
 const camAutoBarrierCheck = document.getElementById("camAutoBarrierCheck");
 const addCameraBtn = document.getElementById("addCameraBtn");
 const cameraDispatchMsg = document.getElementById("cameraDispatchMsg");
+const tariffGraceInput = document.getElementById("tariffGraceInput");
+const tariffHourlyInput = document.getElementById("tariffHourlyInput");
+const tariffDailyMaxInput = document.getElementById("tariffDailyMaxInput");
+const tariffVipFreeCheck = document.getElementById("tariffVipFreeCheck");
+const saveTariffBtn = document.getElementById("saveTariffBtn");
+const tariffStatusMsg = document.getElementById("tariffStatusMsg");
+const analyticsSummaryStrip = document.getElementById("analyticsSummaryStrip");
+const analyticsChartBars = document.getElementById("analyticsChartBars");
+const refreshAnalyticsBtn = document.getElementById("refreshAnalyticsBtn");
+const downloadParkingCsvBtn = document.getElementById("downloadParkingCsvBtn");
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
@@ -334,6 +344,10 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
   }
   if (targetView === "parkingView") {
     loadParkingStatus();
+    if (isAdminUser()) {
+      loadParkingTariff();
+      loadParkingAnalytics();
+    }
   } else if (targetView === "camerasView") {
     loadCamerasList();
   } else if (isAdminUser()) {
@@ -2288,6 +2302,99 @@ async function submitParkingGate(direction, plateText, countryCode) {
   if (parkingResultMsg) parkingResultMsg.textContent = msg;
   statusMsg.textContent = msg;
   await loadParkingStatus();
+  if (isAdminUser()) {
+    await loadParkingAnalytics();
+  }
+}
+
+async function loadParkingTariff() {
+  if (!tariffStatusMsg) return;
+  try {
+    const resp = await fetch("/v1/parking/tariff", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const t = await resp.json();
+    if (tariffGraceInput) tariffGraceInput.value = String(t.grace_period_minutes ?? 15);
+    if (tariffHourlyInput) tariffHourlyInput.value = String(t.hourly_rate ?? 50);
+    if (tariffDailyMaxInput) tariffDailyMaxInput.value = String(t.daily_max_rate ?? 400);
+    if (tariffVipFreeCheck) tariffVipFreeCheck.checked = Boolean(t.vip_free_parking);
+    tariffStatusMsg.textContent =
+      `Aktif Tarife: ${t.grace_period_minutes} dk ücretsiz, `
+      + `${t.hourly_rate} ${t.currency}/saat, tavan ${t.daily_max_rate} ${t.currency}`;
+  } catch (_err) {}
+}
+
+async function loadParkingAnalytics() {
+  if (!isAdminUser() || !analyticsSummaryStrip || !analyticsChartBars) return;
+  try {
+    const resp = await fetch("/v1/parking/analytics", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const rep = await resp.json();
+    analyticsSummaryStrip.textContent =
+      `Giriş: ${rep.total_entries} | Çıkış: ${rep.total_exits} `
+      + `| Ortalama Süre: ${rep.average_duration_minutes} dk `
+      + `| Gelir: ${Number(rep.total_revenue || 0).toFixed(2)} ${rep.currency}`;
+    const hourly = Object.entries(rep.hourly_entries || {});
+    if (hourly.length === 0) {
+      analyticsChartBars.innerHTML = '<div class="meta">Henüz saatlik hareket verisi yok.</div>';
+      return;
+    }
+    const maxCount = Math.max(1, ...hourly.map(([, cnt]) => Number(cnt || 0)));
+    analyticsChartBars.innerHTML = hourly
+      .map(([hourLabel, count]) => {
+        const val = Number(count || 0);
+        const pct = Math.max(4, Math.round((val / maxCount) * 100));
+        return (
+          `<div class="analytics-bar-row">`
+          + `<span>${escapeHtml(hourLabel)}</span>`
+          + `<div class="analytics-bar-track"><div class="analytics-bar-fill" style="width:${pct}%"></div></div>`
+          + `<strong>${escapeHtml(val)} araç</strong>`
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
+if (saveTariffBtn) {
+  saveTariffBtn.addEventListener("click", async () => {
+    const payload = {
+      grace_period_minutes: Math.max(0, Number(tariffGraceInput ? tariffGraceInput.value : 15)),
+      hourly_rate: Math.max(0, Number(tariffHourlyInput ? tariffHourlyInput.value : 50)),
+      daily_max_rate: Math.max(0, Number(tariffDailyMaxInput ? tariffDailyMaxInput.value : 400)),
+      vip_free_parking: tariffVipFreeCheck ? Boolean(tariffVipFreeCheck.checked) : true,
+      currency: "TRY",
+    };
+    const resp = await fetch("/v1/parking/tariff", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(payload),
+    });
+    const data = await resp.json();
+    if (tariffStatusMsg) {
+      tariffStatusMsg.textContent = resp.ok
+        ? `Tarife güncellendi: ${data.hourly_rate} ${data.currency}/saat (tavan ${data.daily_max_rate})`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
+}
+
+if (refreshAnalyticsBtn) {
+  refreshAnalyticsBtn.addEventListener("click", loadParkingAnalytics);
+}
+
+if (downloadParkingCsvBtn) {
+  downloadParkingCsvBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/parking/report.csv", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const csvText = await resp.text();
+    const blob = new Blob([csvText], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "parking_report.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  });
 }
 
 if (openManualEntryBtn) {
@@ -2472,6 +2579,8 @@ function applyAuthenticatedUser(user) {
     loadActiveLearningQueue();
     loadRuntimeTelemetry();
     loadUsersList();
+    loadParkingTariff();
+    loadParkingAnalytics();
   } else {
     switchWorkspaceView("image", "scannerView", "imageTab", "Görsel Plaka Tarama");
   }

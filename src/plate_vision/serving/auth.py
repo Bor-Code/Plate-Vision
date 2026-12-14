@@ -533,6 +533,10 @@ def is_admin_only_path(path: str, method: str) -> bool:
     upper_method = method.upper()
     if clean_path == "/v1/watchlist/check" and upper_method == "POST":
         return False
+    if clean_path == "/v1/parking/tariff" and upper_method == "POST":
+        return True
+    if clean_path in ("/v1/parking/analytics", "/v1/parking/report.csv"):
+        return True
     admin_prefixes = (
         "/v1/auth/users",
         "/v1/info",

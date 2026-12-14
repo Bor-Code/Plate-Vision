@@ -289,6 +289,16 @@ class ParkingStatusResponse(BaseModel):
     closed_sessions: tuple[ParkingSession, ...]
 
 
+class ParkingTariffUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    grace_period_minutes: float = Field(default=15.0, ge=0.0)
+    hourly_rate: float = Field(default=50.0, ge=0.0)
+    daily_max_rate: float = Field(default=400.0, ge=0.0)
+    vip_free_parking: bool = Field(default=True)
+    currency: str = Field(default="TRY", min_length=3, max_length=3)
+
+
 class CorridorCheckpointEventRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -674,6 +684,7 @@ __all__ = [
     "LezInspectRequest",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
+    "ParkingTariffUpdateRequest",
     "PlateFormatValidateRequest",
     "PlateFormatValidateResponse",
     "PrivacyRedactRequest",

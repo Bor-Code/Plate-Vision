@@ -1,7 +1,10 @@
+import csv
+import io
 import math
 import sqlite3
 import threading
 from contextlib import closing
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 
@@ -48,6 +51,21 @@ class GateAccessDecision(BaseModel):
     open_barrier: bool
     reason: str
     session: ParkingSession | None = None
+
+
+class ParkingAnalyticsReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    total_entries: int = Field(ge=0)
+    total_exits: int = Field(ge=0)
+    active_count: int = Field(ge=0)
+    vip_sessions: int = Field(ge=0)
+    total_revenue: float = Field(ge=0.0)
+    average_duration_minutes: float = Field(ge=0.0)
+    average_fee: float = Field(ge=0.0)
+    currency: str = Field(min_length=3, max_length=3)
+    hourly_entries: dict[str, int]
+    daily_revenue: dict[str, float]
 
 
 class ParkingLotManager:
@@ -98,6 +116,17 @@ class ParkingLotManager:
                     "value_int INTEGER NOT NULL"
                     ");"
                 )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS parking_tariff_config ("
+                    "key TEXT PRIMARY KEY, "
+                    "payload_json TEXT NOT NULL"
+                    ");"
+                )
+                tariff_row = conn.execute(
+                    "SELECT payload_json FROM parking_tariff_config WHERE key = 'active';"
+                ).fetchone()
+                if tariff_row is not None:
+                    self.tariff = ParkingTariffConfig.model_validate_json(str(tariff_row[0]))
                 for row in conn.execute(
                     "SELECT plate_key, payload_json FROM parking_active_sessions;"
                 ).fetchall():
@@ -321,10 +350,189 @@ class ParkingLotManager:
         with self._lock:
             return tuple(self._closed_sessions)
 
+    def _persist_tariff(self, cfg: ParkingTariffConfig) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO parking_tariff_config (key, payload_json) "
+                    "VALUES ('active', ?);",
+                    (cfg.model_dump_json(),),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist parking tariff to {self.db_path}",
+                details={"path": str(self.db_path), "reason": str(exc)},
+            ) from exc
+
+    def update_tariff(self, new_tariff: ParkingTariffConfig) -> ParkingTariffConfig:
+        normalized = ParkingTariffConfig(
+            grace_period_minutes=new_tariff.grace_period_minutes,
+            hourly_rate=new_tariff.hourly_rate,
+            daily_max_rate=new_tariff.daily_max_rate,
+            vip_free_parking=new_tariff.vip_free_parking,
+            currency=new_tariff.currency.strip().upper(),
+        )
+        with self._lock:
+            self.tariff = normalized
+            self._persist_tariff(normalized)
+            return self.tariff
+
+    @staticmethod
+    def _in_range(
+        ts_ms: int,
+        since_epoch_ms: int | None,
+        until_epoch_ms: int | None,
+    ) -> bool:
+        if since_epoch_ms is not None and ts_ms < since_epoch_ms:
+            return False
+        return not (until_epoch_ms is not None and ts_ms > until_epoch_ms)
+
+    def _validate_window(
+        self,
+        since_epoch_ms: int | None,
+        until_epoch_ms: int | None,
+    ) -> None:
+        if since_epoch_ms is not None and since_epoch_ms < 0:
+            raise InvalidInputError(
+                "since_epoch_ms must be >= 0",
+                details={"since_epoch_ms": since_epoch_ms},
+            )
+        if until_epoch_ms is not None and until_epoch_ms < 0:
+            raise InvalidInputError(
+                "until_epoch_ms must be >= 0",
+                details={"until_epoch_ms": until_epoch_ms},
+            )
+        if (
+            since_epoch_ms is not None
+            and until_epoch_ms is not None
+            and until_epoch_ms < since_epoch_ms
+        ):
+            raise InvalidInputError(
+                "until_epoch_ms must be >= since_epoch_ms",
+                details={"since_epoch_ms": since_epoch_ms, "until_epoch_ms": until_epoch_ms},
+            )
+
+    def analytics_report(
+        self,
+        *,
+        since_epoch_ms: int | None = None,
+        until_epoch_ms: int | None = None,
+    ) -> ParkingAnalyticsReport:
+        self._validate_window(since_epoch_ms, until_epoch_ms)
+        with self._lock:
+            active_in_window = [
+                s
+                for s in self._active_sessions.values()
+                if self._in_range(s.entry_timestamp_ms, since_epoch_ms, until_epoch_ms)
+            ]
+            closed_in_window = [
+                s
+                for s in self._closed_sessions
+                if self._in_range(
+                    s.exit_timestamp_ms
+                    if s.exit_timestamp_ms is not None
+                    else s.entry_timestamp_ms,
+                    since_epoch_ms,
+                    until_epoch_ms,
+                )
+            ]
+            all_entries = [
+                s
+                for s in (*self._active_sessions.values(), *self._closed_sessions)
+                if self._in_range(s.entry_timestamp_ms, since_epoch_ms, until_epoch_ms)
+            ]
+            hourly_entries: dict[str, int] = {}
+            for s in all_entries:
+                dt = datetime.fromtimestamp(s.entry_timestamp_ms / 1000.0, tz=UTC)
+                bucket = f"{dt.hour:02d}:00"
+                hourly_entries[bucket] = hourly_entries.get(bucket, 0) + 1
+
+            daily_revenue: dict[str, float] = {}
+            for s in closed_in_window:
+                ts_ms = (
+                    s.exit_timestamp_ms if s.exit_timestamp_ms is not None else s.entry_timestamp_ms
+                )
+                day_key = datetime.fromtimestamp(ts_ms / 1000.0, tz=UTC).strftime("%Y-%m-%d")
+                daily_revenue[day_key] = round(daily_revenue.get(day_key, 0.0) + s.fee_amount, 2)
+
+            total_exits = len(closed_in_window)
+            total_rev = round(sum(s.fee_amount for s in closed_in_window), 2)
+            avg_dur = (
+                round(sum(s.duration_minutes for s in closed_in_window) / float(total_exits), 2)
+                if total_exits > 0
+                else 0.0
+            )
+            avg_fee = round(total_rev / float(total_exits), 2) if total_exits > 0 else 0.0
+            vip_count = sum(1 for s in all_entries if s.is_vip)
+
+            return ParkingAnalyticsReport(
+                total_entries=len(all_entries),
+                total_exits=total_exits,
+                active_count=len(active_in_window),
+                vip_sessions=vip_count,
+                total_revenue=total_rev,
+                average_duration_minutes=avg_dur,
+                average_fee=avg_fee,
+                currency=self.tariff.currency,
+                hourly_entries=dict(sorted(hourly_entries.items())),
+                daily_revenue=dict(sorted(daily_revenue.items())),
+            )
+
+    def export_sessions_csv(
+        self,
+        *,
+        since_epoch_ms: int | None = None,
+        until_epoch_ms: int | None = None,
+    ) -> str:
+        self._validate_window(since_epoch_ms, until_epoch_ms)
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(
+            [
+                "session_id",
+                "plate_text",
+                "country_code",
+                "is_active",
+                "is_vip",
+                "entry_timestamp_ms",
+                "exit_timestamp_ms",
+                "duration_minutes",
+                "fee_amount",
+                "currency",
+            ]
+        )
+        with self._lock:
+            sessions = sorted(
+                (*self._active_sessions.values(), *self._closed_sessions),
+                key=lambda item: (item.entry_timestamp_ms, item.session_id),
+            )
+            for s in sessions:
+                if not self._in_range(s.entry_timestamp_ms, since_epoch_ms, until_epoch_ms):
+                    continue
+                writer.writerow(
+                    [
+                        s.session_id,
+                        s.plate_text,
+                        s.country_code,
+                        s.is_active,
+                        s.is_vip,
+                        s.entry_timestamp_ms,
+                        "" if s.exit_timestamp_ms is None else s.exit_timestamp_ms,
+                        s.duration_minutes,
+                        s.fee_amount,
+                        s.currency,
+                    ]
+                )
+        return buf.getvalue()
+
 
 __all__ = [
     "GateAccessDecision",
     "GateDirection",
+    "ParkingAnalyticsReport",
     "ParkingLotManager",
     "ParkingSession",
     "ParkingTariffConfig",
