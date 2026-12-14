@@ -181,6 +181,9 @@ const analyticsSummaryStrip = document.getElementById("analyticsSummaryStrip");
 const analyticsChartBars = document.getElementById("analyticsChartBars");
 const refreshAnalyticsBtn = document.getElementById("refreshAnalyticsBtn");
 const downloadParkingCsvBtn = document.getElementById("downloadParkingCsvBtn");
+const alReviewedList = document.getElementById("alReviewedList");
+const alReviewMsg = document.getElementById("alReviewMsg");
+const exportReviewedBtn = document.getElementById("exportReviewedBtn");
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
@@ -2123,6 +2126,36 @@ detectCountryBtn.addEventListener("click", async () => {
     + ` (valid: ${data.is_valid_format})`
     : `Detect error: ${data.message || resp.status}`;
 });
+async function loadActiveLearningReviewed() {
+  if (!alReviewedList || !isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/active-learning/reviewed?limit=20", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const records = data.records || [];
+    if (records.length === 0) {
+      alReviewedList.textContent = "Henüz etiketlenmiş örnek yok.";
+      return;
+    }
+    alReviewedList.innerHTML = records
+      .slice()
+      .reverse()
+      .map((r) => {
+        const orig = escapeHtml(r.original_plate_text);
+        const corr = escapeHtml(r.corrected_plate_text);
+        const st = escapeHtml(r.status);
+        const cls = r.status === "rejected" ? "cat-blocklist" : "cat-allowlist";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${corr}</strong> (ham: ${orig}) <span class="cat-pill ${cls}">${st}</span></span>`
+          + `<span class="meta">${escapeHtml(r.country_code)}</span>`
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
 async function loadActiveLearningQueue() {
   try {
     const resp = await fetch("/v1/active-learning/queue?limit=10", { headers: getApiHeaders() });
@@ -2136,24 +2169,74 @@ async function loadActiveLearningQueue() {
     const candidates = data.candidates || [];
     if (candidates.length === 0) {
       alQueueList.textContent = "No hard examples queued.";
-      return;
+    } else {
+      alQueueList.innerHTML = candidates
+        .map((c) => {
+          const safeId = escapeHtml(c.sample_id || "");
+          const reasons = escapeHtml((c.reasons || []).join(", "));
+          const score = escapeHtml((c.priority_score || 0).toFixed(2));
+          const plateText = escapeHtml(c.plate_text || "");
+          const countryCode = escapeHtml(c.country_code || "TR");
+          return (
+            `<div class="audit-item">`
+            + `<span><strong>${plateText || "(empty)"}</strong> | ${countryCode} | ${reasons} <span class="badge">${score}</span></span>`
+            + `<div class="movement-actions">`
+            + `<input type="text" data-al-input="${safeId}" value="${plateText}" style="width: 120px;">`
+            + `<button type="button" class="mini-action-btn" data-al-status="approved" data-al-id="${safeId}">Onayla</button>`
+            + `<button type="button" class="mini-action-btn" data-al-status="corrected" data-al-id="${safeId}">Düzelt</button>`
+            + `<button type="button" class="mini-action-btn" data-al-status="rejected" data-al-id="${safeId}">Reddet</button>`
+            + `</div></div>`
+          );
+        })
+        .join("");
     }
-    alQueueList.innerHTML = candidates
-      .map((c) => {
-        const reasons = escapeHtml((c.reasons || []).join(", "));
-        const score = escapeHtml((c.priority_score || 0).toFixed(2));
-        const plateText = escapeHtml(c.plate_text || "(empty)");
-        const countryCode = escapeHtml(c.country_code || "");
-        return (
-          `<div class="audit-item"><span><strong>${plateText}</strong>`
-          + ` | ${countryCode} | ${reasons}</span>`
-          + `<span class="badge">${score}</span></div>`
-        );
-      })
-      .join("");
+    await loadActiveLearningReviewed();
   } catch (_err) {
     alQueueList.textContent = "Failed to load active learning queue.";
   }
+}
+
+if (alQueueList) {
+  alQueueList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-al-status]");
+    if (!btn) return;
+    const sampleId = btn.dataset.alId || "";
+    const status = btn.dataset.alStatus || "approved";
+    const inputEl = alQueueList.querySelector(`[data-al-input="${CSS.escape(sampleId)}"]`);
+    const correctedText = (inputEl ? inputEl.value : "").trim();
+    const resp = await fetch("/v1/active-learning/review", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        sample_id: sampleId,
+        status,
+        corrected_plate_text: correctedText || null,
+      }),
+    });
+    const data = await resp.json();
+    if (alReviewMsg) {
+      alReviewMsg.textContent = resp.ok
+        ? `Kaydedildi: ${data.corrected_plate_text} [${data.status}]`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    await loadActiveLearningQueue();
+  });
+}
+
+if (exportReviewedBtn) {
+  exportReviewedBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/active-learning/reviewed/export", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ output_path: "reviewed_labels.jsonl" }),
+    });
+    const data = await resp.json();
+    if (alReviewMsg) {
+      alReviewMsg.textContent = resp.ok
+        ? `Dışa aktarıldı (${data.exported_count} kayıt): ${data.output_path}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+  });
 }
 
 downloadServerCsvBtn.addEventListener("click", () => {

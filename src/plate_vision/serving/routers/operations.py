@@ -6,6 +6,7 @@ from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
 from plate_vision import __version__
+from plate_vision.data.active_learning import LabeledReviewRecord
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
 from plate_vision.evaluation.monitoring import DriftReport
 from plate_vision.evaluation.shadow import ShadowEvaluationSummary
@@ -24,6 +25,9 @@ from plate_vision.serving.schemas import (
     ActiveLearningExportRequest,
     ActiveLearningExportResponse,
     ActiveLearningQueueResponse,
+    ActiveLearningReviewedExportRequest,
+    ActiveLearningReviewedResponse,
+    ActiveLearningReviewRequest,
     AuditLogResponse,
     AuditPruneResponse,
     CacheClearResponse,
@@ -422,6 +426,49 @@ def build_operations_router(state: ServingState) -> APIRouter:
         cleared_count = state.active_learning_queue.clear()
         state.metrics.record_request("/v1/active-learning/queue", 200, 0.1)
         return ActiveLearningClearResponse(cleared_count=cleared_count)
+
+    @router.post("/v1/active-learning/review", response_model=LabeledReviewRecord)
+    async def active_learning_review(
+        payload: ActiveLearningReviewRequest,
+    ) -> LabeledReviewRecord:
+        record = state.active_learning_queue.review_candidate(
+            payload.sample_id,
+            status=payload.status,
+            corrected_plate_text=payload.corrected_plate_text,
+            country_code=payload.country_code,
+            reviewer_note=payload.reviewer_note,
+        )
+        state.metrics.record_request("/v1/active-learning/review", 200, 0.1)
+        return record
+
+    @router.get("/v1/active-learning/reviewed", response_model=ActiveLearningReviewedResponse)
+    async def active_learning_reviewed_list(
+        limit: int = 50,
+    ) -> ActiveLearningReviewedResponse:
+        records = state.active_learning_queue.reviewed_records(limit=limit)
+        state.metrics.record_request("/v1/active-learning/reviewed", 200, 0.1)
+        return ActiveLearningReviewedResponse(records=records, count=len(records))
+
+    @router.post(
+        "/v1/active-learning/reviewed/export",
+        response_model=ActiveLearningExportResponse,
+    )
+    async def active_learning_reviewed_export(
+        payload: ActiveLearningReviewedExportRequest,
+    ) -> ActiveLearningExportResponse:
+        safe_path = resolve_safe_export_path(
+            payload.output_path,
+            state.config.active_learning_export_dir,
+        )
+        written_path, exported_count = state.active_learning_queue.export_reviewed_manifest(
+            safe_path,
+            limit=payload.limit,
+        )
+        state.metrics.record_request("/v1/active-learning/reviewed/export", 200, 0.1)
+        return ActiveLearningExportResponse(
+            output_path=str(written_path),
+            exported_count=exported_count,
+        )
 
     @router.get("/v1/shadow/summary", response_model=ShadowEvaluationSummary)
     async def shadow_summary() -> ShadowEvaluationSummary:
