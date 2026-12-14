@@ -226,13 +226,27 @@ const tollPassageBtn = document.getElementById("tollPassageBtn");
 const refreshTollBtn = document.getElementById("refreshTollBtn");
 const tollResultMsg = document.getElementById("tollResultMsg");
 const tollSummaryStrip = document.getElementById("tollSummaryStrip");
+const whTestPlateInput = document.getElementById("whTestPlateInput");
+const whTestNoteInput = document.getElementById("whTestNoteInput");
+const sendTestWebhookBtn = document.getElementById("sendTestWebhookBtn");
+const replayWebhooksBtn = document.getElementById("replayWebhooksBtn");
+const refreshWebhooksBtn = document.getElementById("refreshWebhooksBtn");
+const whSummaryStrip = document.getElementById("whSummaryStrip");
+const whDeliveriesList = document.getElementById("whDeliveriesList");
+const tamperCamIdInput = document.getElementById("tamperCamIdInput");
+const tamperFileInput = document.getElementById("tamperFileInput");
+const tamperCalibrateCheck = document.getElementById("tamperCalibrateCheck");
+const checkTamperBtn = document.getElementById("checkTamperBtn");
+const refreshTamperBtn = document.getElementById("refreshTamperBtn");
+const tamperResultMsg = document.getElementById("tamperResultMsg");
+const tamperAlertsList = document.getElementById("tamperAlertsList");
 
 let soundAlertsEnabled = true;
 
 let selectedImageFile = null;
 let selectedVideoFile = null;
 let currentAuthUser = null;
-const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "active-learning", "tools"]);
+const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "health", "active-learning", "tools"]);
 let lastRedactedDataUrl = null;
 let lastDetectedPlate = null;
 let mediaStream = null;
@@ -409,6 +423,9 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadEnforcementPanel();
     } else if (targetView === "tollView") {
       loadTollSummary();
+    } else if (targetView === "healthMonitorView") {
+      loadWebhookDeliveries();
+      loadTamperAlerts();
     } else if (targetView === "activeLearningView") {
       loadActiveLearningQueue();
     } else if (targetView === "toolsView") {
@@ -3396,6 +3413,126 @@ if (tollPassageBtn) {
 }
 
 if (refreshTollBtn) refreshTollBtn.addEventListener("click", loadTollSummary);
+
+async function loadWebhookDeliveries() {
+  if (!isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/webhooks/deliveries?limit=20", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    if (whSummaryStrip) {
+      whSummaryStrip.textContent =
+        `Toplam: ${d.total_dispatched} | İletilen: ${d.delivered_count} | Dead-Letter: ${d.dead_letter_count}`;
+    }
+    if (whDeliveriesList) {
+      const items = d.deliveries || [];
+      whDeliveriesList.innerHTML = items.length === 0
+        ? '<div class="meta">Henüz webhook teslimatı yok.</div>'
+        : items.slice().reverse().map((rec) => {
+          const stCls = rec.delivered ? "cat-allowlist" : "cat-stolen";
+          const stTxt = rec.delivered ? "İletildi" : "Başarısız";
+          return (
+            `<div class="audit-item"><span><strong>${escapeHtml(rec.event_id)}</strong>`
+            + `<span class="cat-pill ${stCls}">${stTxt}</span></span>`
+            + `<span class="meta">HTTP ${escapeHtml(rec.status_code ?? "--")}</span></div>`
+          );
+        }).join("");
+    }
+  } catch (_err) {}
+}
+
+async function loadTamperAlerts() {
+  if (!isAdminUser() || !tamperAlertsList) return;
+  try {
+    const resp = await fetch("/v1/camera/tamper/alerts", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const alerts = data.alerted_cameras || [];
+    tamperAlertsList.innerHTML = alerts.length === 0
+      ? '<div class="meta">Alarmlı kamera yok.</div>'
+      : alerts.map((cam) => `<div class="audit-item"><strong>${escapeHtml(cam)}</strong><span class="cat-pill cat-stolen">SABOTAJ ALARMI</span></div>`).join("");
+  } catch (_err) {}
+}
+
+if (refreshWebhooksBtn) refreshWebhooksBtn.addEventListener("click", loadWebhookDeliveries);
+if (refreshTamperBtn) refreshTamperBtn.addEventListener("click", loadTamperAlerts);
+
+if (sendTestWebhookBtn) {
+  sendTestWebhookBtn.addEventListener("click", async () => {
+    const plate = (whTestPlateInput ? whTestPlateInput.value : "").trim() || "34TEST01";
+    const note = (whTestNoteInput ? whTestNoteInput.value : "").trim() || "ui_test";
+    const resp = await fetch("/v1/webhooks/test", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plate,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        note,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok && whSummaryStrip) {
+      whSummaryStrip.textContent = `Webhook Hatası: ${data.message || resp.status}`;
+    } else {
+      showToast("Webhook Gönderildi", `Durum: ${data.delivered ? "Başarılı" : "Dead-Letter"}`, data.delivered ? "ok" : "warn");
+    }
+    await loadWebhookDeliveries();
+  });
+}
+
+if (replayWebhooksBtn) {
+  replayWebhooksBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/webhooks/replay", {
+      method: "POST",
+      headers: getApiHeaders(),
+    });
+    const data = await resp.json();
+    if (!resp.ok && whSummaryStrip) {
+      whSummaryStrip.textContent = `Tekrar Deneme Hatası: ${data.message || resp.status}`;
+    } else {
+      showToast("Webhook Tekrar Denendi", `Başarılı: ${data.succeeded_count}/${data.replayed_count}`, "info");
+    }
+    await loadWebhookDeliveries();
+  });
+}
+
+if (checkTamperBtn) {
+  checkTamperBtn.addEventListener("click", async () => {
+    const camId = (tamperCamIdInput ? tamperCamIdInput.value : "").trim() || "gate-in-1";
+    const file = tamperFileInput && tamperFileInput.files ? tamperFileInput.files[0] : null;
+    if (!file) {
+      if (tamperResultMsg) tamperResultMsg.textContent = "Lütfen test için bir kamera görüntüsü seçin.";
+      return;
+    }
+    const dataUrl = await new Promise((resolve) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.readAsDataURL(file);
+    });
+    const b64 = String(dataUrl).split(",")[1];
+    const resp = await fetch("/v1/camera/tamper/check", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        camera_id: camId,
+        image_base64: b64,
+        mime_type: file.type || "image/png",
+        calibrate_reference: tamperCalibrateCheck ? Boolean(tamperCalibrateCheck.checked) : false,
+      }),
+    });
+    const data = await resp.json();
+    if (tamperResultMsg) {
+      tamperResultMsg.textContent = resp.ok
+        ? `[${data.camera_id}] Parlaklık: ${Number(data.mean_brightness).toFixed(1)}, Netlik: ${Number(data.sharpness_score).toFixed(1)} | Durum: ${data.is_compromised ? "BOZUK/SABOTAJ" : "SAĞLAM"}`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok && data.maintenance_alert_triggered) {
+      showToast("Kamera Bakım Alarmı", `${data.camera_id} sabotaj/karartma tespit edildi!`, "err");
+      playAlertBeep();
+    }
+    await loadTamperAlerts();
+  });
+}
 
 if (journeyRecordBtn) {
   journeyRecordBtn.addEventListener("click", async () => {
