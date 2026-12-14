@@ -31,9 +31,14 @@ from plate_vision.serving.schemas import (
     ParkingSubscriptionRemoveResponse,
     ParkingSubscriptionsResponse,
     ParkingTariffUpdateRequest,
+    ParkingZonesResponse,
+    ParkingZoneUpsertRequest,
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
+    VisitorPassCreateRequest,
+    VisitorPassesResponse,
+    VisitorPassRemoveResponse,
 )
 from plate_vision.serving.state import (
     ServingState,
@@ -63,6 +68,8 @@ from plate_vision.video.parking import (
     ParkingAnalyticsReport,
     ParkingSubscription,
     ParkingTariffConfig,
+    ParkingZone,
+    VisitorPass,
 )
 from plate_vision.video.tamper import FrameHealthAssessment
 from plate_vision.video.toll import TollAccount, TollCollectionSummary, TollTransaction
@@ -80,6 +87,7 @@ def build_domain_router(state: ServingState) -> APIRouter:
             payload.plate_text,
             country_code=payload.country_code,
             timestamp_ms=payload.timestamp_ms,
+            zone_id=payload.zone_id,
         )
         state.event_hub.publish(
             event_type="parking_entry",
@@ -207,6 +215,54 @@ def build_domain_router(state: ServingState) -> APIRouter:
         removed = state.parking.remove_subscription(plate_text, country_code=country_code)
         state.metrics.record_request("/v1/parking/subscriptions", 200, 0.1)
         return ParkingSubscriptionRemoveResponse(
+            plate_text=plate_text.strip().upper(),
+            country_code=country_code.strip().upper(),
+            removed=removed,
+        )
+
+    @router.get("/v1/parking/zones", response_model=ParkingZonesResponse)
+    async def parking_list_zones() -> ParkingZonesResponse:
+        zones = state.parking.list_zones()
+        state.metrics.record_request("/v1/parking/zones", 200, 0.1)
+        return ParkingZonesResponse(zones=zones, count=len(zones))
+
+    @router.post("/v1/parking/zones", response_model=ParkingZone)
+    async def parking_upsert_zone(payload: ParkingZoneUpsertRequest) -> ParkingZone:
+        zone = state.parking.upsert_zone(
+            payload.zone_id,
+            name=payload.name,
+            capacity=payload.capacity,
+        )
+        state.metrics.record_request("/v1/parking/zones", 200, 0.1)
+        return zone
+
+    @router.get("/v1/parking/visitors", response_model=VisitorPassesResponse)
+    async def parking_list_visitors() -> VisitorPassesResponse:
+        visitors = state.parking.list_visitor_passes()
+        state.metrics.record_request("/v1/parking/visitors", 200, 0.1)
+        return VisitorPassesResponse(visitors=visitors, count=len(visitors))
+
+    @router.post("/v1/parking/visitors", response_model=VisitorPass)
+    async def parking_create_visitor(payload: VisitorPassCreateRequest) -> VisitorPass:
+        vpass = state.parking.register_visitor_pass(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            guest_name=payload.guest_name,
+            zone_id=payload.zone_id,
+            valid_until_epoch_ms=payload.valid_until_epoch_ms,
+            free_minutes=payload.free_minutes,
+        )
+        state.metrics.record_request("/v1/parking/visitors", 200, 0.1)
+        return vpass
+
+    @router.delete("/v1/parking/visitors", response_model=VisitorPassRemoveResponse)
+    async def parking_remove_visitor(
+        plate_text: str,
+        country_code: str = "TR",
+    ) -> VisitorPassRemoveResponse:
+        removed = state.parking.remove_visitor_pass(plate_text, country_code=country_code)
+        state.metrics.record_request("/v1/parking/visitors", 200, 0.1)
+        return VisitorPassRemoveResponse(
             plate_text=plate_text.strip().upper(),
             country_code=country_code.strip().upper(),
             removed=removed,

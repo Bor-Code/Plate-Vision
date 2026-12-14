@@ -23,7 +23,7 @@ from plate_vision.video.cameras import (
 )
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
-from plate_vision.video.parking import ParkingSession, ParkingSubscription
+from plate_vision.video.parking import ParkingSession, ParkingSubscription, ParkingZone, VisitorPass
 from plate_vision.video.processor import VideoStreamSummary
 from plate_vision.video.toll import VehicleTollClass
 
@@ -282,6 +282,7 @@ class ParkingGateEventRequest(BaseModel):
     plate_text: str = Field(min_length=1)
     country_code: str = Field(default="TR", min_length=2)
     timestamp_ms: int = Field(ge=0)
+    zone_id: str | None = None
 
 
 class ParkingStatusResponse(BaseModel):
@@ -323,6 +324,47 @@ class ParkingSubscriptionsResponse(BaseModel):
 
 
 class ParkingSubscriptionRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str
+    country_code: str
+    removed: bool
+
+
+class ParkingZoneUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zone_id: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    capacity: int = Field(ge=1)
+
+
+class ParkingZonesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    zones: tuple[ParkingZone, ...]
+    count: int = Field(ge=0)
+
+
+class VisitorPassCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2)
+    country_code: str = Field(default="TR", min_length=2)
+    guest_name: str = ""
+    zone_id: str = "MAIN"
+    valid_until_epoch_ms: int = Field(ge=0)
+    free_minutes: float = Field(default=120.0, ge=0.0)
+
+
+class VisitorPassesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    visitors: tuple[VisitorPass, ...]
+    count: int = Field(ge=0)
+
+
+class VisitorPassRemoveResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     plate_text: str
@@ -762,6 +804,8 @@ __all__ = [
     "ParkingSubscriptionRemoveResponse",
     "ParkingSubscriptionsResponse",
     "ParkingTariffUpdateRequest",
+    "ParkingZoneUpsertRequest",
+    "ParkingZonesResponse",
     "PlateFormatValidateRequest",
     "PlateFormatValidateResponse",
     "PrivacyRedactRequest",
@@ -779,6 +823,9 @@ __all__ = [
     "VideoAnalyticsPredictRequest",
     "VideoAnalyticsPredictResponse",
     "VideoPredictRequest",
+    "VisitorPassCreateRequest",
+    "VisitorPassRemoveResponse",
+    "VisitorPassesResponse",
     "WatchlistBulkCreateRequest",
     "WatchlistCheckRequest",
     "WatchlistCheckResponse",

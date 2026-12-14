@@ -2105,6 +2105,24 @@ pre {
   font-size: 0.78rem;
 }
 
+.zone-bar-row {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 82px;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.78rem;
+}
+
+html[data-theme="dark"] .receipt-card {
+  background: #111827;
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .receipt-pre {
+  background: #1e293b;
+  color: #e2e8f0;
+}
+
 @media print {
   body * { visibility: hidden; }
   #receiptModal, #receiptModal * { visibility: visible; }
@@ -2123,6 +2141,15 @@ pre {
   }
   .mobile-menu-btn {
     display: inline-flex;
+  }
+  .topbar-right {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .view-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
   }
   .modules-grid,
   .cameras-grid { grid-template-columns: 1fr; }
