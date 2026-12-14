@@ -32,6 +32,8 @@ WORKDIR /app
 
 COPY --from=builder --chown=appuser:appgroup /build/.venv /app/.venv
 COPY --chown=appuser:appgroup configs/ /app/configs/
+RUN mkdir -p /app/data /home/appuser/.cache && \
+    chown -R appuser:appgroup /app/data /home/appuser/.cache
 
 USER appuser
 
