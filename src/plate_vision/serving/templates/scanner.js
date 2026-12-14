@@ -288,6 +288,17 @@ const videoAnalyticsStrip = document.getElementById("videoAnalyticsStrip");
 const liveStreamStatusPill = document.getElementById("liveStreamStatusPill");
 const desktopNotifyBtn = document.getElementById("desktopNotifyBtn");
 const liveEventFeedStrip = document.getElementById("liveEventFeedStrip");
+const langToggleBtn = document.getElementById("langToggleBtn");
+const changeMyPwdBtn = document.getElementById("changeMyPwdBtn");
+const changePasswordModal = document.getElementById("changePasswordModal");
+const currentPwdInput = document.getElementById("currentPwdInput");
+const newSelfPwdInput = document.getElementById("newSelfPwdInput");
+const selfPwdMsg = document.getElementById("selfPwdMsg");
+const submitSelfPwdBtn = document.getElementById("submitSelfPwdBtn");
+const closePwdModalBtn = document.getElementById("closePwdModalBtn");
+const adminResetUserInput = document.getElementById("adminResetUserInput");
+const adminResetPwdInput = document.getElementById("adminResetPwdInput");
+const adminResetPwdBtn = document.getElementById("adminResetPwdBtn");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -2882,6 +2893,7 @@ function lockAuthOverlay(errMsg) {
   if (appShell) appShell.classList.add("auth-locked");
   if (authLoginOverlay) authLoginOverlay.classList.remove("hidden");
   if (logoutBtn) logoutBtn.classList.add("hidden");
+  if (changeMyPwdBtn) changeMyPwdBtn.classList.add("hidden");
   if (userRoleBadge) userRoleBadge.classList.add("hidden");
   if (operatorAvatar) operatorAvatar.textContent = "??";
   if (operatorNameLabel) operatorNameLabel.textContent = "Oturum Bekleniyor";
@@ -2915,6 +2927,7 @@ function applyAuthenticatedUser(user) {
     userRoleBadge.className = `user-role-chip ${adminFlag ? "user-role-admin" : "user-role-operator"}`;
   }
   if (logoutBtn) logoutBtn.classList.remove("hidden");
+  if (changeMyPwdBtn) changeMyPwdBtn.classList.remove("hidden");
   if (authLoginOverlay) authLoginOverlay.classList.add("hidden");
   if (appShell) appShell.classList.remove("auth-locked");
 
@@ -4312,6 +4325,139 @@ try {
 } catch (_err) {}
 
 updateLiveDateBadge();
+
+const I18N_DICT = {
+  tr: {
+    login_subtitle: "Devam etmek için rolünüzle giriş yapın",
+    login_username: "Kullanıcı Adı",
+    login_password: "Şifre",
+    login_submit: "Giriş Yap",
+    nav_dashboard: "Yönetim Paneli",
+    nav_image: "Görsel Tarama",
+    nav_video: "Kamera & Video Takip",
+    nav_camera: "Webcam Kapısı",
+    nav_parking: "İçerideki Araçlar",
+    nav_cameras: "Çoklu Kamera & Bariyer",
+    nav_corridor: "Rota & Hız Koridoru",
+    nav_fleet_lez: "Filo & LEZ",
+    btn_change_pwd: "Şifre",
+    btn_logout: "Çıkış Yap",
+    pwd_modal_title: "Şifre Değiştir",
+    pwd_save_btn: "Güncelle",
+    btn_close: "Kapat",
+  },
+  en: {
+    login_subtitle: "Sign in with your role to continue",
+    login_username: "Username",
+    login_password: "Password",
+    login_submit: "Sign In",
+    nav_dashboard: "Dashboard",
+    nav_image: "Image Scan",
+    nav_video: "Camera & Video",
+    nav_camera: "Webcam Gate",
+    nav_parking: "Active Vehicles",
+    nav_cameras: "Multi-Camera",
+    nav_corridor: "Journey & Corridor",
+    nav_fleet_lez: "Fleet & LEZ",
+    btn_change_pwd: "Password",
+    btn_logout: "Sign Out",
+    pwd_modal_title: "Change Password",
+    pwd_save_btn: "Update",
+    btn_close: "Close",
+  },
+};
+
+function applyLanguagePreference(lang) {
+  const normalized = lang === "en" ? "en" : "tr";
+  const dict = I18N_DICT[normalized] || I18N_DICT.tr;
+  document.documentElement.lang = normalized;
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key && dict[key]) {
+      el.textContent = dict[key];
+    }
+  });
+  if (langToggleBtn) {
+    langToggleBtn.textContent = normalized === "en" ? "TR" : "EN";
+  }
+  try {
+    if (window.localStorage) window.localStorage.setItem("pv_lang", normalized);
+  } catch (_err) {}
+}
+
+if (langToggleBtn) {
+  langToggleBtn.addEventListener("click", () => {
+    const nextLang = document.documentElement.lang === "en" ? "tr" : "en";
+    applyLanguagePreference(nextLang);
+  });
+}
+
+if (changeMyPwdBtn) {
+  changeMyPwdBtn.addEventListener("click", () => {
+    if (currentPwdInput) currentPwdInput.value = "";
+    if (newSelfPwdInput) newSelfPwdInput.value = "";
+    if (selfPwdMsg) selfPwdMsg.textContent = "Mevcut şifrenizi doğrulayarak yeni şifre belirleyin.";
+    if (changePasswordModal) changePasswordModal.classList.remove("hidden");
+  });
+}
+
+if (closePwdModalBtn) {
+  closePwdModalBtn.addEventListener("click", () => {
+    if (changePasswordModal) changePasswordModal.classList.add("hidden");
+  });
+}
+
+if (submitSelfPwdBtn) {
+  submitSelfPwdBtn.addEventListener("click", async () => {
+    const curPwd = currentPwdInput ? currentPwdInput.value : "";
+    const newPwd = newSelfPwdInput ? newSelfPwdInput.value : "";
+    if (!curPwd || newPwd.length < 4) {
+      if (selfPwdMsg) selfPwdMsg.textContent = "Mevcut şifreyi ve en az 4 karakterli yeni şifreyi girin.";
+      return;
+    }
+    const resp = await fetch("/v1/auth/me/password", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ current_password: curPwd, new_password: newPwd }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (selfPwdMsg) selfPwdMsg.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    if (changePasswordModal) changePasswordModal.classList.add("hidden");
+    showToast("Şifre Güncellendi", `${data.username} şifresi değiştirildi`, "ok");
+  });
+}
+
+if (adminResetPwdBtn) {
+  adminResetPwdBtn.addEventListener("click", async () => {
+    const targetUser = (adminResetUserInput ? adminResetUserInput.value : "").trim();
+    const newPwd = adminResetPwdInput ? adminResetPwdInput.value : "";
+    if (!targetUser || newPwd.length < 4) {
+      if (userMgmtMsg) userMgmtMsg.textContent = "Kullanıcı adı ve en az 4 karakterli şifre girin.";
+      return;
+    }
+    const resp = await fetch(`/v1/auth/users/${encodeURIComponent(targetUser)}/password`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ new_password: newPwd }),
+    });
+    const data = await resp.json();
+    if (userMgmtMsg) {
+      userMgmtMsg.textContent = resp.ok
+        ? `${data.username} şifresi sıfırlandı.`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok && adminResetPwdInput) adminResetPwdInput.value = "";
+  });
+}
+
+try {
+  if (window.localStorage) {
+    applyLanguagePreference(window.localStorage.getItem("pv_lang") || "tr");
+  }
+} catch (_err) {}
 setInterval(updateLiveDateBadge, 30000);
 checkReadiness();
 bootstrapAuthSession();

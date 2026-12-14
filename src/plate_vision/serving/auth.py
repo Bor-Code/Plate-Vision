@@ -486,6 +486,38 @@ class SessionManager:
             self._persist_user(stored)
             return stored.to_record()
 
+    def verify_and_change_password(
+        self,
+        username: str,
+        *,
+        current_password: str,
+        new_password: str,
+    ) -> AuthUserRecord:
+        clean = username.strip()
+        if len(new_password) < 4:
+            raise InvalidInputError("new_password must be at least 4 characters")
+        with self._lock:
+            stored = self._users.get(clean)
+            if stored is None:
+                raise InvalidInputError(
+                    f"Unknown user: {clean}",
+                    details={"username": clean},
+                )
+            if not _verify_password(
+                current_password,
+                salt_hex=stored.salt_hex,
+                password_hash=stored.password_hash,
+            ):
+                raise InvalidInputError(
+                    "Current password is incorrect",
+                    details={"username": clean},
+                )
+            salt_hex, pwd_hash = _hash_password(new_password)
+            stored.salt_hex = salt_hex
+            stored.password_hash = pwd_hash
+            self._persist_user(stored)
+            return stored.to_record()
+
     def delete_user(self, username: str) -> bool:
         clean = username.strip()
         with self._lock:
