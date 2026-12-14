@@ -140,6 +140,8 @@ __STYLES__
           <span id="liveDateBadge" class="header-chip">--</span>
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
+          <button id="soundToggleBtn" type="button" class="secondary header-tool-btn" title="Alarm Sesi">Ses: Açık</button>
+          <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
           <button id="logoutBtn" type="button" class="secondary logout-btn hidden">Çıkış Yap</button>
           <button id="fullscreenBtn" type="button" class="icon-square-btn" title="Tam ekran" aria-label="Tam ekran">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
@@ -845,6 +847,8 @@ __STYLES__
       </main>
     </div>
   </div>
+
+  <div id="toastContainer" class="toast-stack" aria-live="polite"></div>
 
   <script>
 __SCRIPT__
