@@ -315,6 +315,13 @@ const addVisitorBtn = document.getElementById("addVisitorBtn");
 const refreshVisitorsBtn = document.getElementById("refreshVisitorsBtn");
 const visitorStatusMsg = document.getElementById("visitorStatusMsg");
 const visitorsList = document.getElementById("visitorsList");
+const globalPlateSearchBtn = document.getElementById("globalPlateSearchBtn");
+const vehicleProfileModal = document.getElementById("vehicleProfileModal");
+const vehicleProfilePlateInput = document.getElementById("vehicleProfilePlateInput");
+const vehicleProfileSearchBtn = document.getElementById("vehicleProfileSearchBtn");
+const vehicleProfileBody = document.getElementById("vehicleProfileBody");
+const printVehicleProfileBtn = document.getElementById("printVehicleProfileBtn");
+const closeVehicleProfileBtn = document.getElementById("closeVehicleProfileBtn");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -4625,11 +4632,118 @@ if (visitorsList) {
 }
 
 document.addEventListener("keydown", (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    if (vehicleProfileModal && currentAuthUser) {
+      vehicleProfileModal.classList.remove("hidden");
+      if (vehicleProfilePlateInput) vehicleProfilePlateInput.focus();
+    }
+    return;
+  }
   if (event.key !== "Escape") return;
   closeMobileSidebar();
   if (receiptModal) receiptModal.classList.add("hidden");
   if (changePasswordModal) changePasswordModal.classList.add("hidden");
+  if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
 });
+
+async function runVehicleProfileLookup(plateText) {
+  if (!vehicleProfileBody) return;
+  const clean = String(plateText || "").trim();
+  if (clean.length < 2) {
+    vehicleProfileBody.textContent = "Lütfen en az 2 karakterli bir plaka girin.";
+    return;
+  }
+  vehicleProfileBody.textContent = "Sorgulanıyor...";
+  const country = countrySelect ? (countrySelect.value || "TR") : "TR";
+  try {
+    const resp = await fetch(
+      `/v1/vehicles/${encodeURIComponent(clean)}/profile?country_code=${encodeURIComponent(country)}`,
+      { headers: getApiHeaders() }
+    );
+    const data = await resp.json();
+    if (!resp.ok) {
+      vehicleProfileBody.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    const wlText = (data.watchlist_matches || []).length
+      ? data.watchlist_matches.map((m) => `${m.entry.plate_text} [${m.entry.category}]`).join(", ")
+      : "Yok";
+    const activeText = data.active_parking
+      ? `İçeride (${data.active_parking.zone_id})`
+      : "Dışarıda";
+    const subText = data.subscription
+      ? `${data.subscription.plan_name} (${data.subscription.holder_name || "-"})`
+      : "Yok";
+    const visText = data.visitor_pass
+      ? `${data.visitor_pass.guest_name || "Misafir"} (${data.visitor_pass.free_minutes} dk)`
+      : "Yok";
+    const tollText = data.toll_account
+      ? `${Number(data.toll_account.balance).toFixed(2)} TRY (${data.toll_account.vehicle_class})`
+      : "Hesap Yok";
+    const ticketsHtml = (data.enforcement_tickets || []).length
+      ? data.enforcement_tickets
+          .map((t) => `<div class="audit-item"><strong>${escapeHtml(t.violation_type)}</strong><span>${escapeHtml(t.fine_amount)} ${escapeHtml(t.currency)}</span></div>`)
+          .join("")
+      : '<div class="meta">Kesilmiş ihlal cezası yok.</div>';
+    const auditHtml = (data.recent_audit || []).length
+      ? data.recent_audit
+          .slice(0, 8)
+          .map((a) => `<div class="audit-item"><span>${escapeHtml((a.plate_texts || []).join(", ") || "-")}</span><span class="badge">${escapeHtml(new Date(a.timestamp_epoch_ms).toLocaleTimeString("tr-TR"))}</span></div>`)
+          .join("")
+      : '<div class="meta">Yakın tarama kaydı yok.</div>';
+    vehicleProfileBody.innerHTML =
+      `<div class="audit-item"><strong>Plaka / Ülke</strong><span>${escapeHtml(data.plate_text)} (${escapeHtml(data.country_code)})</span></div>`
+      + `<div class="audit-item"><strong>Otopark Durumu</strong><span>${escapeHtml(activeText)} &middot; Geçmiş: ${escapeHtml(data.closed_parking_count)} çıkış (${Number(data.total_parking_spent || 0).toFixed(2)} TRY)</span></div>`
+      + `<div class="audit-item"><strong>Watchlist</strong><span>${escapeHtml(wlText)}</span></div>`
+      + `<div class="audit-item"><strong>Abonelik / Misafir</strong><span>Abone: ${escapeHtml(subText)} | Misafir: ${escapeHtml(visText)}</span></div>`
+      + `<div class="audit-item"><strong>HGS / Gişe Hesabı</strong><span>${escapeHtml(tollText)}</span></div>`
+      + `<div class="audit-item"><strong>Kamera Rotası</strong><span>${escapeHtml(data.journey_sightings_count)} görülme: ${escapeHtml((data.visited_camera_ids || []).join(" -> ") || "-")}</span></div>`
+      + `<div style="margin-top:8px;"><strong>İhlal Cezaları (${(data.enforcement_tickets || []).length})</strong>${ticketsHtml}</div>`
+      + `<div style="margin-top:8px;"><strong>Son Taramalar</strong>${auditHtml}</div>`;
+  } catch (_err) {
+    vehicleProfileBody.textContent = "Araç profili alınamadı.";
+  }
+}
+
+if (globalPlateSearchBtn) {
+  globalPlateSearchBtn.addEventListener("click", () => {
+    if (vehicleProfileModal) vehicleProfileModal.classList.remove("hidden");
+    if (vehicleProfilePlateInput) {
+      if (lastDetectedPlate && lastDetectedPlate.plate_text && !vehicleProfilePlateInput.value) {
+        vehicleProfilePlateInput.value = lastDetectedPlate.plate_text;
+      }
+      vehicleProfilePlateInput.focus();
+    }
+  });
+}
+
+if (vehicleProfileSearchBtn) {
+  vehicleProfileSearchBtn.addEventListener("click", () => {
+    runVehicleProfileLookup(vehicleProfilePlateInput ? vehicleProfilePlateInput.value : "");
+  });
+}
+
+if (vehicleProfilePlateInput) {
+  vehicleProfilePlateInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      runVehicleProfileLookup(vehicleProfilePlateInput.value);
+    }
+  });
+}
+
+if (printVehicleProfileBtn) {
+  printVehicleProfileBtn.addEventListener("click", () => {
+    if (window.print) window.print();
+  });
+}
+
+if (closeVehicleProfileBtn) {
+  closeVehicleProfileBtn.addEventListener("click", () => {
+    if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
+  });
+}
 
 setInterval(updateLiveDateBadge, 30000);
 checkReadiness();

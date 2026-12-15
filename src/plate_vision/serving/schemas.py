@@ -25,7 +25,7 @@ from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, 
 from plate_vision.video.fleet import TerminalZoneType
 from plate_vision.video.parking import ParkingSession, ParkingSubscription, ParkingZone, VisitorPass
 from plate_vision.video.processor import VideoStreamSummary
-from plate_vision.video.toll import VehicleTollClass
+from plate_vision.video.toll import TollAccount, VehicleTollClass
 
 
 class SinglePredictRequest(BaseModel):
@@ -747,6 +747,24 @@ class RealtimeEventsResponse(BaseModel):
     last_event_id: int = Field(ge=0)
 
 
+class VehicleProfileResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str
+    country_code: str
+    watchlist_matches: tuple[WatchlistMatch, ...]
+    active_parking: ParkingSession | None = None
+    closed_parking_count: int = Field(ge=0)
+    total_parking_spent: float = Field(ge=0.0)
+    subscription: ParkingSubscription | None = None
+    visitor_pass: VisitorPass | None = None
+    toll_account: TollAccount | None = None
+    enforcement_tickets: tuple[TrafficViolationTicket, ...]
+    journey_sightings_count: int = Field(ge=0)
+    visited_camera_ids: tuple[str, ...]
+    recent_audit: tuple[PredictionAuditRecord, ...]
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -820,6 +838,7 @@ __all__ = [
     "TollAccountRegisterRequest",
     "TollPassageRequest",
     "TollTopUpRequest",
+    "VehicleProfileResponse",
     "VideoAnalyticsPredictRequest",
     "VideoAnalyticsPredictResponse",
     "VideoPredictRequest",

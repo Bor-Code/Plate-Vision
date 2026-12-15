@@ -2113,6 +2113,12 @@ pre {
   font-size: 0.78rem;
 }
 
+.profile-modal-card {
+  max-width: 640px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
 html[data-theme="dark"] .receipt-card {
   background: #111827;
   color: #f1f5f9;
@@ -2125,8 +2131,10 @@ html[data-theme="dark"] .receipt-pre {
 
 @media print {
   body * { visibility: hidden; }
-  #receiptModal, #receiptModal * { visibility: visible; }
+  #receiptModal:not(.hidden), #receiptModal:not(.hidden) * { visibility: visible; }
   #receiptModal { position: static; background: none; }
+  #vehicleProfileModal:not(.hidden), #vehicleProfileModal:not(.hidden) * { visibility: visible; }
+  #vehicleProfileModal { position: static; background: none; }
 }
 
 @media (max-width: 900px) {
