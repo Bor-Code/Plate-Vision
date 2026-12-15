@@ -14,6 +14,11 @@ from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictio
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.events import RealtimeEvent
+from plate_vision.serving.gate_bridge import (
+    GateBridgeConfig,
+    GateRelayDispatchRecord,
+    LedDisplayState,
+)
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
@@ -838,6 +843,31 @@ class AnomalyEvaluateResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class GateHardwareConfigRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    relay_url: str | None = None
+    dry_run: bool = True
+    pulse_duration_ms: int = Field(default=1500, ge=100, le=30000)
+    timeout_seconds: float = Field(default=3.0, gt=0.0, le=30.0)
+
+
+class GateHardwarePulseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    line_1: str = "MANUEL ACILIS"
+    line_2: str = "IYI YOLCULUKLAR"
+
+
+class GateHardwareStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    config: GateBridgeConfig
+    led: LedDisplayState
+    history: tuple[GateRelayDispatchRecord, ...]
+    history_count: int = Field(ge=0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -891,6 +921,9 @@ __all__ = [
     "EnforcementTicketsResponse",
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
+    "GateHardwareConfigRequest",
+    "GateHardwarePulseRequest",
+    "GateHardwareStatusResponse",
     "HealthStatusResponse",
     "ImageQualityAssessRequest",
     "JourneyQueryRequest",

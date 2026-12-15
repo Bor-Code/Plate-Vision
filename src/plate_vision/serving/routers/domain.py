@@ -7,6 +7,7 @@ from starlette.concurrency import run_in_threadpool
 
 from plate_vision.data.profiles import get_country_profile
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
+from plate_vision.serving.gate_bridge import GateBridgeConfig, GateRelayDispatchRecord
 from plate_vision.serving.schemas import (
     CameraFrameScanRequest,
     CameraFrameScanResponse,
@@ -26,6 +27,9 @@ from plate_vision.serving.schemas import (
     EnforcementTicketsResponse,
     FleetCheckInRequest,
     FleetCheckOutRequest,
+    GateHardwareConfigRequest,
+    GateHardwarePulseRequest,
+    GateHardwareStatusResponse,
     JourneyQueryRequest,
     LezInspectRequest,
     ParkingGateEventRequest,
@@ -99,6 +103,11 @@ def build_domain_router(state: ServingState) -> APIRouter:
             timestamp_ms=payload.timestamp_ms,
             zone_id=payload.zone_id,
         )
+        state.gate_bridge.dispatch_decision(
+            decision,
+            direction="entry",
+            plate_text=payload.plate_text,
+        )
         state.event_hub.publish(
             event_type="parking_entry",
             plate_text=decision.session.plate_text if decision.session else payload.plate_text,
@@ -119,6 +128,11 @@ def build_domain_router(state: ServingState) -> APIRouter:
             payload.plate_text,
             country_code=payload.country_code,
             timestamp_ms=payload.timestamp_ms,
+        )
+        state.gate_bridge.dispatch_decision(
+            decision,
+            direction="exit",
+            plate_text=payload.plate_text,
         )
         state.event_hub.publish(
             event_type="parking_exit",
@@ -600,6 +614,12 @@ def build_domain_router(state: ServingState) -> APIRouter:
             watchlist=state.watchlist,
             country_code=payload.country_code,
         )
+        if result.parking_decision is not None:
+            state.gate_bridge.dispatch_decision(
+                result.parking_decision,
+                direction=result.gate_direction,
+                plate_text=result.plate_text,
+            )
         state.event_hub.publish(
             event_type="camera_trigger",
             plate_text=result.plate_text,
@@ -793,6 +813,51 @@ def build_domain_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/shifts/{shift_id}/close", 200, 0.1)
         return report
+
+    @router.get("/v1/gate/hardware/status", response_model=GateHardwareStatusResponse)
+    async def gate_hardware_status(limit: int = 20) -> GateHardwareStatusResponse:
+        if limit < 1:
+            raise InvalidInputError("limit must be >= 1", details={"limit": limit})
+        hist = state.gate_bridge.history(limit=limit)
+        state.metrics.record_request("/v1/gate/hardware/status", 200, 0.1)
+        return GateHardwareStatusResponse(
+            config=state.gate_bridge.get_config(),
+            led=state.gate_bridge.current_display(),
+            history=hist,
+            history_count=len(hist),
+        )
+
+    @router.post("/v1/gate/hardware/config", response_model=GateBridgeConfig)
+    async def gate_hardware_update_config(
+        payload: GateHardwareConfigRequest,
+    ) -> GateBridgeConfig:
+        updated = state.gate_bridge.update_config(
+            GateBridgeConfig(
+                relay_url=payload.relay_url,
+                dry_run=payload.dry_run,
+                pulse_duration_ms=payload.pulse_duration_ms,
+                timeout_seconds=payload.timeout_seconds,
+            )
+        )
+        state.metrics.record_request("/v1/gate/hardware/config", 200, 0.1)
+        return updated
+
+    @router.post("/v1/gate/hardware/pulse", response_model=GateRelayDispatchRecord)
+    async def gate_hardware_manual_pulse(
+        payload: GateHardwarePulseRequest,
+    ) -> GateRelayDispatchRecord:
+        record = await run_in_threadpool(
+            state.gate_bridge.manual_pulse,
+            line_1=payload.line_1,
+            line_2=payload.line_2,
+        )
+        state.event_hub.publish(
+            event_type="gate_pulse",
+            summary=f"Gate pulse: {record.led.line_1} / {record.led.line_2}",
+            severity="ok" if record.delivered else "warn",
+        )
+        state.metrics.record_request("/v1/gate/hardware/pulse", 200, 0.1)
+        return record
 
     return router
 
