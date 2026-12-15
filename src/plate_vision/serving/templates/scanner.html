@@ -998,6 +998,27 @@ __STYLES__
                 <div id="tamperAlertsList" class="scroll-list meta" style="max-height: 200px;">Alarmlı kamera yok.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Akıllı Anomali Kuralları (Overstay / Gece / Sık Geçiş)</h3>
+                <button id="evalAnomRulesBtn" type="button" class="primary">Kuralları Değerlendir</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="anomRuleIdInput" type="text" placeholder="Kural ID (örn. overstay_24h)" value="overstay_24h">
+                  <select id="anomRuleTypeSelect">
+                    <option value="overstay" selected>overstay (Uzun Süre Kalma)</option>
+                    <option value="night_entry">night_entry (Gece Girişi)</option>
+                    <option value="rapid_reentry">rapid_reentry (Sık Giriş-Çıkış)</option>
+                  </select>
+                  <input id="anomThresholdInput" type="number" min="1" value="1440" placeholder="Eşik (dk)">
+                  <button id="addAnomRuleBtn" type="button" class="secondary">Kural Ekle</button>
+                </div>
+                <div id="anomRulesList" class="scroll-list meta" style="max-height: 150px; margin-bottom: 8px;">Henüz anomali kuralı yok.</div>
+                <div id="anomAlertsList" class="scroll-list meta" style="max-height: 160px;">Henüz tetiklenen anomali uyarısı yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 

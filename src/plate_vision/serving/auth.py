@@ -576,6 +576,7 @@ def is_admin_only_path(path: str, method: str) -> bool:
     if clean_path in ("/v1/parking/analytics", "/v1/parking/report.csv"):
         return True
     admin_prefixes = (
+        "/v1/alerts",
         "/v1/auth/users",
         "/v1/info",
         "/v1/audit",
