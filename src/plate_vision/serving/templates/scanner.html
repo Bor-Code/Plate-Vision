@@ -749,6 +749,29 @@ __STYLES__
                 <div id="shiftsList" class="scroll-list meta" style="max-height: 220px;">Henüz vardiya kaydı yok.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Canlı Kapı LED Ekran &amp; Bariyer Rölesi</h3>
+                <button id="gatePulseBtn" type="button" class="primary">Manuel Röle Tetikle (Aç)</button>
+              </div>
+              <div class="card-body">
+                <div id="ledDisplayPanel" class="led-board led-amber">
+                  <div id="ledBoardLine1" class="led-line-main">PLATE-VISION KAPISI</div>
+                  <div id="ledBoardLine2" class="led-line-sub">ARAÇ BEKLENİYOR</div>
+                  <div id="barrierArmIndicator" class="barrier-arm">BARİYER KAPALI</div>
+                </div>
+                <div class="controls-row" data-role-only="admin" style="margin-top: 10px;">
+                  <input id="gateRelayUrlInput" type="text" placeholder="Röle HTTP URL (örn. http://192.168.1.50/relay)" style="flex: 1;">
+                  <label class="inline-select">
+                    <input id="gateDryRunCheck" type="checkbox" checked>
+                    Simülasyon (Dry-Run)
+                  </label>
+                  <button id="saveGateBridgeBtn" type="button" class="secondary">Röle Kaydet</button>
+                </div>
+                <div id="gateBridgeHistoryList" class="scroll-list meta" style="max-height: 150px; margin-top: 8px;">Henüz röle tetiklemesi yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 

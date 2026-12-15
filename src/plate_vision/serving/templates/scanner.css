@@ -2119,6 +2119,42 @@ pre {
   overflow-y: auto;
 }
 
+.led-board {
+  background: #020617;
+  border: 2px solid #334155;
+  border-radius: 12px;
+  padding: 14px 18px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.led-line-main {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.led-line-sub {
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.led-green { color: #4ade80; border-color: #16a34a; }
+.led-red { color: #f87171; border-color: #dc2626; }
+.led-amber { color: #fbbf24; border-color: #d97706; }
+
+.barrier-arm {
+  margin-top: 4px;
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  align-self: center;
+  background: rgba(255, 255, 255, 0.08);
+}
+
 html[data-theme="dark"] .receipt-card {
   background: #111827;
   color: #f1f5f9;

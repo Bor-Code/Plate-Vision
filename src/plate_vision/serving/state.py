@@ -29,6 +29,7 @@ from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import SessionManager
 from plate_vision.serving.events import RealtimeEventHub
+from plate_vision.serving.gate_bridge import GateHardwareBridge
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
@@ -217,6 +218,7 @@ class ServingState:
     event_hub: RealtimeEventHub = field(default_factory=RealtimeEventHub)
     shifts: ShiftManager = field(default_factory=ShiftManager)
     alert_rules: AnomalyRuleEngine = field(default_factory=AnomalyRuleEngine)
+    gate_bridge: GateHardwareBridge = field(default_factory=GateHardwareBridge)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

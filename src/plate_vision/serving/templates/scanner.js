@@ -337,6 +337,15 @@ const addAnomRuleBtn = document.getElementById("addAnomRuleBtn");
 const evalAnomRulesBtn = document.getElementById("evalAnomRulesBtn");
 const anomRulesList = document.getElementById("anomRulesList");
 const anomAlertsList = document.getElementById("anomAlertsList");
+const ledDisplayPanel = document.getElementById("ledDisplayPanel");
+const ledBoardLine1 = document.getElementById("ledBoardLine1");
+const ledBoardLine2 = document.getElementById("ledBoardLine2");
+const barrierArmIndicator = document.getElementById("barrierArmIndicator");
+const gatePulseBtn = document.getElementById("gatePulseBtn");
+const gateRelayUrlInput = document.getElementById("gateRelayUrlInput");
+const gateDryRunCheck = document.getElementById("gateDryRunCheck");
+const saveGateBridgeBtn = document.getElementById("saveGateBridgeBtn");
+const gateBridgeHistoryList = document.getElementById("gateBridgeHistoryList");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -510,6 +519,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadParkingZones();
     loadVisitorPasses();
     loadShiftsList();
+    loadGateBridgeStatus();
     if (isAdminUser()) {
       loadParkingTariff();
       loadParkingAnalytics();
@@ -2708,6 +2718,7 @@ async function submitParkingGate(direction, plateText, countryCode) {
   statusMsg.textContent = msg;
   await loadParkingStatus();
   await loadParkingZones();
+  await loadGateBridgeStatus();
   if (isAdminUser()) {
     await loadParkingAnalytics();
   }
@@ -4996,6 +5007,69 @@ if (evalAnomRulesBtn) {
       ? '<div class="meta">Anomali tespit edilmedi.</div>'
       : alerts.map((a) => `<div class="audit-item"><strong>${escapeHtml(a.plate_text)}</strong><span>${escapeHtml(a.summary)}</span></div>`).join("");
     if (alerts.length > 0) showToast("Anomali Tespiti", `${alerts.length} uyarı üretildi`, "warn");
+  });
+}
+
+async function loadGateBridgeStatus() {
+  if (!ledDisplayPanel) return;
+  try {
+    const resp = await fetch("/v1/gate/hardware/status?limit=10", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const led = data.led || {};
+    if (ledBoardLine1) ledBoardLine1.textContent = led.line_1 || "PLATE-VISION KAPISI";
+    if (ledBoardLine2) ledBoardLine2.textContent = led.line_2 || "ARAÇ BEKLENİYOR";
+    if (barrierArmIndicator) {
+      barrierArmIndicator.textContent = led.barrier_open ? "BARİYER AÇIK" : "BARİYER KAPALI";
+    }
+    ledDisplayPanel.className = `led-board led-${led.color || "amber"}`;
+    const cfg = data.config || {};
+    if (gateRelayUrlInput && cfg.relay_url) gateRelayUrlInput.value = cfg.relay_url;
+    if (gateDryRunCheck && typeof cfg.dry_run === "boolean") gateDryRunCheck.checked = cfg.dry_run;
+    if (gateBridgeHistoryList) {
+      const hist = data.history || [];
+      gateBridgeHistoryList.innerHTML = hist.length === 0
+        ? '<div class="meta">Henüz röle tetiklemesi yok.</div>'
+        : hist.map((h) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(h.plate_text || "MANUEL")}</strong> &middot; ${escapeHtml(h.action)} (${escapeHtml(h.reason)})</span>`
+          + `<span class="badge">${h.dry_run ? "Dry-Run" : (h.delivered ? "İletildi" : "Hata")}</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (gatePulseBtn) {
+  gatePulseBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/gate/hardware/pulse", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+    if (resp.ok) {
+      showToast("Bariyer Rölesi", "Manuel açılış sinyali gönderildi", "ok");
+      await loadGateBridgeStatus();
+    }
+  });
+}
+
+if (saveGateBridgeBtn) {
+  saveGateBridgeBtn.addEventListener("click", async () => {
+    const relayUrl = (gateRelayUrlInput ? gateRelayUrlInput.value : "").trim() || null;
+    const dryRun = gateDryRunCheck ? Boolean(gateDryRunCheck.checked) : true;
+    const resp = await fetch("/v1/gate/hardware/config", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ relay_url: relayUrl, dry_run: dryRun }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      showToast("Röle Hatası", data.message || String(resp.status), "warn");
+      return;
+    }
+    showToast("Röle Ayarı Kaydedildi", dryRun ? "Simülasyon modu" : String(relayUrl), "ok");
+    await loadGateBridgeStatus();
   });
 }
 
