@@ -31,6 +31,7 @@ from plate_vision.serving.events import RealtimeEventHub
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
+from plate_vision.serving.shifts import ShiftManager
 from plate_vision.serving.webhooks import (
     AlertEventType,
     WebhookAlertDispatcher,
@@ -213,6 +214,7 @@ class ServingState:
     session_manager: SessionManager | None = None
     cameras: CameraRegistryManager = field(default_factory=CameraRegistryManager)
     event_hub: RealtimeEventHub = field(default_factory=RealtimeEventHub)
+    shifts: ShiftManager = field(default_factory=ShiftManager)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

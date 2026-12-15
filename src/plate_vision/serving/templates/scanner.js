@@ -322,6 +322,12 @@ const vehicleProfileSearchBtn = document.getElementById("vehicleProfileSearchBtn
 const vehicleProfileBody = document.getElementById("vehicleProfileBody");
 const printVehicleProfileBtn = document.getElementById("printVehicleProfileBtn");
 const closeVehicleProfileBtn = document.getElementById("closeVehicleProfileBtn");
+const shiftOperatorInput = document.getElementById("shiftOperatorInput");
+const shiftOpeningCashInput = document.getElementById("shiftOpeningCashInput");
+const openShiftBtn = document.getElementById("openShiftBtn");
+const refreshShiftsBtn = document.getElementById("refreshShiftsBtn");
+const shiftStatusMsg = document.getElementById("shiftStatusMsg");
+const shiftsList = document.getElementById("shiftsList");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -494,6 +500,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadParkingStatus();
     loadParkingZones();
     loadVisitorPasses();
+    loadShiftsList();
     if (isAdminUser()) {
       loadParkingTariff();
       loadParkingAnalytics();
@@ -4742,6 +4749,99 @@ if (printVehicleProfileBtn) {
 if (closeVehicleProfileBtn) {
   closeVehicleProfileBtn.addEventListener("click", () => {
     if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
+  });
+}
+
+async function loadShiftsList() {
+  if (!shiftsList) return;
+  try {
+    const resp = await fetch("/v1/shifts?limit=15", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const list = data.shifts || [];
+    if (list.length === 0) {
+      shiftsList.textContent = "Henüz vardiya kaydı yok.";
+      return;
+    }
+    shiftsList.innerHTML = list
+      .map((s) => {
+        const sid = escapeHtml(s.shift_id);
+        const op = escapeHtml(s.operator_username);
+        const badgeCls = s.is_open ? "cat-allowlist" : "cat-vip";
+        const stateTxt = s.is_open ? "Açık" : "Kapalı";
+        const actionBtn = s.is_open
+          ? `<button type="button" class="mini-action-btn" data-close-shift="${sid}">Kapat &amp; Z-Raporu</button>`
+          : `<button type="button" class="mini-action-btn" data-print-shift="${sid}" data-shift-op="${op}" data-shift-rev="${Number(s.collected_revenue || 0).toFixed(2)}" data-shift-drawer="${Number(s.expected_drawer_total || 0).toFixed(2)}" data-shift-entries="${s.entries_count}" data-shift-exits="${s.exits_count}">Z-Raporu</button>`;
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${sid}</strong> (${op}) <span class="cat-pill ${badgeCls}">${stateTxt}</span>`
+          + ` &middot; Tahsilat: ${Number(s.collected_revenue || 0).toFixed(2)} ${escapeHtml(s.currency)}</span>`
+          + actionBtn
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
+if (refreshShiftsBtn) refreshShiftsBtn.addEventListener("click", loadShiftsList);
+
+if (openShiftBtn) {
+  openShiftBtn.addEventListener("click", async () => {
+    const op = (shiftOperatorInput ? shiftOperatorInput.value : "").trim()
+      || (currentAuthUser ? currentAuthUser.username : "operator");
+    const cash = Math.max(0, Number(shiftOpeningCashInput ? shiftOpeningCashInput.value : 0) || 0);
+    const resp = await fetch("/v1/shifts/open", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ operator_username: op, opening_cash: cash }),
+    });
+    const data = await resp.json();
+    if (shiftStatusMsg) {
+      shiftStatusMsg.textContent = resp.ok
+        ? `Vardiya başlatıldı: ${data.shift_id} (Açılış: ${Number(data.opening_cash).toFixed(2)} ${data.currency})`
+        : `Hata: ${data.message || resp.status}`;
+    }
+    if (resp.ok) showToast("Vardiya Başlatıldı", `${data.shift_id} (${op})`, "ok");
+    await loadShiftsList();
+  });
+}
+
+if (shiftsList) {
+  shiftsList.addEventListener("click", async (event) => {
+    const closeBtn = event.target.closest("[data-close-shift]");
+    if (closeBtn) {
+      const sid = closeBtn.dataset.closeShift || "";
+      const resp = await fetch(`/v1/shifts/${encodeURIComponent(sid)}/close`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({}),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        if (shiftStatusMsg) shiftStatusMsg.textContent = `Hata: ${data.message || resp.status}`;
+        return;
+      }
+      if (receiptModal && receiptBody && data.summary_lines) {
+        receiptBody.textContent = `=== GÜN SONU Z-RAPORU ===\n${data.summary_lines.join("\n")}`;
+        receiptModal.classList.remove("hidden");
+      }
+      showToast("Z-Raporu Oluşturuldu", `${sid} kapatıldı`, "ok");
+      await loadShiftsList();
+      return;
+    }
+    const printBtn = event.target.closest("[data-print-shift]");
+    if (printBtn && receiptModal && receiptBody) {
+      receiptBody.textContent =
+        `=== GÜN SONU Z-RAPORU ===\n`
+        + `Vardiya  : ${printBtn.dataset.printShift}\n`
+        + `Operatör : ${printBtn.dataset.shiftOp}\n`
+        + `Giriş    : ${printBtn.dataset.shiftEntries}\n`
+        + `Çıkış    : ${printBtn.dataset.shiftExits}\n`
+        + `Tahsilat : ${printBtn.dataset.shiftRev} TRY\n`
+        + `Kasa Top.: ${printBtn.dataset.shiftDrawer} TRY`;
+      receiptModal.classList.remove("hidden");
+    }
   });
 }
 
