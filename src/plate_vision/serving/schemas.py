@@ -740,6 +740,13 @@ class CameraFrameScanResponse(BaseModel):
     latency_ms: float = Field(ge=0.0)
 
 
+class CameraHistoryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    events: tuple[CameraDispatchResult, ...]
+    count: int = Field(ge=0)
+
+
 class RealtimeEventsResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -818,6 +825,7 @@ __all__ = [
     "CacheStatsResponse",
     "CameraFrameScanRequest",
     "CameraFrameScanResponse",
+    "CameraHistoryResponse",
     "CameraListResponse",
     "CameraRegisterRequest",
     "CameraRemoveResponse",

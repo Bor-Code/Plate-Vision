@@ -1,5 +1,6 @@
 import sqlite3
 import threading
+from collections import deque
 from contextlib import closing
 from pathlib import Path
 from typing import Literal
@@ -66,10 +67,11 @@ def _validate_stream_url(raw_url: str) -> str:
 class CameraRegistryManager:
     """Thread-safe RTSP/IP camera registry with auto-barrier gate dispatch."""
 
-    def __init__(self, db_path: Path | None = None) -> None:
+    def __init__(self, db_path: Path | None = None, *, max_history: int = 100) -> None:
         self.db_path = db_path
         self._lock = threading.Lock()
         self._cameras: dict[str, CameraStreamConfig] = {}
+        self._history: deque[CameraDispatchResult] = deque(maxlen=max(1, max_history))
         if self.db_path is not None:
             self._init_and_load_db(self.db_path)
 
@@ -197,7 +199,7 @@ class CameraRegistryManager:
         wl_categories = tuple(sorted({m.entry.category.value for m in matches}))
 
         if not cfg.enabled or cfg.gate_direction == "monitor" or not cfg.auto_barrier:
-            return CameraDispatchResult(
+            res = CameraDispatchResult(
                 camera_id=cfg.camera_id,
                 camera_name=cfg.name,
                 gate_direction=cfg.gate_direction,
@@ -208,6 +210,9 @@ class CameraRegistryManager:
                 parking_decision=None,
                 timestamp_ms=timestamp_ms,
             )
+            with self._lock:
+                self._history.append(res)
+            return res
 
         if cfg.gate_direction == "entry":
             decision = parking.record_entry(
@@ -228,7 +233,7 @@ class CameraRegistryManager:
             if decision.session is not None
             else plate_text.strip().upper()
         )
-        return CameraDispatchResult(
+        res = CameraDispatchResult(
             camera_id=cfg.camera_id,
             camera_name=cfg.name,
             gate_direction=cfg.gate_direction,
@@ -239,6 +244,14 @@ class CameraRegistryManager:
             parking_decision=decision,
             timestamp_ms=timestamp_ms,
         )
+        with self._lock:
+            self._history.append(res)
+        return res
+
+    def recent_dispatches(self, *, limit: int = 20) -> tuple[CameraDispatchResult, ...]:
+        capped = max(1, limit)
+        with self._lock:
+            return tuple(reversed(list(self._history)[-capped:]))
 
 
 __all__ = [

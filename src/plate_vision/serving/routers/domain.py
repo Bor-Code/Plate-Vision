@@ -10,6 +10,7 @@ from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.serving.schemas import (
     CameraFrameScanRequest,
     CameraFrameScanResponse,
+    CameraHistoryResponse,
     CameraListResponse,
     CameraRegisterRequest,
     CameraRemoveResponse,
@@ -571,6 +572,14 @@ def build_domain_router(state: ServingState) -> APIRouter:
         state.metrics.record_request("/v1/cameras", 200, elapsed_ms)
         return registered
 
+    @router.get("/v1/cameras/history", response_model=CameraHistoryResponse)
+    async def list_camera_dispatch_history(limit: int = 20) -> CameraHistoryResponse:
+        if limit < 1:
+            raise InvalidInputError("limit must be >= 1", details={"limit": limit})
+        events = state.cameras.recent_dispatches(limit=limit)
+        state.metrics.record_request("/v1/cameras/history", 200, 0.1)
+        return CameraHistoryResponse(events=events, count=len(events))
+
     @router.delete("/v1/cameras/{camera_id}", response_model=CameraRemoveResponse)
     async def remove_camera(camera_id: str) -> CameraRemoveResponse:
         removed = state.cameras.remove_camera(camera_id)
@@ -638,6 +647,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
                 parking=state.parking,
                 watchlist=state.watchlist,
                 country_code=top_plate.country_code,
+            )
+            state.event_hub.publish(
+                event_type="camera_scan",
+                plate_text=top_plate.plate_text,
+                country_code=top_plate.country_code,
+                summary=f"[{cfg.name}] {top_plate.plate_text} -> {dispatch.barrier_action}",
+                severity="alert" if dispatch.watchlist_categories else "ok",
             )
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
         state.metrics.record_request("/v1/cameras/{camera_id}/scan-frame", 200, elapsed_ms)
