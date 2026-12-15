@@ -328,6 +328,8 @@ const openShiftBtn = document.getElementById("openShiftBtn");
 const refreshShiftsBtn = document.getElementById("refreshShiftsBtn");
 const shiftStatusMsg = document.getElementById("shiftStatusMsg");
 const shiftsList = document.getElementById("shiftsList");
+const refreshCamHistoryBtn = document.getElementById("refreshCamHistoryBtn");
+const cameraHistoryList = document.getElementById("cameraHistoryList");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -508,6 +510,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     }
   } else if (targetView === "camerasView") {
     loadCamerasList();
+    loadCameraHistory();
   } else if (targetView === "corridorView") {
     loadCorridorSummary();
   } else if (targetView === "fleetLezView") {
@@ -3229,7 +3232,13 @@ async function loadCamerasList() {
           + `<input type="text" data-cam-plate="${safeId}" placeholder="Plaka simüle et (34ABC123)" style="flex: 1;">`
           + `<button type="button" class="primary" data-trigger-cam="${safeId}">Tetikle</button>`
           + `<button type="button" class="danger" data-remove-cam="${safeId}">Sil</button>`
-          + `</div></div>`
+          + `</div>`
+          + `<div class="controls-row" style="margin: 6px 0 0;">`
+          + `<input type="file" accept="image/png,image/jpeg,image/webp" data-cam-file="${safeId}" style="flex: 1;">`
+          + `<button type="button" class="secondary" data-scan-cam="${safeId}">Kare Tara</button>`
+          + `</div>`
+          + `<div class="meta" data-cam-scan-out="${safeId}"></div>`
+          + `</div>`
         );
       })
       .join("");
@@ -3281,8 +3290,69 @@ if (addCameraBtn) {
   });
 }
 
+async function loadCameraHistory() {
+  if (!cameraHistoryList) return;
+  try {
+    const resp = await fetch("/v1/cameras/history?limit=15", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const evs = data.events || [];
+    if (evs.length === 0) {
+      cameraHistoryList.textContent = "Henüz kamera geçişi yok.";
+      return;
+    }
+    cameraHistoryList.innerHTML = evs
+      .map((ev) => {
+        const cls = ev.barrier_action === "opened" ? "cat-allowlist" : "cat-stolen";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>[${escapeHtml(ev.camera_name)}] ${escapeHtml(ev.plate_text)}</strong> `
+          + `<span class="cat-pill ${cls}">${escapeHtml(ev.barrier_action)}</span></span>`
+          + `<span class="badge">${escapeHtml(ev.gate_direction)}</span>`
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {}
+}
+
+if (refreshCamHistoryBtn) refreshCamHistoryBtn.addEventListener("click", loadCameraHistory);
+
 if (camerasGrid) {
   camerasGrid.addEventListener("click", async (event) => {
+    const scanBtn = event.target.closest("[data-scan-cam]");
+    if (scanBtn) {
+      const camId = scanBtn.dataset.scanCam || "";
+      const fileEl = camerasGrid.querySelector(`[data-cam-file="${CSS.escape(camId)}"]`);
+      const outEl = camerasGrid.querySelector(`[data-cam-scan-out="${CSS.escape(camId)}"]`);
+      const file = fileEl && fileEl.files ? fileEl.files[0] : null;
+      if (!file) {
+        if (outEl) outEl.textContent = "Önce bir kare görseli seçin.";
+        return;
+      }
+      if (outEl) outEl.textContent = "Taranıyor...";
+      const payload = await readFileAsBase64Payload(file);
+      const resp = await fetch(`/v1/cameras/${encodeURIComponent(camId)}/scan-frame`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({
+          image_base64: payload.image_base64,
+          mime_type: payload.mime_type,
+          timestamp_ms: Date.now(),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        if (outEl) outEl.textContent = `Hata: ${data.message || resp.status}`;
+        return;
+      }
+      const platesTxt = (data.plates || []).map((p) => p.plate_text).join(", ") || "Plaka yok";
+      const actTxt = data.dispatch ? ` | Bariyer: ${data.dispatch.barrier_action}` : "";
+      if (outEl) outEl.textContent = `${platesTxt}${actTxt} (${Number(data.latency_ms || 0).toFixed(1)} ms)`;
+      await loadCameraHistory();
+      await loadParkingStatus();
+      return;
+    }
     const triggerBtn = event.target.closest("[data-trigger-cam]");
     if (triggerBtn) {
       const camId = triggerBtn.dataset.triggerCam || "";
@@ -3304,6 +3374,7 @@ if (camerasGrid) {
           : `Hata: ${data.message || resp.status}`;
       }
       await loadParkingStatus();
+      await loadCameraHistory();
       return;
     }
     const removeBtn = event.target.closest("[data-remove-cam]");
