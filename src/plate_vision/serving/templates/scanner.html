@@ -1384,6 +1384,22 @@ __STYLES__
                 <div id="usersList" class="meta scroll-list" style="max-height: 320px;">Yükleniyor...</div>
               </div>
             </div>
+
+            <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Sistem Tanılama &amp; SQLite Yedekleme</h3>
+                <div class="controls-row" style="margin: 0;">
+                  <button id="refreshDiagnosticsBtn" type="button" class="secondary">Yenile</button>
+                  <button id="downloadBackupZipBtn" type="button" class="primary">SQLite Yedek (ZIP) İndir</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="diagnosticsSummaryStrip" class="status-bar">
+                  Veritabanı dosya boyutları ve tablo satır sayıları yükleniyor...
+                </div>
+                <div id="diagnosticsDetailsList" class="scroll-list meta" style="max-height: 220px;">Henüz tanılama verisi alınmadı.</div>
+              </div>
+            </div>
           </section>
         </div>
       </main>
