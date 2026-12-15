@@ -731,6 +731,24 @@ __STYLES__
                 <div id="visitorsList" class="scroll-list meta" style="max-height: 220px;">Henüz ziyaretçi kaydı yok.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Vardiya &amp; Gün Sonu Z-Raporu (Kasa Devri)</h3>
+                <button id="refreshShiftsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="shiftOperatorInput" type="text" placeholder="Operatör adı" value="operator">
+                  <input id="shiftOpeningCashInput" type="number" min="0" step="10" value="500" placeholder="Açılış Kasası (TRY)">
+                  <button id="openShiftBtn" type="button" class="primary">Vardiya Başlat</button>
+                </div>
+                <div id="shiftStatusMsg" class="status-bar">
+                  Operatör vardiyası başlatın; vardiya kapatıldığında Z-raporu kasa özeti otomatik hesaplanır.
+                </div>
+                <div id="shiftsList" class="scroll-list meta" style="max-height: 220px;">Henüz vardiya kaydı yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 

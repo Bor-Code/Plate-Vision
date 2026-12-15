@@ -35,6 +35,9 @@ from plate_vision.serving.schemas import (
     ParkingTariffUpdateRequest,
     ParkingZonesResponse,
     ParkingZoneUpsertRequest,
+    ShiftCloseRequest,
+    ShiftOpenRequest,
+    ShiftsListResponse,
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
@@ -43,6 +46,7 @@ from plate_vision.serving.schemas import (
     VisitorPassesResponse,
     VisitorPassRemoveResponse,
 )
+from plate_vision.serving.shifts import OperatorShiftRecord, ShiftZReport
 from plate_vision.serving.state import (
     ServingState,
     decode_base64_payload,
@@ -727,6 +731,52 @@ def build_domain_router(state: ServingState) -> APIRouter:
             visited_camera_ids=visited_cameras,
             recent_audit=recent_audit,
         )
+
+    @router.get("/v1/shifts", response_model=ShiftsListResponse)
+    async def list_operator_shifts(limit: int = 30) -> ShiftsListResponse:
+        if limit < 1:
+            raise InvalidInputError("limit must be >= 1", details={"limit": limit})
+        shifts = state.shifts.list_shifts(limit=limit)
+        state.metrics.record_request("/v1/shifts", 200, 0.1)
+        return ShiftsListResponse(shifts=shifts, count=len(shifts))
+
+    @router.post("/v1/shifts/open", response_model=OperatorShiftRecord)
+    async def open_operator_shift(payload: ShiftOpenRequest) -> OperatorShiftRecord:
+        rec = state.shifts.open_shift(
+            payload.operator_username,
+            opening_cash=payload.opening_cash,
+            note=payload.note,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        state.event_hub.publish(
+            event_type="shift_open",
+            summary=f"Shift opened: {rec.shift_id} ({rec.operator_username})",
+            severity="info",
+        )
+        state.metrics.record_request("/v1/shifts/open", 200, 0.1)
+        return rec
+
+    @router.post("/v1/shifts/{shift_id}/close", response_model=ShiftZReport)
+    async def close_operator_shift(
+        shift_id: str,
+        payload: ShiftCloseRequest,
+    ) -> ShiftZReport:
+        report = state.shifts.close_shift(
+            shift_id,
+            parking=state.parking,
+            closing_note=payload.closing_note,
+            timestamp_ms=payload.timestamp_ms,
+        )
+        state.event_hub.publish(
+            event_type="shift_close",
+            summary=(
+                f"Shift closed: {report.shift.shift_id} "
+                f"({report.shift.collected_revenue:.2f} {report.shift.currency})"
+            ),
+            severity="ok",
+        )
+        state.metrics.record_request("/v1/shifts/{shift_id}/close", 200, 0.1)
+        return report
 
     return router
 

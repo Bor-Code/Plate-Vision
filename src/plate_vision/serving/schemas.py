@@ -13,6 +13,7 @@ from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
 from plate_vision.serving.events import RealtimeEvent
+from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.analytics import TrafficAnalyticsReport
@@ -765,6 +766,29 @@ class VehicleProfileResponse(BaseModel):
     recent_audit: tuple[PredictionAuditRecord, ...]
 
 
+class ShiftOpenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    operator_username: str = Field(min_length=1)
+    opening_cash: float = Field(default=0.0, ge=0.0)
+    note: str = ""
+    timestamp_ms: int | None = Field(default=None, ge=0)
+
+
+class ShiftCloseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    closing_note: str = ""
+    timestamp_ms: int | None = Field(default=None, ge=0)
+
+
+class ShiftsListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    shifts: tuple[OperatorShiftRecord, ...]
+    count: int = Field(ge=0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -833,6 +857,9 @@ __all__ = [
     "ServiceInfoResponse",
     "ShadowClearResponse",
     "ShadowRecordsResponse",
+    "ShiftCloseRequest",
+    "ShiftOpenRequest",
+    "ShiftsListResponse",
     "SinglePredictRequest",
     "StructuredErrorResponse",
     "TollAccountRegisterRequest",

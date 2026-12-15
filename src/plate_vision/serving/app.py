@@ -42,6 +42,7 @@ from plate_vision.serving.security import (
     verify_api_key,
     verify_client_ip,
 )
+from plate_vision.serving.shifts import ShiftManager
 from plate_vision.serving.state import ServingState, load_pipeline_from_config
 from plate_vision.serving.ui import render_scanner_html
 from plate_vision.serving.webhooks import UrllibWebhookTransport, WebhookAlertDispatcher
@@ -567,6 +568,7 @@ def create_app(
         shadow_runner=shadow_runner,
         session_manager=active_session_manager,
         cameras=CameraRegistryManager(db_path=active_config.domain_sqlite_path),
+        shifts=ShiftManager(db_path=active_config.domain_sqlite_path),
         injected_pipeline=pipeline,
     )
 
