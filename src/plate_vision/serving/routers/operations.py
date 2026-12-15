@@ -3,7 +3,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 from fastapi.responses import PlainTextResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
@@ -22,6 +22,11 @@ from plate_vision.pipeline.postprocess import (
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
 from plate_vision.serving.alert_rules import AnomalyRule
+from plate_vision.serving.backup import (
+    SystemDiagnosticsResponse,
+    build_sqlite_backup_zip_bytes,
+    collect_system_diagnostics,
+)
 from plate_vision.serving.metrics import MetricsSnapshot
 from plate_vision.serving.schemas import (
     ActiveLearningClearResponse,
@@ -666,6 +671,25 @@ def build_operations_router(state: ServingState) -> APIRouter:
             )
         state.metrics.record_request("/v1/alerts/evaluate", 200, 0.1)
         return AnomalyEvaluateResponse(alerts=alerts, count=len(alerts))
+
+    @router.get("/v1/admin/diagnostics", response_model=SystemDiagnosticsResponse)
+    async def admin_system_diagnostics() -> SystemDiagnosticsResponse:
+        diag = collect_system_diagnostics(state)
+        state.metrics.record_request("/v1/admin/diagnostics", 200, 0.1)
+        return diag
+
+    @router.get("/v1/admin/backup.zip")
+    async def admin_sqlite_backup_zip() -> Response:
+        zip_bytes = await run_in_threadpool(build_sqlite_backup_zip_bytes, state)
+        state.metrics.record_request("/v1/admin/backup.zip", 200, 0.1)
+        return Response(
+            content=zip_bytes,
+            status_code=200,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": 'attachment; filename="plate_vision_backup.zip"',
+            },
+        )
 
     return router
 

@@ -346,6 +346,10 @@ const gateRelayUrlInput = document.getElementById("gateRelayUrlInput");
 const gateDryRunCheck = document.getElementById("gateDryRunCheck");
 const saveGateBridgeBtn = document.getElementById("saveGateBridgeBtn");
 const gateBridgeHistoryList = document.getElementById("gateBridgeHistoryList");
+const refreshDiagnosticsBtn = document.getElementById("refreshDiagnosticsBtn");
+const downloadBackupZipBtn = document.getElementById("downloadBackupZipBtn");
+const diagnosticsSummaryStrip = document.getElementById("diagnosticsSummaryStrip");
+const diagnosticsDetailsList = document.getElementById("diagnosticsDetailsList");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -554,6 +558,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     } else if (targetView === "toolsView") {
       loadRuntimeTelemetry();
       loadUsersList();
+      loadSystemDiagnostics();
     }
   }
   closeMobileSidebar();
@@ -5070,6 +5075,53 @@ if (saveGateBridgeBtn) {
     }
     showToast("Röle Ayarı Kaydedildi", dryRun ? "Simülasyon modu" : String(relayUrl), "ok");
     await loadGateBridgeStatus();
+  });
+}
+
+async function loadSystemDiagnostics() {
+  if (!isAdminUser() || !diagnosticsSummaryStrip || !diagnosticsDetailsList) return;
+  try {
+    const resp = await fetch("/v1/admin/diagnostics", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    diagnosticsSummaryStrip.textContent =
+      `Backend: ${d.inference_backend} | Aktif Otopark: ${d.active_parking_sessions} `
+      + `| Kamera: ${d.registered_cameras} | Watchlist: ${d.watchlist_entries} `
+      + `| Olay: ${d.realtime_events_total}`;
+    const dbs = d.databases || [];
+    diagnosticsDetailsList.innerHTML = dbs.length === 0
+      ? '<div class="meta">Yapılandırılmış SQLite dosyası yok (In-Memory mod).</div>'
+      : dbs.map((db) => {
+        const tables = Object.entries(db.table_counts || {})
+          .map(([t, c]) => `${escapeHtml(t)}: ${escapeHtml(c)}`)
+          .join(", ") || "Tablo yok";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(db.name)}</strong> (${escapeHtml(db.size_bytes)} B) &middot; ${tables}</span>`
+          + `<span class="badge">${db.exists ? "Hazır" : "Yok"}</span>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+if (refreshDiagnosticsBtn) refreshDiagnosticsBtn.addEventListener("click", loadSystemDiagnostics);
+
+if (downloadBackupZipBtn) {
+  downloadBackupZipBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/backup.zip", { headers: getApiHeaders() });
+    if (!resp.ok) {
+      showToast("Yedekleme Hatası", `HTTP ${resp.status}`, "warn");
+      return;
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "plate_vision_backup.zip";
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("SQLite Yedeği Hazır", "plate_vision_backup.zip indirildi", "ok");
   });
 }
 
