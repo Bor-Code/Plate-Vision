@@ -330,6 +330,13 @@ const shiftStatusMsg = document.getElementById("shiftStatusMsg");
 const shiftsList = document.getElementById("shiftsList");
 const refreshCamHistoryBtn = document.getElementById("refreshCamHistoryBtn");
 const cameraHistoryList = document.getElementById("cameraHistoryList");
+const anomRuleIdInput = document.getElementById("anomRuleIdInput");
+const anomRuleTypeSelect = document.getElementById("anomRuleTypeSelect");
+const anomThresholdInput = document.getElementById("anomThresholdInput");
+const addAnomRuleBtn = document.getElementById("addAnomRuleBtn");
+const evalAnomRulesBtn = document.getElementById("evalAnomRulesBtn");
+const anomRulesList = document.getElementById("anomRulesList");
+const anomAlertsList = document.getElementById("anomAlertsList");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -529,6 +536,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     } else if (targetView === "healthMonitorView") {
       loadWebhookDeliveries();
       loadTamperAlerts();
+      loadAnomalyRules();
     } else if (targetView === "modelHealthView") {
       loadShadowPanel();
     } else if (targetView === "activeLearningView") {
@@ -4913,6 +4921,81 @@ if (shiftsList) {
         + `Kasa Top.: ${printBtn.dataset.shiftDrawer} TRY`;
       receiptModal.classList.remove("hidden");
     }
+  });
+}
+
+async function loadAnomalyRules() {
+  if (!isAdminUser() || !anomRulesList) return;
+  try {
+    const resp = await fetch("/v1/alerts/rules", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const rules = data.rules || [];
+    if (rules.length === 0) {
+      anomRulesList.textContent = "Henüz anomali kuralı yok.";
+      return;
+    }
+    anomRulesList.innerHTML = rules
+      .map((r) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(r.rule_id)}</strong> &middot; ${escapeHtml(r.rule_type)} (Eşik: ${escapeHtml(r.threshold_minutes)} dk)</span>`
+        + `<button type="button" class="mini-action-btn" data-del-anom-rule="${escapeHtml(r.rule_id)}">Sil</button>`
+        + `</div>`
+      ))
+      .join("");
+  } catch (_err) {}
+}
+
+if (addAnomRuleBtn) {
+  addAnomRuleBtn.addEventListener("click", async () => {
+    const ruleId = (anomRuleIdInput ? anomRuleIdInput.value : "").trim();
+    const ruleType = anomRuleTypeSelect ? anomRuleTypeSelect.value : "overstay";
+    const thresh = Math.max(1, Number(anomThresholdInput ? anomThresholdInput.value : 1440) || 1440);
+    if (!ruleId) return;
+    const resp = await fetch("/v1/alerts/rules", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        rule_id: ruleId,
+        rule_type: ruleType,
+        threshold_minutes: thresh,
+        window_minutes: thresh,
+      }),
+    });
+    if (resp.ok) {
+      showToast("Anomali Kuralı", `${ruleId} kaydedildi`, "ok");
+      await loadAnomalyRules();
+    }
+  });
+}
+
+if (anomRulesList) {
+  anomRulesList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-del-anom-rule]");
+    if (!btn) return;
+    const rid = btn.dataset.delAnomRule || "";
+    await fetch(`/v1/alerts/rules/${encodeURIComponent(rid)}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    await loadAnomalyRules();
+  });
+}
+
+if (evalAnomRulesBtn) {
+  evalAnomRulesBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/alerts/evaluate", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+    const data = await resp.json();
+    if (!resp.ok || !anomAlertsList) return;
+    const alerts = data.alerts || [];
+    anomAlertsList.innerHTML = alerts.length === 0
+      ? '<div class="meta">Anomali tespit edilmedi.</div>'
+      : alerts.map((a) => `<div class="audit-item"><strong>${escapeHtml(a.plate_text)}</strong><span>${escapeHtml(a.summary)}</span></div>`).join("");
+    if (alerts.length > 0) showToast("Anomali Tespiti", `${alerts.length} uyarı üretildi`, "warn");
   });
 }
 

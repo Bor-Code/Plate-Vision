@@ -12,6 +12,7 @@ from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
@@ -796,6 +797,47 @@ class ShiftsListResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class AnomalyRuleCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule_id: str = Field(min_length=1)
+    rule_type: AnomalyRuleType
+    enabled: bool = True
+    threshold_minutes: float = Field(default=1440.0, gt=0.0)
+    start_hour_utc: int = Field(default=0, ge=0, le=23)
+    end_hour_utc: int = Field(default=6, ge=0, le=23)
+    window_minutes: float = Field(default=60.0, gt=0.0)
+    max_events_in_window: int = Field(default=3, ge=2)
+    description: str = ""
+
+
+class AnomalyRulesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rules: tuple[AnomalyRule, ...]
+    count: int = Field(ge=0)
+
+
+class AnomalyRuleRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule_id: str
+    removed: bool
+
+
+class AnomalyEvaluateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    now_epoch_ms: int | None = Field(default=None, ge=0)
+
+
+class AnomalyEvaluateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    alerts: tuple[AnomalyAlert, ...]
+    count: int = Field(ge=0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -806,6 +848,11 @@ __all__ = [
     "ActiveLearningReviewedResponse",
     "AnnotatedPredictRequest",
     "AnnotatedPredictResponse",
+    "AnomalyEvaluateRequest",
+    "AnomalyEvaluateResponse",
+    "AnomalyRuleCreateRequest",
+    "AnomalyRuleRemoveResponse",
+    "AnomalyRulesResponse",
     "AuditLogResponse",
     "AuditPruneResponse",
     "AuthLoginRequest",

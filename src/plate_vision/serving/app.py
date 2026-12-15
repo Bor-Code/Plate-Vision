@@ -19,6 +19,7 @@ from plate_vision.pipeline.fast_alpr_backend import is_fast_alpr_available
 from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.serving._testclient import AsgiResponse, AsgiTestClient
+from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import (
     SessionManager,
     extract_session_token,
@@ -569,6 +570,7 @@ def create_app(
         session_manager=active_session_manager,
         cameras=CameraRegistryManager(db_path=active_config.domain_sqlite_path),
         shifts=ShiftManager(db_path=active_config.domain_sqlite_path),
+        alert_rules=AnomalyRuleEngine(db_path=active_config.domain_sqlite_path),
         injected_pipeline=pipeline,
     )
 

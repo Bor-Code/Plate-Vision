@@ -21,6 +21,7 @@ from plate_vision.pipeline.postprocess import (
     postprocess_plate_text,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
+from plate_vision.serving.alert_rules import AnomalyRule
 from plate_vision.serving.metrics import MetricsSnapshot
 from plate_vision.serving.schemas import (
     ActiveLearningClearResponse,
@@ -30,6 +31,11 @@ from plate_vision.serving.schemas import (
     ActiveLearningReviewedExportRequest,
     ActiveLearningReviewedResponse,
     ActiveLearningReviewRequest,
+    AnomalyEvaluateRequest,
+    AnomalyEvaluateResponse,
+    AnomalyRuleCreateRequest,
+    AnomalyRuleRemoveResponse,
+    AnomalyRulesResponse,
     AuditLogResponse,
     AuditPruneResponse,
     CacheClearResponse,
@@ -613,6 +619,53 @@ def build_operations_router(state: ServingState) -> APIRouter:
                 "X-Accel-Buffering": "no",
             },
         )
+
+    @router.get("/v1/alerts/rules", response_model=AnomalyRulesResponse)
+    async def list_anomaly_rules() -> AnomalyRulesResponse:
+        rules = state.alert_rules.list_rules()
+        state.metrics.record_request("/v1/alerts/rules", 200, 0.1)
+        return AnomalyRulesResponse(rules=rules, count=len(rules))
+
+    @router.post("/v1/alerts/rules", response_model=AnomalyRule)
+    async def upsert_anomaly_rule(payload: AnomalyRuleCreateRequest) -> AnomalyRule:
+        rule = state.alert_rules.upsert_rule(
+            AnomalyRule(
+                rule_id=payload.rule_id,
+                rule_type=payload.rule_type,
+                enabled=payload.enabled,
+                threshold_minutes=payload.threshold_minutes,
+                start_hour_utc=payload.start_hour_utc,
+                end_hour_utc=payload.end_hour_utc,
+                window_minutes=payload.window_minutes,
+                max_events_in_window=payload.max_events_in_window,
+                description=payload.description,
+            )
+        )
+        state.metrics.record_request("/v1/alerts/rules", 200, 0.1)
+        return rule
+
+    @router.delete("/v1/alerts/rules/{rule_id}", response_model=AnomalyRuleRemoveResponse)
+    async def remove_anomaly_rule(rule_id: str) -> AnomalyRuleRemoveResponse:
+        removed = state.alert_rules.remove_rule(rule_id)
+        state.metrics.record_request("/v1/alerts/rules/{rule_id}", 200, 0.1)
+        return AnomalyRuleRemoveResponse(rule_id=rule_id, removed=removed)
+
+    @router.post("/v1/alerts/evaluate", response_model=AnomalyEvaluateResponse)
+    async def evaluate_anomaly_rules(payload: AnomalyEvaluateRequest) -> AnomalyEvaluateResponse:
+        alerts = state.alert_rules.evaluate_parking(
+            state.parking,
+            now_epoch_ms=payload.now_epoch_ms,
+        )
+        for al in alerts:
+            state.event_hub.publish(
+                event_type="anomaly_alert",
+                plate_text=al.plate_text,
+                country_code=al.country_code,
+                summary=al.summary,
+                severity="warn",
+            )
+        state.metrics.record_request("/v1/alerts/evaluate", 200, 0.1)
+        return AnomalyEvaluateResponse(alerts=alerts, count=len(alerts))
 
     return router
 
