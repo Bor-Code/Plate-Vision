@@ -167,6 +167,7 @@ __STYLES__
           <span id="liveStreamStatusPill" class="header-chip">Canlı Akış: Bekliyor</span>
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
+          <button id="globalPlateSearchBtn" type="button" class="secondary header-tool-btn" title="Araç 360 Profil Ara (Ctrl+K)">Plaka Ara (Ctrl+K)</button>
           <button id="desktopNotifyBtn" type="button" class="secondary header-tool-btn" title="Masaüstü Bildirimleri">Bildirim: Kapalı</button>
           <button id="soundToggleBtn" type="button" class="secondary header-tool-btn" title="Alarm Sesi">Ses: Açık</button>
           <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
@@ -1342,6 +1343,25 @@ __STYLES__
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="submitSelfPwdBtn" type="button" class="primary" data-i18n="pwd_save_btn">Güncelle</button>
         <button id="closePwdModalBtn" type="button" class="secondary" data-i18n="btn_close">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="vehicleProfileModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="receipt-card profile-modal-card">
+      <div class="receipt-header">
+        <strong>Araç 360° Profil &amp; Hızlı Sorgu (Ctrl+K)</strong>
+      </div>
+      <div class="controls-row" style="margin: 0;">
+        <input id="vehicleProfilePlateInput" type="text" placeholder="Plaka girin (örn. 34ABC123)" style="flex: 1;">
+        <button id="vehicleProfileSearchBtn" type="button" class="primary">Sorgula</button>
+      </div>
+      <div id="vehicleProfileBody" class="scroll-list meta" style="max-height: 360px;">
+        Plaka yazıp Sorgula butonuna basarak aracın tüm otopark, abonelik, watchlist, HGS ve ceza geçmişini görüntüleyin.
+      </div>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="printVehicleProfileBtn" type="button" class="secondary">Yazdır</button>
+        <button id="closeVehicleProfileBtn" type="button" class="secondary">Kapat</button>
       </div>
     </div>
   </div>

@@ -1,9 +1,11 @@
 import time
+from urllib.parse import unquote
 
 from fastapi import APIRouter
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
+from plate_vision.data.profiles import get_country_profile
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.serving.schemas import (
     CameraFrameScanRequest,
@@ -36,6 +38,7 @@ from plate_vision.serving.schemas import (
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
+    VehicleProfileResponse,
     VisitorPassCreateRequest,
     VisitorPassesResponse,
     VisitorPassRemoveResponse,
@@ -45,6 +48,8 @@ from plate_vision.serving.state import (
     decode_base64_payload,
     predict_bytes_with_optional_country,
 )
+from plate_vision.utils.exceptions import InvalidInputError
+from plate_vision.utils.storage import search_audit_records
 from plate_vision.video.cameras import CameraDispatchResult, CameraStreamConfig
 from plate_vision.video.corridor import (
     CorridorAnalyticsSummary,
@@ -637,6 +642,90 @@ def build_domain_router(state: ServingState) -> APIRouter:
             plates=result.plates,
             dispatch=dispatch,
             latency_ms=round(elapsed_ms, 4),
+        )
+
+    @router.get("/v1/vehicles/{plate_text}/profile", response_model=VehicleProfileResponse)
+    async def get_vehicle_profile(
+        plate_text: str,
+        country_code: str = "TR",
+    ) -> VehicleProfileResponse:
+        start = time.perf_counter()
+        code = country_code.strip().upper()
+        profile = get_country_profile(code)
+        norm = profile.normalize(unquote(plate_text))
+        if len(norm) < 2:
+            raise InvalidInputError(
+                "Normalized plate_text must contain at least 2 characters",
+                details={"plate_text": plate_text, "country_code": code},
+            )
+        wl_matches = state.watchlist.check(norm, country_code=code)
+        active_parking = next(
+            (
+                s
+                for s in state.parking.active_sessions()
+                if s.plate_text == norm and s.country_code == code
+            ),
+            None,
+        )
+        closed_matching = [
+            s
+            for s in state.parking.closed_sessions()
+            if s.plate_text == norm and s.country_code == code
+        ]
+        total_spent = round(sum(s.fee_amount for s in closed_matching), 2)
+        subscription = next(
+            (
+                sub
+                for sub in state.parking.list_subscriptions()
+                if sub.plate_text == norm and sub.country_code == code
+            ),
+            None,
+        )
+        visitor_pass = next(
+            (
+                vp
+                for vp in state.parking.list_visitor_passes()
+                if vp.plate_text == norm and vp.country_code == code
+            ),
+            None,
+        )
+        toll_account = state.toll.get_account(norm, country_code=code)
+        tickets = tuple(
+            t
+            for t in state.enforcement.tickets()
+            if t.plate_text == norm and t.country_code == code
+        )
+        try:
+            journey_rep = state.journey.build_journey(norm, country_code=code)
+            sightings_count = journey_rep.sightings_count
+            visited_cameras = journey_rep.visited_camera_ids
+        except InvalidInputError:
+            sightings_count = 0
+            visited_cameras = ()
+        recent_audit = tuple(
+            search_audit_records(
+                state.storage.list_records(limit=500),
+                norm,
+                country_code=code,
+                limit=25,
+            )
+        )
+        elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
+        state.metrics.record_request("/v1/vehicles/{plate_text}/profile", 200, elapsed_ms)
+        return VehicleProfileResponse(
+            plate_text=norm,
+            country_code=code,
+            watchlist_matches=wl_matches,
+            active_parking=active_parking,
+            closed_parking_count=len(closed_matching),
+            total_parking_spent=total_spent,
+            subscription=subscription,
+            visitor_pass=visitor_pass,
+            toll_account=toll_account,
+            enforcement_tickets=tickets,
+            journey_sightings_count=sightings_count,
+            visited_camera_ids=visited_cameras,
+            recent_audit=recent_audit,
         )
 
     return router
