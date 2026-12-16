@@ -37,6 +37,10 @@ from plate_vision.serving.gate_bridge import (
     GateRelayDispatchRecord,
     LedDisplayState,
 )
+from plate_vision.serving.incidents import (
+    IncidentSeverity,
+    SecurityIncidentReport,
+)
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.tickets import ParkingTicketRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
@@ -1172,6 +1176,31 @@ class FavoritePlateRemoveResponse(BaseModel):
     removed: bool
 
 
+class IncidentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(default="", max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=4)
+    category: str = Field(default="gate_incident", min_length=1, max_length=48)
+    severity: IncidentSeverity = "medium"
+    reported_by: str = Field(default="operator", min_length=1, max_length=64)
+    description: str = Field(min_length=1, max_length=600)
+    camera_id: str = Field(default="gate-main", min_length=1, max_length=32)
+
+
+class IncidentResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    resolution_note: str = Field(default="Resolved by operator", max_length=400)
+
+
+class IncidentsListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    incidents: tuple[SecurityIncidentReport, ...]
+    count: int = Field(ge=0)
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1248,6 +1277,9 @@ __all__ = [
     "GateHardwareStatusResponse",
     "HealthStatusResponse",
     "ImageQualityAssessRequest",
+    "IncidentCreateRequest",
+    "IncidentResolveRequest",
+    "IncidentsListResponse",
     "JourneyQueryRequest",
     "LezInspectRequest",
     "MaintenanceHistoryResponse",

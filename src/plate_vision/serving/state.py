@@ -33,6 +33,7 @@ from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import SessionManager
 from plate_vision.serving.events import RealtimeEventHub
 from plate_vision.serving.gate_bridge import GateHardwareBridge
+from plate_vision.serving.incidents import IncidentManager
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
@@ -228,6 +229,7 @@ class ServingState:
     plugins: PluginManager = field(default_factory=create_default_plugin_manager)
     operator_notes: OperatorNoteStore = field(default_factory=OperatorNoteStore)
     favorites: FavoritePlatesStore = field(default_factory=FavoritePlatesStore)
+    incidents: IncidentManager = field(default_factory=IncidentManager)
     tickets: ParkingTicketManager = field(default_factory=ParkingTicketManager)
     reservations: ReservationManager = field(default_factory=ReservationManager)
     valet: ValetManager = field(default_factory=ValetManager)

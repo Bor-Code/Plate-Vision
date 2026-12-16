@@ -42,6 +42,7 @@ from plate_vision.serving.backup import (
     build_sqlite_backup_zip_bytes,
     collect_system_diagnostics,
 )
+from plate_vision.serving.incidents import IncidentStatus, SecurityIncidentReport
 from plate_vision.serving.metrics import MetricsSnapshot
 from plate_vision.serving.schemas import (
     ActiveLearningClearResponse,
@@ -72,6 +73,9 @@ from plate_vision.serving.schemas import (
     FavoritePlateCreateRequest,
     FavoritePlateRemoveResponse,
     FavoritePlatesListResponse,
+    IncidentCreateRequest,
+    IncidentResolveRequest,
+    IncidentsListResponse,
     MaintenanceHistoryResponse,
     OperatorNoteCreateRequest,
     OperatorNoteRemoveResponse,
@@ -965,6 +969,41 @@ def build_operations_router(state: ServingState) -> APIRouter:
         removed = state.favorites.remove_favorite(plate_text)
         state.metrics.record_request("/v1/operator/favorites/{plate_text}", 200, 0.1)
         return FavoritePlateRemoveResponse(plate_text=plate_text.strip().upper(), removed=removed)
+
+    @router.get("/v1/incidents", response_model=IncidentsListResponse)
+    async def list_security_incidents(
+        status: IncidentStatus | None = None,
+        limit: int = 50,
+    ) -> IncidentsListResponse:
+        items = state.incidents.list_incidents(status=status, limit=limit)
+        state.metrics.record_request("/v1/incidents", 200, 0.1)
+        return IncidentsListResponse(incidents=items, count=len(items))
+
+    @router.post("/v1/incidents", response_model=SecurityIncidentReport)
+    async def create_security_incident(payload: IncidentCreateRequest) -> SecurityIncidentReport:
+        rec = state.incidents.create_incident(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            category=payload.category,
+            severity=payload.severity,
+            reported_by=payload.reported_by,
+            description=payload.description,
+            camera_id=payload.camera_id,
+        )
+        state.metrics.record_request("/v1/incidents", 200, 0.1)
+        return rec
+
+    @router.post("/v1/incidents/{incident_id}/resolve", response_model=SecurityIncidentReport)
+    async def resolve_security_incident(
+        incident_id: str,
+        payload: IncidentResolveRequest,
+    ) -> SecurityIncidentReport:
+        rec = state.incidents.resolve_incident(
+            incident_id,
+            resolution_note=payload.resolution_note,
+        )
+        state.metrics.record_request("/v1/incidents/{incident_id}/resolve", 200, 0.1)
+        return rec
 
     return router
 

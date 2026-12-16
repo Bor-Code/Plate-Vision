@@ -2800,6 +2800,8 @@ html[data-theme="dark"] .receipt-pre {
   #vehicleProfileModal { position: static; background: none; }
   #executiveReportModal:not(.hidden), #executiveReportModal:not(.hidden) * { visibility: visible; }
   #executiveReportModal { position: static; background: none; }
+  #incidentPrintModal:not(.hidden), #incidentPrintModal:not(.hidden) * { visibility: visible; }
+  #incidentPrintModal { position: static; background: none; }
 }
 
 @media (max-width: 900px) {

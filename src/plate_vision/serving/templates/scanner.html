@@ -1163,6 +1163,28 @@ __STYLES__
                 <div id="favoritePlatesList" class="scroll-list meta" style="max-height: 180px;">Henüz sık kullanılan plaka eklenmedi.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Güvenlik Olay &amp; Tutanak Raporları</h3>
+                <button id="refreshIncidentsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="incPlateInput" type="text" placeholder="Plaka (opsiyonel)">
+                  <select id="incSeveritySelect">
+                    <option value="low">Düşük</option>
+                    <option value="medium" selected>Orta</option>
+                    <option value="high">Yüksek</option>
+                    <option value="critical">Kritik</option>
+                  </select>
+                  <input id="incCategoryInput" type="text" value="barrier_incident" placeholder="Kategori">
+                  <input id="incDescInput" type="text" placeholder="Olay detayını yazın (örn. Bariyer koluna çarpma)" style="flex: 2;">
+                  <button id="createIncidentBtn" type="button" class="primary">Tutanak Aç</button>
+                </div>
+                <div id="incidentsList" class="scroll-list meta" style="max-height: 220px;">Henüz güvenlik olay tutanağı yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 
@@ -1720,6 +1742,19 @@ __STYLES__
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="printReceiptBtn" type="button" class="primary">Yazdır</button>
         <button id="closeReceiptBtn" type="button" class="secondary">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="incidentPrintModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="receipt-card profile-modal-card">
+      <div class="receipt-header">
+        <strong>Plate-Vision &middot; Güvenlik Olay Tutanağı</strong>
+      </div>
+      <pre id="incidentPrintBody" class="receipt-pre"></pre>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="printIncidentBtn" type="button" class="primary">Yazdır</button>
+        <button id="closeIncidentModalBtn" type="button" class="secondary">Kapat</button>
       </div>
     </div>
   </div>
