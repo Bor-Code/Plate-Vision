@@ -905,6 +905,27 @@ class PluginTestRequest(BaseModel):
     )
 
 
+class ExecutiveReportResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    generated_epoch_ms: int = Field(ge=0)
+    occupancy_count: int = Field(ge=0)
+    capacity: int = Field(ge=1)
+    occupancy_percent: float = Field(ge=0.0)
+    total_revenue: float = Field(ge=0.0)
+    currency: str
+    audit_records_count: int = Field(ge=0)
+    unique_plates_count: int = Field(ge=0)
+    watchlist_entries_count: int = Field(ge=0)
+    subscriptions_count: int = Field(ge=0)
+    shifts_count: int = Field(ge=0)
+    shifts_collected_revenue: float = Field(ge=0.0)
+    enabled_plugins_count: int = Field(ge=0)
+    total_plugins_count: int = Field(ge=0)
+    loyalty_auto_vip_count: int = Field(ge=0)
+    anomaly_rules_count: int = Field(ge=0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -956,6 +977,7 @@ __all__ = [
     "EnforcementExemptResponse",
     "EnforcementRuleRegisterRequest",
     "EnforcementTicketsResponse",
+    "ExecutiveReportResponse",
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
     "GateHardwareConfigRequest",

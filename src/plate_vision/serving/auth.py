@@ -591,6 +591,7 @@ def is_admin_only_path(path: str, method: str) -> bool:
         "/v1/drift",
         "/v1/monitoring/drift",
         "/v1/plugins",
+        "/v1/reports",
         "/v1/enforcement",
         "/v1/toll",
         "/v1/watchlist",

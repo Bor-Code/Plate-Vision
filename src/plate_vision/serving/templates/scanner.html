@@ -692,6 +692,7 @@ __STYLES__
                 <div class="controls-row" style="margin: 0;">
                   <button id="refreshAnalyticsBtn" type="button" class="secondary">Yenile</button>
                   <button id="downloadParkingCsvBtn" type="button" class="secondary">Rapor CSV</button>
+                  <button id="openExecutiveReportBtn" type="button" class="primary">Yönetici Özeti</button>
                 </div>
               </div>
               <div class="card-body">
@@ -1464,6 +1465,15 @@ __STYLES__
                 <div id="pluginLogsList" class="scroll-list meta" style="max-height: 260px;">Henüz eklenti çalıştırılmadı.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Sadakat &amp; Otomatik VIP Özeti (Loyalty)</h3>
+              </div>
+              <div class="card-body">
+                <div id="loyaltySummaryList" class="scroll-list meta" style="max-height: 240px;">Sadakat verisi bekleniyor.</div>
+              </div>
+            </div>
           </section>
         </div>
       </main>
@@ -1513,6 +1523,21 @@ __STYLES__
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="printVehicleProfileBtn" type="button" class="secondary">Yazdır</button>
         <button id="closeVehicleProfileBtn" type="button" class="secondary">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="executiveReportModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="receipt-card profile-modal-card">
+      <div class="receipt-header">
+        <strong>Plate-Vision &middot; Günlük Yönetici Özet Raporu</strong>
+      </div>
+      <div id="executiveReportBody" class="scroll-list meta" style="max-height: 380px;">
+        Rapor yükleniyor...
+      </div>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="printExecutiveReportBtn" type="button" class="primary">Yazdır / PDF</button>
+        <button id="closeExecutiveReportBtn" type="button" class="secondary">Kapat</button>
       </div>
     </div>
   </div>

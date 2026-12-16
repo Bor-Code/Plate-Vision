@@ -21,7 +21,8 @@ from plate_vision.pipeline.postprocess import (
     postprocess_plate_text,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
-from plate_vision.plugins.registry import PluginExecutionLog, PluginMetadata
+from plate_vision.plugins import LoyaltySummaryResponse, LoyaltyVipPlugin, PluginMetadata
+from plate_vision.plugins.registry import PluginExecutionLog
 from plate_vision.serving.alert_rules import AnomalyRule
 from plate_vision.serving.backup import (
     SystemDiagnosticsResponse,
@@ -49,6 +50,7 @@ from plate_vision.serving.schemas import (
     CountryAutoDetectRequest,
     CountryProfilesResponse,
     DriftEvaluationRequest,
+    ExecutiveReportResponse,
     PlateFormatValidateRequest,
     PlateFormatValidateResponse,
     PluginConfigUpdateRequest,
@@ -744,6 +746,53 @@ def build_operations_router(state: ServingState) -> APIRouter:
         logs = state.plugins.recent_logs(limit=limit)
         state.metrics.record_request("/v1/plugins/logs", 200, 0.1)
         return PluginLogsResponse(logs=logs, count=len(logs))
+
+    @router.get("/v1/plugins/loyalty/summary", response_model=LoyaltySummaryResponse)
+    async def plugin_loyalty_summary() -> LoyaltySummaryResponse:
+        plugin = state.plugins.get_plugin_instance("loyalty_vip")
+        if not isinstance(plugin, LoyaltyVipPlugin):
+            return LoyaltySummaryResponse(
+                threshold_visits=5,
+                total_tracked_plates=0,
+                auto_vip_count=0,
+                records=(),
+            )
+        meta = state.plugins.get_plugin("loyalty_vip")
+        state.metrics.record_request("/v1/plugins/loyalty/summary", 200, 0.1)
+        return plugin.summary(meta.config)
+
+    @router.get("/v1/reports/executive", response_model=ExecutiveReportResponse)
+    async def executive_summary_report() -> ExecutiveReportResponse:
+        audit_records = state.storage.list_records(limit=10_000)
+        audit_summary = summarize_audit_records(audit_records)
+        plugins = state.plugins.list_plugins()
+        shifts = state.shifts.list_shifts(limit=500)
+        loyalty_plugin = state.plugins.get_plugin_instance("loyalty_vip")
+        vip_count = 0
+        if isinstance(loyalty_plugin, LoyaltyVipPlugin):
+            loyalty_meta = state.plugins.get_plugin("loyalty_vip")
+            vip_count = loyalty_plugin.summary(loyalty_meta.config).auto_vip_count
+        occ = state.parking.occupancy_count
+        cap = max(1, state.parking.capacity)
+        state.metrics.record_request("/v1/reports/executive", 200, 0.1)
+        return ExecutiveReportResponse(
+            generated_epoch_ms=int(time.time() * 1000),
+            occupancy_count=occ,
+            capacity=cap,
+            occupancy_percent=round((occ / cap) * 100.0, 2),
+            total_revenue=state.parking.total_revenue(),
+            currency="TRY",
+            audit_records_count=audit_summary.total_records,
+            unique_plates_count=audit_summary.unique_plates,
+            watchlist_entries_count=len(state.watchlist.list_entries()),
+            subscriptions_count=len(state.parking.list_subscriptions()),
+            shifts_count=len(shifts),
+            shifts_collected_revenue=round(sum(s.collected_revenue for s in shifts), 2),
+            enabled_plugins_count=sum(1 for p in plugins if p.enabled),
+            total_plugins_count=len(plugins),
+            loyalty_auto_vip_count=vip_count,
+            anomaly_rules_count=len(state.alert_rules.list_rules()),
+        )
 
     return router
 
