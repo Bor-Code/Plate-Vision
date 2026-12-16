@@ -126,6 +126,12 @@ const refreshPluginsBtn = document.getElementById("refreshPluginsBtn");
 const pluginsStatusMsg = document.getElementById("pluginsStatusMsg");
 const pluginsList = document.getElementById("pluginsList");
 const pluginLogsList = document.getElementById("pluginLogsList");
+const loyaltySummaryList = document.getElementById("loyaltySummaryList");
+const openExecutiveReportBtn = document.getElementById("openExecutiveReportBtn");
+const executiveReportModal = document.getElementById("executiveReportModal");
+const executiveReportBody = document.getElementById("executiveReportBody");
+const printExecutiveReportBtn = document.getElementById("printExecutiveReportBtn");
+const closeExecutiveReportBtn = document.getElementById("closeExecutiveReportBtn");
 let latestActiveSessionsCache = [];
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
@@ -4983,6 +4989,7 @@ document.addEventListener("keydown", (event) => {
   if (receiptModal) receiptModal.classList.add("hidden");
   if (changePasswordModal) changePasswordModal.classList.add("hidden");
   if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
+  if (executiveReportModal) executiveReportModal.classList.add("hidden");
   if (kioskOverlay) kioskOverlay.classList.add("hidden");
 });
 
@@ -5079,7 +5086,66 @@ async function loadPluginsManager() {
           + `</div>`
         )).join("");
     }
+    await loadLoyaltySummary();
   } catch (_err) {}
+}
+
+async function loadLoyaltySummary() {
+  if (!loyaltySummaryList || !isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/plugins/loyalty/summary", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const recs = data.records || [];
+    if (recs.length === 0) {
+      loyaltySummaryList.innerHTML = `<div class="meta">Henüz takip edilen giriş yok (VIP eşiği: ${escapeHtml(data.threshold_visits)} giriş).</div>`;
+      return;
+    }
+    loyaltySummaryList.innerHTML = recs.map((r) => (
+      `<div class="audit-item">`
+      + `<span><strong>${escapeHtml(r.plate_text)}</strong> &middot; ${escapeHtml(r.visits)} / ${escapeHtml(data.threshold_visits)} giriş</span>`
+      + `<span class="badge">${r.vip_unlocked ? "Oto-VIP Aktif" : "Birikiyor"}</span>`
+      + `</div>`
+    )).join("");
+  } catch (_err) {}
+}
+
+async function openExecutiveReport() {
+  if (!executiveReportModal || !executiveReportBody || !isAdminUser()) return;
+  executiveReportModal.classList.remove("hidden");
+  executiveReportBody.textContent = "Rapor hazırlanıyor...";
+  try {
+    const resp = await fetch("/v1/reports/executive", { headers: getApiHeaders() });
+    const d = await resp.json();
+    if (!resp.ok) {
+      executiveReportBody.textContent = `Hata: ${d.message || resp.status}`;
+      return;
+    }
+    const ts = new Date(d.generated_epoch_ms).toLocaleString("tr-TR");
+    executiveReportBody.innerHTML =
+      `<div class="audit-item"><strong>Rapor Tarihi</strong><span>${escapeHtml(ts)}</span></div>`
+      + `<div class="audit-item"><strong>Otopark Doluluk</strong><span>${escapeHtml(d.occupancy_count)} / ${escapeHtml(d.capacity)} (%${escapeHtml(d.occupancy_percent)})</span></div>`
+      + `<div class="audit-item"><strong>Otopark Geliri</strong><span>${Number(d.total_revenue || 0).toFixed(2)} ${escapeHtml(d.currency)}</span></div>`
+      + `<div class="audit-item"><strong>Vardiya Tahsilatı</strong><span>${escapeHtml(d.shifts_count)} vardiya &middot; ${Number(d.shifts_collected_revenue || 0).toFixed(2)} ${escapeHtml(d.currency)}</span></div>`
+      + `<div class="audit-item"><strong>Tarama &amp; Denetim</strong><span>${escapeHtml(d.audit_records_count)} kayıt &middot; ${escapeHtml(d.unique_plates_count)} benzersiz plaka</span></div>`
+      + `<div class="audit-item"><strong>Abonelik &amp; Oto-VIP</strong><span>${escapeHtml(d.subscriptions_count)} abone &middot; ${escapeHtml(d.loyalty_auto_vip_count)} sadakat VIP</span></div>`
+      + `<div class="audit-item"><strong>Watchlist &amp; Anomali</strong><span>${escapeHtml(d.watchlist_entries_count)} watchlist &middot; ${escapeHtml(d.anomaly_rules_count)} kural</span></div>`
+      + `<div class="audit-item"><strong>Eklentiler</strong><span>${escapeHtml(d.enabled_plugins_count)} / ${escapeHtml(d.total_plugins_count)} aktif</span></div>`;
+  } catch (_err) {
+    executiveReportBody.textContent = "Rapor alınırken bağlantı hatası oluştu.";
+  }
+}
+
+if (openExecutiveReportBtn) {
+  openExecutiveReportBtn.addEventListener("click", openExecutiveReport);
+}
+if (printExecutiveReportBtn) {
+  printExecutiveReportBtn.addEventListener("click", () => window.print());
+}
+if (closeExecutiveReportBtn && executiveReportModal) {
+  closeExecutiveReportBtn.addEventListener("click", () => {
+    executiveReportModal.classList.add("hidden");
+  });
 }
 
 if (refreshPluginsBtn) {

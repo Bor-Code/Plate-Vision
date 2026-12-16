@@ -1,3 +1,8 @@
+from plate_vision.plugins.loyalty import (
+    LoyaltyPlateRecord,
+    LoyaltySummaryResponse,
+    LoyaltyVipPlugin,
+)
 from plate_vision.plugins.notifications import (
     DEFAULT_CHANNEL_EVENTS,
     DiscordWebhookPlugin,
@@ -20,6 +25,9 @@ __all__ = [
     "AuditTagPlugin",
     "DiscordWebhookPlugin",
     "HttpPostSender",
+    "LoyaltyPlateRecord",
+    "LoyaltySummaryResponse",
+    "LoyaltyVipPlugin",
     "PlateVisionPlugin",
     "PluginEventType",
     "PluginExecutionLog",
