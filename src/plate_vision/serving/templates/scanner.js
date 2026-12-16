@@ -5059,6 +5059,7 @@ async function loadPluginsManager() {
           + `<div class="meta">Çalışma: ${escapeHtml(p.execution_count)} | Durum: ${escapeHtml(p.last_status)}</div>`
           + `<textarea class="plugin-cfg-area" data-plugin-cfg="${safeId}">${cfgJson}</textarea>`
           + `<div class="controls-row" style="margin: 0; justify-content: flex-end;">`
+          + `<button type="button" class="secondary" data-test-plugin="${safeId}">Test Et</button>`
           + `<button type="button" class="secondary" data-save-plugin-cfg="${safeId}">Kaydet</button>`
           + `<button type="button" class="primary" data-toggle-plugin="${safeId}" data-toggle-next="${p.enabled ? "false" : "true"}">${toggleLabel}</button>`
           + `</div>`
@@ -5087,6 +5088,24 @@ if (refreshPluginsBtn) {
 
 if (pluginsList) {
   pluginsList.addEventListener("click", async (event) => {
+    const testBtn = event.target.closest("[data-test-plugin]");
+    if (testBtn) {
+      const pluginId = testBtn.dataset.testPlugin || "";
+      const resp = await fetch(`/v1/plugins/${encodeURIComponent(pluginId)}/test`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ message: "Plate-Vision kanal testi" }),
+      });
+      const data = await resp.json();
+      if (pluginsStatusMsg) {
+        pluginsStatusMsg.textContent = resp.ok
+          ? `Test [${pluginId}]: ${data.ok ? "OK" : "HATA"} - ${data.message || ""}`
+          : `Test hatası: ${data.message || resp.status}`;
+      }
+      showToast("Eklenti Testi", `${pluginId}: ${data.ok ? "Başarılı" : "Hata"}`, data.ok ? "ok" : "alert");
+      await loadPluginsManager();
+      return;
+    }
     const toggleBtn = event.target.closest("[data-toggle-plugin]");
     if (toggleBtn) {
       const pluginId = toggleBtn.dataset.togglePlugin || "";

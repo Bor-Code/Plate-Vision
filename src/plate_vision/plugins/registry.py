@@ -309,6 +309,33 @@ class PluginManager:
                     results.append(entry)
             return tuple(results)
 
+    def test_plugin(
+        self,
+        plugin_id: str,
+        *,
+        message: str = "Test notification from Plate-Vision",
+    ) -> PluginExecutionLog:
+        with self._lock:
+            slot = self._require_slot(plugin_id)
+            entry = self._execute_slot(
+                slot,
+                "test_notification",
+                {"message": message},
+            )
+            if entry is not None:
+                return entry
+            synthetic = PluginExecutionLog(
+                log_id=self._next_log_id,
+                timestamp_epoch_ms=int(time.time() * 1000),
+                plugin_id=plugin_id,
+                event_type="test_notification",
+                ok=True,
+                message="Test completed (no output)",
+            )
+            self._next_log_id += 1
+            self._logs.append(synthetic)
+            return synthetic
+
     def recent_logs(self, limit: int = 30) -> tuple[PluginExecutionLog, ...]:
         bounded = max(1, int(limit))
         with self._lock:
@@ -316,8 +343,17 @@ class PluginManager:
 
 
 def create_default_plugin_manager(db_path: str | Path | None = None) -> PluginManager:
+    from plate_vision.plugins.notifications import (
+        DiscordWebhookPlugin,
+        SlackWebhookPlugin,
+        TelegramAlertPlugin,
+    )
+
     manager = PluginManager(db_path=db_path)
     manager.register(AuditTagPlugin())
+    manager.register(TelegramAlertPlugin())
+    manager.register(DiscordWebhookPlugin())
+    manager.register(SlackWebhookPlugin())
     return manager
 
 

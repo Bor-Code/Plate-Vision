@@ -87,6 +87,8 @@ def test_render_scanner_html_exposes_erp_sidebar_hero_kpis_and_parking_controls(
         'id="pluginLogsList"',
         "/v1/plugins",
         "/v1/plugins/logs",
+        "data-test-plugin",
+        "/test",
         'id="dashboardOverviewHeader"',
         'id="scannerPageBanner"',
         'data-page-mode="dashboard"',
