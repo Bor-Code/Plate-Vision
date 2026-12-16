@@ -59,6 +59,7 @@ from plate_vision.video.processor import VideoFrameInput
 from plate_vision.video.reservations import ReservationManager
 from plate_vision.video.tamper import CameraTamperMonitor
 from plate_vision.video.toll import TollGantryEngine
+from plate_vision.video.valet import ValetManager
 
 
 def _resolve_fast_alpr_pipeline_cls() -> Any:
@@ -227,6 +228,7 @@ class ServingState:
     operator_notes: OperatorNoteStore = field(default_factory=OperatorNoteStore)
     tickets: ParkingTicketManager = field(default_factory=ParkingTicketManager)
     reservations: ReservationManager = field(default_factory=ReservationManager)
+    valet: ValetManager = field(default_factory=ValetManager)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

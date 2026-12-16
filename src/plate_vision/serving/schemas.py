@@ -58,6 +58,7 @@ from plate_vision.video.parking import (
 from plate_vision.video.processor import VideoStreamSummary
 from plate_vision.video.reservations import ParkingReservation
 from plate_vision.video.toll import TollAccount, VehicleTollClass
+from plate_vision.video.valet import ValetTicket
 
 
 class SinglePredictRequest(BaseModel):
@@ -1129,6 +1130,24 @@ class MaintenanceHistoryResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class ValetCheckInRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=4)
+    key_slot: str = Field(default="K-01", min_length=1, max_length=16)
+    park_spot: str = Field(default="V-01", min_length=1, max_length=16)
+    driver_name: str = Field(default="Valet Staff", min_length=1, max_length=64)
+    customer_phone: str = Field(default="", max_length=32)
+
+
+class ValetTicketsListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tickets: tuple[ValetTicket, ...]
+    count: int = Field(ge=0)
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1249,6 +1268,8 @@ __all__ = [
     "TollAccountRegisterRequest",
     "TollPassageRequest",
     "TollTopUpRequest",
+    "ValetCheckInRequest",
+    "ValetTicketsListResponse",
     "VehicleProfileResponse",
     "VideoAnalyticsPredictRequest",
     "VideoAnalyticsPredictResponse",

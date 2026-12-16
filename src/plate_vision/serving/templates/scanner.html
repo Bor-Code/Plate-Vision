@@ -1131,6 +1131,23 @@ __STYLES__
                 </div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Vale &amp; Anahtar Teslim Takip</h3>
+                <button id="refreshValetBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="valetPlateInput" type="text" placeholder="Plaka (örn. 34VAL10)">
+                  <input id="valetKeySlotInput" type="text" value="K-01" placeholder="Anahtar Askısı">
+                  <input id="valetSpotInput" type="text" value="V-01" placeholder="Park Yeri">
+                  <input id="valetDriverInput" type="text" placeholder="Vale Görevlisi">
+                  <button id="valetCheckInBtn" type="button" class="primary">Anahtar Teslim Al</button>
+                </div>
+                <div id="valetTicketsList" class="scroll-list meta" style="max-height: 220px;">Henüz vale kaydı yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 

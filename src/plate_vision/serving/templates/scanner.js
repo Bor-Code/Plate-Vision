@@ -181,6 +181,13 @@ const addCustomRuleBtn = document.getElementById("addCustomRuleBtn");
 const customRulesList = document.getElementById("customRulesList");
 const runMaintenanceNowBtn = document.getElementById("runMaintenanceNowBtn");
 const maintenanceHistoryList = document.getElementById("maintenanceHistoryList");
+const refreshValetBtn = document.getElementById("refreshValetBtn");
+const valetPlateInput = document.getElementById("valetPlateInput");
+const valetKeySlotInput = document.getElementById("valetKeySlotInput");
+const valetSpotInput = document.getElementById("valetSpotInput");
+const valetDriverInput = document.getElementById("valetDriverInput");
+const valetCheckInBtn = document.getElementById("valetCheckInBtn");
+const valetTicketsList = document.getElementById("valetTicketsList");
 let latestActiveSessionsCache = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
@@ -5795,7 +5802,12 @@ async function loadOperatorNotes() {
 
 async function loadOperatorHub() {
   loadOperatorAutomationPrefs();
-  await Promise.all([loadOperatorPlugins(), loadOperatorNotes(), loadShiftPerformance()]);
+  await Promise.all([
+    loadOperatorPlugins(),
+    loadOperatorNotes(),
+    loadShiftPerformance(),
+    loadValetTickets(),
+  ]);
 }
 
 if (refreshOpPluginsBtn) refreshOpPluginsBtn.addEventListener("click", loadOperatorPlugins);
@@ -6124,6 +6136,87 @@ if (runMaintenanceNowBtn) {
       showToast("Bakım & Özet", `${d.purged_reservations} rezervasyon temizlendi`, "ok");
       await loadMaintenanceHistory();
       await loadPluginsManager();
+    }
+  });
+}
+
+async function loadValetTickets() {
+  if (!valetTicketsList) return;
+  try {
+    const resp = await fetch("/v1/valet/tickets?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const items = data.tickets || [];
+    valetTicketsList.innerHTML = items.length === 0
+      ? '<div class="meta">Henüz vale kaydı yok.</div>'
+      : items.map((v) => {
+        const vid = escapeHtml(v.valet_id);
+        const actions = v.status === "delivered"
+          ? '<span class="badge">Teslim Edildi</span>'
+          : (
+            `<div class="movement-actions">`
+            + (v.status === "parked"
+              ? `<button type="button" class="mini-action-btn" data-valet-req="${vid}">Aracı Çağır</button>`
+              : "")
+            + `<button type="button" class="mini-action-btn" data-valet-deliver="${vid}">Teslim Et</button>`
+            + `</div>`
+          );
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(v.plate_text)}</strong> &middot; Anahtar: ${escapeHtml(v.key_slot)} `
+          + `(${escapeHtml(v.park_spot)}) &middot; ${escapeHtml(v.status)}</span>`
+          + actions
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+if (refreshValetBtn) refreshValetBtn.addEventListener("click", loadValetTickets);
+
+if (valetCheckInBtn) {
+  valetCheckInBtn.addEventListener("click", async () => {
+    const plate = valetPlateInput ? valetPlateInput.value.trim() : "";
+    if (plate.length < 2) return;
+    const resp = await fetch("/v1/valet/check-in", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plate,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        key_slot: valetKeySlotInput ? (valetKeySlotInput.value.trim() || "K-01") : "K-01",
+        park_spot: valetSpotInput ? (valetSpotInput.value.trim() || "V-01") : "V-01",
+        driver_name: (valetDriverInput && valetDriverInput.value.trim()) || "Valet Staff",
+      }),
+    });
+    if (resp.ok) {
+      if (valetPlateInput) valetPlateInput.value = "";
+      showToast("Vale", "Anahtar teslim alındı", "ok");
+      await loadValetTickets();
+    }
+  });
+}
+
+if (valetTicketsList) {
+  valetTicketsList.addEventListener("click", async (event) => {
+    const reqBtn = event.target.closest("[data-valet-req]");
+    if (reqBtn) {
+      const vid = reqBtn.dataset.valetReq || "";
+      const resp = await fetch(`/v1/valet/${encodeURIComponent(vid)}/request`, {
+        method: "POST",
+        headers: getApiHeaders(),
+      });
+      if (resp.ok) await loadValetTickets();
+      return;
+    }
+    const delivBtn = event.target.closest("[data-valet-deliver]");
+    if (delivBtn) {
+      const vid = delivBtn.dataset.valetDeliver || "";
+      const resp = await fetch(`/v1/valet/${encodeURIComponent(vid)}/deliver`, {
+        method: "POST",
+        headers: getApiHeaders(),
+      });
+      if (resp.ok) await loadValetTickets();
     }
   });
 }

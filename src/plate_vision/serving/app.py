@@ -80,6 +80,7 @@ from plate_vision.video.parking import ParkingLotManager
 from plate_vision.video.reservations import ReservationManager
 from plate_vision.video.tamper import CameraTamperMonitor
 from plate_vision.video.toll import TollGantryEngine
+from plate_vision.video.valet import ValetManager
 
 _TUPLE_SERVING_FIELDS: frozenset[str] = frozenset(
     {
@@ -586,6 +587,7 @@ def create_app(
         operator_notes=OperatorNoteStore(db_path=active_config.domain_sqlite_path),
         tickets=ParkingTicketManager(db_path=active_config.domain_sqlite_path),
         reservations=ReservationManager(db_path=active_config.domain_sqlite_path),
+        valet=ValetManager(db_path=active_config.domain_sqlite_path),
         injected_pipeline=pipeline,
     )
     loyalty_plugin = state.plugins.get_plugin_instance("loyalty_vip")
