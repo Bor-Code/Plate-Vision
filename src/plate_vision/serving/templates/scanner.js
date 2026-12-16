@@ -132,6 +132,26 @@ const executiveReportModal = document.getElementById("executiveReportModal");
 const executiveReportBody = document.getElementById("executiveReportBody");
 const printExecutiveReportBtn = document.getElementById("printExecutiveReportBtn");
 const closeExecutiveReportBtn = document.getElementById("closeExecutiveReportBtn");
+const refreshOpPluginsBtn = document.getElementById("refreshOpPluginsBtn");
+const opPluginPlateInput = document.getElementById("opPluginPlateInput");
+const opPluginMinutesInput = document.getElementById("opPluginMinutesInput");
+const operatorPluginsList = document.getElementById("operatorPluginsList");
+const operatorPluginResult = document.getElementById("operatorPluginResult");
+const opAutoCopyCheck = document.getElementById("opAutoCopyCheck");
+const opSpeechTtsCheck = document.getElementById("opSpeechTtsCheck");
+const opAutoPrefillGateCheck = document.getElementById("opAutoPrefillGateCheck");
+const opAutomationStatus = document.getElementById("opAutomationStatus");
+const opQuickCheckPlateInput = document.getElementById("opQuickCheckPlateInput");
+const opQuickWatchlistBtn = document.getElementById("opQuickWatchlistBtn");
+const opQuickValidateBtn = document.getElementById("opQuickValidateBtn");
+const opQuickDetectCountryBtn = document.getElementById("opQuickDetectCountryBtn");
+const opQuickCheckResult = document.getElementById("opQuickCheckResult");
+const refreshOpNotesBtn = document.getElementById("refreshOpNotesBtn");
+const opNotePlateInput = document.getElementById("opNotePlateInput");
+const opNotePrioritySelect = document.getElementById("opNotePrioritySelect");
+const opNoteContentInput = document.getElementById("opNoteContentInput");
+const addOpNoteBtn = document.getElementById("addOpNoteBtn");
+const operatorNotesList = document.getElementById("operatorNotesList");
 let latestActiveSessionsCache = [];
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
@@ -564,6 +584,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
   } else if (targetView === "fleetLezView") {
     loadFleetSummary();
     loadLezSummary();
+  } else if (targetView === "operatorHubView") {
+    loadOperatorHub();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -1053,6 +1075,9 @@ function renderImageResult(data, imgSource) {
   rawJson.textContent = JSON.stringify(data, null, 2);
   const plates = data.plates || [];
   lastDetectedPlate = plates.length > 0 ? plates[0] : null;
+  if (lastDetectedPlate) {
+    applyOperatorScanAutomations(lastDetectedPlate);
+  }
   const ms = data.latency_ms.toFixed(2);
   scanSummaryPill.textContent = `${plates.length} plate(s) | ${ms} ms`;
   statusMsg.textContent = `Detected ${plates.length} plate(s) in ${ms} ms.`;
@@ -5586,6 +5611,249 @@ if (downloadBackupZipBtn) {
     showToast("SQLite Yedeği Hazır", "plate_vision_backup.zip indirildi", "ok");
   });
 }
+
+function loadOperatorAutomationPrefs() {
+  try {
+    if (!window.localStorage) return;
+    if (opAutoCopyCheck) opAutoCopyCheck.checked = window.localStorage.getItem("pv_op_auto_copy") === "1";
+    if (opSpeechTtsCheck) opSpeechTtsCheck.checked = window.localStorage.getItem("pv_op_speech_tts") === "1";
+    if (opAutoPrefillGateCheck) {
+      opAutoPrefillGateCheck.checked = window.localStorage.getItem("pv_op_auto_gate") === "1";
+    }
+  } catch (_err) {}
+}
+
+function saveOperatorAutomationPrefs() {
+  try {
+    if (!window.localStorage) return;
+    if (opAutoCopyCheck) {
+      window.localStorage.setItem("pv_op_auto_copy", opAutoCopyCheck.checked ? "1" : "0");
+    }
+    if (opSpeechTtsCheck) {
+      window.localStorage.setItem("pv_op_speech_tts", opSpeechTtsCheck.checked ? "1" : "0");
+    }
+    if (opAutoPrefillGateCheck) {
+      window.localStorage.setItem("pv_op_auto_gate", opAutoPrefillGateCheck.checked ? "1" : "0");
+    }
+    if (opAutomationStatus) {
+      opAutomationStatus.textContent = "Otomasyon tercihleri güncellendi.";
+    }
+  } catch (_err) {}
+}
+
+function applyOperatorScanAutomations(plateObj) {
+  if (!plateObj || !plateObj.plate_text) return;
+  const plateTxt = String(plateObj.plate_text).trim();
+  if (!plateTxt) return;
+  if (opAutoPrefillGateCheck && opAutoPrefillGateCheck.checked && parkingPlateInput) {
+    parkingPlateInput.value = plateTxt;
+  }
+  if (opAutoCopyCheck && opAutoCopyCheck.checked && navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(plateTxt).catch(() => {});
+  }
+  if (opSpeechTtsCheck && opSpeechTtsCheck.checked && typeof window.speechSynthesis !== "undefined") {
+    try {
+      const utt = new SpeechSynthesisUtterance(plateTxt.split("").join(" "));
+      utt.lang = "tr-TR";
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utt);
+    } catch (_err) {}
+  }
+}
+
+async function loadOperatorPlugins() {
+  if (!operatorPluginsList) return;
+  try {
+    const resp = await fetch("/v1/operator/plugins", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const items = data.plugins || [];
+    operatorPluginsList.innerHTML = items.length === 0
+      ? '<div class="meta">Operatör eklentisi bulunamadı.</div>'
+      : items.map((p) => {
+        const safeId = escapeHtml(p.plugin_id);
+        return (
+          `<div class="plugin-card">`
+          + `<div class="plugin-card-head">`
+          + `<strong>${escapeHtml(p.name)}</strong>`
+          + `<span class="badge">${escapeHtml(p.category)}</span>`
+          + `</div>`
+          + `<div class="meta">${escapeHtml(p.description)}</div>`
+          + `<div class="meta">${escapeHtml(p.input_hint)}</div>`
+          + `<div class="controls-row" style="margin: 0; justify-content: flex-end;">`
+          + `<button type="button" class="primary" data-run-op-plugin="${safeId}">Çalıştır</button>`
+          + `</div>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+async function runOperatorPluginById(pluginId) {
+  if (!operatorPluginResult) return;
+  const plateVal = opPluginPlateInput ? opPluginPlateInput.value.trim() : "";
+  const minsVal = opPluginMinutesInput ? Number(opPluginMinutesInput.value || 60) : 60;
+  const country = countrySelect ? (countrySelect.value || "TR") : "TR";
+  operatorPluginResult.textContent = "Eklenti çalıştırılıyor...";
+  const resp = await fetch(`/v1/operator/plugins/${encodeURIComponent(pluginId)}/run`, {
+    method: "POST",
+    headers: getApiHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({
+      plate_text: plateVal,
+      country_code: country,
+      duration_minutes: Math.max(0, minsVal),
+    }),
+  });
+  const data = await resp.json();
+  if (!resp.ok) {
+    operatorPluginResult.textContent = `Hata: ${data.message || resp.status}`;
+    return;
+  }
+  operatorPluginResult.innerHTML =
+    `<strong>[${escapeHtml(data.badge)}] ${escapeHtml(data.headline)}</strong> &mdash; ${escapeHtml(data.summary)}`;
+  showToast("Operatör Eklentisi", data.headline, "ok");
+}
+
+async function loadOperatorNotes() {
+  if (!operatorNotesList) return;
+  try {
+    const resp = await fetch("/v1/operator/notes?limit=25", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const notes = data.notes || [];
+    operatorNotesList.innerHTML = notes.length === 0
+      ? '<div class="meta">Henüz vardiya notu eklenmedi.</div>'
+      : notes.map((n) => {
+        const cls = n.priority === "urgent" ? "cat-stolen" : "cat-allowlist";
+        const platePart = n.plate_text ? ` [${escapeHtml(n.plate_text)}]` : "";
+        return (
+          `<div class="audit-item">`
+          + `<span><span class="cat-pill ${cls}">${escapeHtml(n.priority)}</span> `
+          + `<strong>${escapeHtml(n.author)}${platePart}</strong>: ${escapeHtml(n.content)}</span>`
+          + `<button type="button" class="mini-action-btn" data-del-op-note="${escapeHtml(n.note_id)}">Sil</button>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+async function loadOperatorHub() {
+  loadOperatorAutomationPrefs();
+  await Promise.all([loadOperatorPlugins(), loadOperatorNotes()]);
+}
+
+if (refreshOpPluginsBtn) refreshOpPluginsBtn.addEventListener("click", loadOperatorPlugins);
+if (refreshOpNotesBtn) refreshOpNotesBtn.addEventListener("click", loadOperatorNotes);
+if (opAutoCopyCheck) opAutoCopyCheck.addEventListener("change", saveOperatorAutomationPrefs);
+if (opSpeechTtsCheck) opSpeechTtsCheck.addEventListener("change", saveOperatorAutomationPrefs);
+if (opAutoPrefillGateCheck) opAutoPrefillGateCheck.addEventListener("change", saveOperatorAutomationPrefs);
+
+if (operatorPluginsList) {
+  operatorPluginsList.addEventListener("click", (event) => {
+    const runBtn = event.target.closest("[data-run-op-plugin]");
+    if (runBtn) {
+      runOperatorPluginById(runBtn.dataset.runOpPlugin || "");
+    }
+  });
+}
+
+if (addOpNoteBtn) {
+  addOpNoteBtn.addEventListener("click", async () => {
+    const content = opNoteContentInput ? opNoteContentInput.value.trim() : "";
+    if (!content) return;
+    const plate = opNotePlateInput ? opNotePlateInput.value.trim() : "";
+    const priority = opNotePrioritySelect ? opNotePrioritySelect.value : "normal";
+    const author = (currentAuthUser && currentAuthUser.username) || "operator";
+    const resp = await fetch("/v1/operator/notes", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ author, plate_text: plate, priority, content }),
+    });
+    if (resp.ok) {
+      if (opNoteContentInput) opNoteContentInput.value = "";
+      if (opNotePlateInput) opNotePlateInput.value = "";
+      showToast("Vardiya Notu", "Not kaydedildi", "ok");
+      await loadOperatorNotes();
+    }
+  });
+}
+
+if (operatorNotesList) {
+  operatorNotesList.addEventListener("click", async (event) => {
+    const delBtn = event.target.closest("[data-del-op-note]");
+    if (!delBtn) return;
+    const noteId = delBtn.dataset.delOpNote || "";
+    const resp = await fetch(`/v1/operator/notes/${encodeURIComponent(noteId)}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) {
+      await loadOperatorNotes();
+    }
+  });
+}
+
+if (opQuickWatchlistBtn) {
+  opQuickWatchlistBtn.addEventListener("click", async () => {
+    const plate = opQuickCheckPlateInput ? opQuickCheckPlateInput.value.trim() : "";
+    if (plate.length < 2) {
+      if (opQuickCheckResult) opQuickCheckResult.textContent = "En az 2 karakterli plaka girin.";
+      return;
+    }
+    const country = countrySelect ? (countrySelect.value || "TR") : "TR";
+    const resp = await fetch("/v1/watchlist/check", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ plate_text: plate, country_code: country }),
+    });
+    const d = await resp.json();
+    if (!resp.ok) {
+      if (opQuickCheckResult) opQuickCheckResult.textContent = `Hata: ${d.message || resp.status}`;
+      return;
+    }
+    const matches = d.matches || [];
+    if (opQuickCheckResult) {
+      opQuickCheckResult.textContent = matches.length === 0
+        ? `${d.normalized_plate}: Watchlist eşleşmesi yok (Temiz)`
+        : `ALARM (${matches.map((m) => m.entry.category).join(", ")}): ${d.normalized_plate}`;
+    }
+  });
+}
+
+if (opQuickValidateBtn) {
+  opQuickValidateBtn.addEventListener("click", async () => {
+    const plate = opQuickCheckPlateInput ? opQuickCheckPlateInput.value.trim() : "";
+    if (!plate) return;
+    const country = countrySelect ? (countrySelect.value || "TR") : "TR";
+    const resp = await fetch("/v1/profiles/validate", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ plate_text: plate, country_code: country }),
+    });
+    const d = await resp.json();
+    if (opQuickCheckResult && resp.ok) {
+      opQuickCheckResult.textContent = `${d.corrected_text} (${d.country_code}) | Format: ${d.is_valid_format ? "GEÇERLİ" : "GEÇERSİZ"}`;
+    }
+  });
+}
+
+if (opQuickDetectCountryBtn) {
+  opQuickDetectCountryBtn.addEventListener("click", async () => {
+    const plate = opQuickCheckPlateInput ? opQuickCheckPlateInput.value.trim() : "";
+    if (!plate) return;
+    const resp = await fetch("/v1/profiles/detect", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ plate_text: plate }),
+    });
+    const d = await resp.json();
+    if (opQuickCheckResult && resp.ok) {
+      opQuickCheckResult.textContent = `Algılanan Ülke: ${d.country_code} | Plaka: ${d.corrected_text}`;
+    }
+  });
+}
+
+loadOperatorAutomationPrefs();
 
 setInterval(updateLiveDateBadge, 30000);
 checkReadiness();

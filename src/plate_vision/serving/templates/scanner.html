@@ -108,6 +108,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
           <span data-i18n="nav_fleet_lez">Filo &amp; LEZ</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="operator-hub" data-view="operatorHubView" data-title="Operatör Merkezi &amp; Eklentiler">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+          <span>Operatör Eklentileri</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -966,6 +970,99 @@ __STYLES__
                 <div id="lezResultMsg" class="status-bar" style="margin-bottom: 0;">
                   Plaka girip LEZ emisyon ve tek/çift gün kuralını sorgulayın.
                 </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="operatorHubView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Operatör Merkezi &amp; Kişisel Eklentiler</h2>
+              <p class="page-subtitle">Kapı asistanı, OCR düzeltici, ücret hesaplayıcı, kişisel tarama otomasyonu ve vardiya devir notları</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="image" data-view="scannerView" data-tab="imageTab" data-title="Görsel Plaka Tarama">&larr; Taramaya Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Akıllı Operatör Eklentileri</h3>
+                <button id="refreshOpPluginsBtn" type="button" class="secondary">Eklentileri Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="opPluginPlateInput" type="text" placeholder="Plaka (örn. 34 0BC 123)" style="flex: 1;">
+                  <input id="opPluginMinutesInput" type="number" min="0" step="15" value="90" title="Tahmini Süre (dk)">
+                </div>
+                <div id="operatorPluginsList" class="plugins-grid" style="margin-bottom: 12px;">
+                  Operatör eklentileri yükleniyor...
+                </div>
+                <div id="operatorPluginResult" class="status-bar" style="margin-bottom: 0;">
+                  Bir eklenti kartındaki "Çalıştır" butonuna basarak anlık kapı/ücret/OCR analizi alın.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Tarayıcı Otomasyon Eklentileri</h3>
+              </div>
+              <div class="card-body">
+                <div class="op-toggle-list">
+                  <label class="op-toggle-row">
+                    <input id="opAutoCopyCheck" type="checkbox">
+                    <span>Tespit edilen ilk plakayı panoya otomatik kopyala</span>
+                  </label>
+                  <label class="op-toggle-row">
+                    <input id="opSpeechTtsCheck" type="checkbox">
+                    <span>Sesli Plaka Asistanı (tespit edilen plakayı seslendir)</span>
+                  </label>
+                  <label class="op-toggle-row">
+                    <input id="opAutoPrefillGateCheck" type="checkbox">
+                    <span>Taranan plakayı bariyer/otopark giriş kutusuna otomatik yaz</span>
+                  </label>
+                </div>
+                <div id="opAutomationStatus" class="status-bar" style="margin-top: 10px; margin-bottom: 0;">
+                  Tarayıcı otomasyon tercihleri cihazınızda saklanır.
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Hızlı Plaka Doğrulama &amp; Watchlist</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="opQuickCheckPlateInput" type="text" placeholder="Plaka girin (örn. 34ABC123)" style="flex: 1;">
+                </div>
+                <div class="controls-row">
+                  <button id="opQuickWatchlistBtn" type="button" class="primary">Watchlist Kontrol</button>
+                  <button id="opQuickValidateBtn" type="button" class="secondary">Format Doğrula</button>
+                  <button id="opQuickDetectCountryBtn" type="button" class="secondary">Ülke Algıla</button>
+                </div>
+                <div id="opQuickCheckResult" class="status-bar" style="margin-bottom: 0;">
+                  Normal kullanıcı yetkisiyle anlık watchlist eşleşmesi ve ülke formatı kontrol edin.
+                </div>
+              </div>
+            </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Vardiya &amp; Kapı Devir Notları</h3>
+                <button id="refreshOpNotesBtn" type="button" class="secondary">Notları Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="opNotePlateInput" type="text" placeholder="İlgili plaka (opsiyonel)">
+                  <select id="opNotePrioritySelect">
+                    <option value="normal" selected>Normal</option>
+                    <option value="urgent">Acil</option>
+                  </select>
+                  <input id="opNoteContentInput" type="text" placeholder="Sonraki vardiyaya not bırakın (örn. Bariyer sensörü kontrol edildi)" style="flex: 2;">
+                  <button id="addOpNoteBtn" type="button" class="primary">Not Ekle</button>
+                </div>
+                <div id="operatorNotesList" class="scroll-list meta" style="max-height: 240px;">Henüz vardiya notu eklenmedi.</div>
               </div>
             </div>
           </section>

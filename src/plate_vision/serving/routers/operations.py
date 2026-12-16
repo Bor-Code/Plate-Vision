@@ -21,7 +21,15 @@ from plate_vision.pipeline.postprocess import (
     postprocess_plate_text,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
-from plate_vision.plugins import LoyaltySummaryResponse, LoyaltyVipPlugin, PluginMetadata
+from plate_vision.plugins import (
+    LoyaltySummaryResponse,
+    LoyaltyVipPlugin,
+    OperatorNote,
+    OperatorPluginRunResult,
+    PluginMetadata,
+    list_operator_plugins,
+    run_operator_plugin,
+)
 from plate_vision.plugins.registry import PluginExecutionLog
 from plate_vision.serving.alert_rules import AnomalyRule
 from plate_vision.serving.backup import (
@@ -51,6 +59,11 @@ from plate_vision.serving.schemas import (
     CountryProfilesResponse,
     DriftEvaluationRequest,
     ExecutiveReportResponse,
+    OperatorNoteCreateRequest,
+    OperatorNoteRemoveResponse,
+    OperatorNotesResponse,
+    OperatorPluginRunRequest,
+    OperatorPluginsListResponse,
     PlateFormatValidateRequest,
     PlateFormatValidateResponse,
     PluginConfigUpdateRequest,
@@ -793,6 +806,51 @@ def build_operations_router(state: ServingState) -> APIRouter:
             loyalty_auto_vip_count=vip_count,
             anomaly_rules_count=len(state.alert_rules.list_rules()),
         )
+
+    @router.get("/v1/operator/plugins", response_model=OperatorPluginsListResponse)
+    async def operator_list_plugins() -> OperatorPluginsListResponse:
+        items = list_operator_plugins()
+        state.metrics.record_request("/v1/operator/plugins", 200, 0.1)
+        return OperatorPluginsListResponse(plugins=items, count=len(items))
+
+    @router.post("/v1/operator/plugins/{plugin_id}/run", response_model=OperatorPluginRunResult)
+    async def operator_run_plugin(
+        plugin_id: str,
+        payload: OperatorPluginRunRequest,
+    ) -> OperatorPluginRunResult:
+        res = run_operator_plugin(
+            plugin_id,
+            parking=state.parking,
+            watchlist=state.watchlist,
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            duration_minutes=payload.duration_minutes,
+        )
+        state.metrics.record_request("/v1/operator/plugins/{plugin_id}/run", 200, 0.1)
+        return res
+
+    @router.get("/v1/operator/notes", response_model=OperatorNotesResponse)
+    async def operator_list_notes(limit: int = 30) -> OperatorNotesResponse:
+        notes = state.operator_notes.list_notes(limit=limit)
+        state.metrics.record_request("/v1/operator/notes", 200, 0.1)
+        return OperatorNotesResponse(notes=notes, count=len(notes))
+
+    @router.post("/v1/operator/notes", response_model=OperatorNote)
+    async def operator_add_note(payload: OperatorNoteCreateRequest) -> OperatorNote:
+        note = state.operator_notes.add_note(
+            author=payload.author,
+            content=payload.content,
+            plate_text=payload.plate_text,
+            priority=payload.priority,
+        )
+        state.metrics.record_request("/v1/operator/notes", 200, 0.1)
+        return note
+
+    @router.delete("/v1/operator/notes/{note_id}", response_model=OperatorNoteRemoveResponse)
+    async def operator_delete_note(note_id: str) -> OperatorNoteRemoveResponse:
+        removed = state.operator_notes.remove_note(note_id)
+        state.metrics.record_request("/v1/operator/notes/{note_id}", 200, 0.1)
+        return OperatorNoteRemoveResponse(note_id=note_id, removed=removed)
 
     return router
 
