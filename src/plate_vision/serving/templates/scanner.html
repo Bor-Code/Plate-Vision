@@ -611,14 +611,19 @@ __STYLES__
                 <button id="refreshParkingBtn" type="button" class="secondary">Yenile</button>
               </div>
               <div class="card-body">
-                <div class="controls-row" style="justify-content: space-between; margin-bottom: 4px;">
-                  <strong id="parkingOccupancyLabel">0 / 500 İçeride</strong>
-                  <span id="parkingRevenueTotal" class="badge">0.00 TRY</span>
+                <div class="occupancy-donut-row">
+                  <div id="parkingOccupancyDonut" class="occupancy-donut-wrap" aria-label="Doluluk Halkası"></div>
+                  <div class="occupancy-donut-meta">
+                    <div class="controls-row" style="justify-content: space-between; margin-bottom: 4px;">
+                      <strong id="parkingOccupancyLabel">0 / 500 İçeride</strong>
+                      <span id="parkingRevenueTotal" class="badge">0.00 TRY</span>
+                    </div>
+                    <div class="occupancy-track">
+                      <div id="parkingOccupancyFill" class="occupancy-fill"></div>
+                    </div>
+                    <div class="meta">Aktif oturumlar aşağıda listelenir; tek tıkla çıkış yapabilirsiniz.</div>
+                  </div>
                 </div>
-                <div class="occupancy-track">
-                  <div id="parkingOccupancyFill" class="occupancy-fill"></div>
-                </div>
-                <div class="meta">Aktif oturumlar aşağıda listelenir; tek tıkla çıkış yapabilirsiniz.</div>
               </div>
             </div>
 
@@ -682,6 +687,7 @@ __STYLES__
                 <div id="analyticsSummaryStrip" class="meta" style="margin-bottom: 10px;">
                   Giriş: 0 | Çıkış: 0 | Ortalama Süre: 0 dk | Gelir: 0.00 TRY
                 </div>
+                <div id="analyticsSvgChart" class="analytics-svg-wrap" aria-label="Saatlik Yoğunluk SVG Grafiği"></div>
                 <div id="analyticsChartBars" class="analytics-bars">
                   <div class="meta">Henüz grafik verisi yok.</div>
                 </div>
