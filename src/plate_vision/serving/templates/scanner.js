@@ -167,6 +167,9 @@ const resHoursInput = document.getElementById("resHoursInput");
 const createReservationBtn = document.getElementById("createReservationBtn");
 const reservationStatusMsg = document.getElementById("reservationStatusMsg");
 const reservationsList = document.getElementById("reservationsList");
+const toggleCameraWallBtn = document.getElementById("toggleCameraWallBtn");
+const cameraWallCard = document.getElementById("cameraWallCard");
+const cameraWallGrid = document.getElementById("cameraWallGrid");
 let latestActiveSessionsCache = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
@@ -596,6 +599,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     }
   } else if (targetView === "camerasView") {
     loadCamerasList();
+    loadCameraWall();
     loadCameraHistory();
   } else if (targetView === "corridorView") {
     loadCorridorSummary();
@@ -3491,6 +3495,7 @@ async function loadCamerasList() {
     const cams = data.cameras || [];
     if (cams.length === 0) {
       camerasGrid.innerHTML = '<div class="meta">Henüz kayıtlı kamera yok.</div>';
+      await loadCameraWall();
       return;
     }
     camerasGrid.innerHTML = cams
@@ -5986,6 +5991,61 @@ if (ticketCheckoutBtn) {
 }
 
 setInterval(updateLiveDateBadge, 30000);
+
+async function loadCameraWall() {
+  if (!cameraWallGrid) return;
+  try {
+    const resp = await fetch("/v1/cameras/wall", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const tiles = (data.tiles || []).slice(0, 4);
+    cameraWallGrid.innerHTML = tiles.length === 0
+      ? '<div class="meta">İzleme duvarı için kamera ekleyin.</div>'
+      : tiles.map((t) => {
+        const cls = t.tamper_alert ? "cctv-monitor alert" : "cctv-monitor";
+        const plateTxt = t.last_plate ? escapeHtml(t.last_plate) : "-- BEKLENİYOR --";
+        const actionTxt = t.last_action ? `Bariyer: ${escapeHtml(t.last_action)}` : "Hazır";
+        const healthTxt = t.tamper_alert ? "SABOTAJ UYARISI" : escapeHtml(t.gate_direction);
+        return (
+          `<div class="${cls}">`
+          + `<div class="cctv-monitor-head">`
+          + `<span><i class="cctv-rec-dot"></i><strong>${escapeHtml(t.name)}</strong></span>`
+          + `<span class="badge">${healthTxt}</span>`
+          + `</div>`
+          + `<div class="cctv-plate-strip">${plateTxt}</div>`
+          + `<div class="controls-row" style="margin: 0; justify-content: space-between;">`
+          + `<span class="meta">${actionTxt}</span>`
+          + `<button type="button" class="mini-action-btn" data-wall-pulse="${escapeHtml(t.camera_id)}">Bariyer Aç</button>`
+          + `</div>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+if (toggleCameraWallBtn && cameraWallCard) {
+  toggleCameraWallBtn.addEventListener("click", async () => {
+    const isHidden = cameraWallCard.classList.toggle("hidden");
+    toggleCameraWallBtn.textContent = isHidden ? "2x2 CCTV Duvarı" : "Duvarı Gizle";
+    if (!isHidden) await loadCameraWall();
+  });
+}
+
+if (cameraWallGrid) {
+  cameraWallGrid.addEventListener("click", async (event) => {
+    const pulseBtn = event.target.closest("[data-wall-pulse]");
+    if (!pulseBtn) return;
+    const camId = pulseBtn.dataset.wallPulse || "";
+    const resp = await fetch("/v1/gate/hardware/pulse", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ line_1: `KAMERA ${camId}`, line_2: "MANUEL BARİYER" }),
+    });
+    if (resp.ok) {
+      showToast("CCTV Duvarı", `${camId} bariyeri tetiklendi`, "ok");
+    }
+  });
+}
 
 async function loadParkingReservations() {
   try {

@@ -1025,6 +1025,27 @@ class ReservationsListResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class CameraWallTile(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    camera_id: str
+    name: str
+    gate_direction: CameraGateDirection
+    country_code: str
+    enabled: bool
+    last_plate: str | None = None
+    last_action: str | None = None
+    last_timestamp_ms: int | None = None
+    tamper_alert: bool = False
+
+
+class CameraWallResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tiles: tuple[CameraWallTile, ...]
+    count: int = Field(ge=0)
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1073,6 +1094,8 @@ __all__ = [
     "CameraTamperAlertsResponse",
     "CameraTamperCheckRequest",
     "CameraTriggerPlateRequest",
+    "CameraWallResponse",
+    "CameraWallTile",
     "CorridorCheckpointEventRequest",
     "CountryAutoDetectRequest",
     "CountryProfilesResponse",
