@@ -170,6 +170,9 @@ const reservationsList = document.getElementById("reservationsList");
 const toggleCameraWallBtn = document.getElementById("toggleCameraWallBtn");
 const cameraWallCard = document.getElementById("cameraWallCard");
 const cameraWallGrid = document.getElementById("cameraWallGrid");
+const refreshShiftPerfBtn = document.getElementById("refreshShiftPerfBtn");
+const myShiftPerfStrip = document.getElementById("myShiftPerfStrip");
+const shiftPerfLeaderboard = document.getElementById("shiftPerfLeaderboard");
 let latestActiveSessionsCache = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
@@ -5782,7 +5785,7 @@ async function loadOperatorNotes() {
 
 async function loadOperatorHub() {
   loadOperatorAutomationPrefs();
-  await Promise.all([loadOperatorPlugins(), loadOperatorNotes()]);
+  await Promise.all([loadOperatorPlugins(), loadOperatorNotes(), loadShiftPerformance()]);
 }
 
 if (refreshOpPluginsBtn) refreshOpPluginsBtn.addEventListener("click", loadOperatorPlugins);
@@ -5991,6 +5994,39 @@ if (ticketCheckoutBtn) {
 }
 
 setInterval(updateLiveDateBadge, 30000);
+
+async function loadShiftPerformance() {
+  if (!myShiftPerfStrip || !shiftPerfLeaderboard) return;
+  try {
+    const resp = await fetch("/v1/shifts/performance", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    const myName = (currentAuthUser && currentAuthUser.username) || "operator";
+    const ops = d.operators || [];
+    const mine = ops.find((o) => o.operator_username === myName);
+    if (mine) {
+      myShiftPerfStrip.textContent =
+        `Kullanıcı: ${mine.operator_username} | Vardiya: ${mine.shifts_count} (Açık: ${mine.open_shifts_count}) `
+        + `| Giriş/Çıkış: ${mine.entries_count}/${mine.exits_count} `
+        + `| Tahsilat: ${Number(mine.total_collected_revenue || 0).toFixed(2)} ${mine.currency}`;
+    } else {
+      myShiftPerfStrip.textContent =
+        `Toplam Vardiya: ${d.total_shifts} | İçerideki Araç: ${d.active_parking_count} `
+        + `| Otopark Geliri: ${Number(d.total_parking_revenue || 0).toFixed(2)} ${d.currency}`;
+    }
+    shiftPerfLeaderboard.innerHTML = ops.length === 0
+      ? '<div class="meta">Henüz vardiya performans kaydı yok.</div>'
+      : ops.map((o) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(o.operator_username)}</strong> &middot; ${escapeHtml(o.shifts_count)} vardiya `
+        + `(${escapeHtml(o.entries_count)}G / ${escapeHtml(o.exits_count)}Ç)</span>`
+        + `<span class="badge">${Number(o.total_collected_revenue || 0).toFixed(2)} ${escapeHtml(o.currency)}</span>`
+        + `</div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (refreshShiftPerfBtn) refreshShiftPerfBtn.addEventListener("click", loadShiftPerformance);
 
 async function loadCameraWall() {
   if (!cameraWallGrid) return;

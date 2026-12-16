@@ -34,6 +34,7 @@ from plate_vision.serving.schemas import (
     GateHardwareStatusResponse,
     JourneyQueryRequest,
     LezInspectRequest,
+    OperatorShiftPerformanceItem,
     ParkingGateEventRequest,
     ParkingStatusResponse,
     ParkingSubscriptionCreateRequest,
@@ -49,6 +50,7 @@ from plate_vision.serving.schemas import (
     ReservationsListResponse,
     ShiftCloseRequest,
     ShiftOpenRequest,
+    ShiftPerformanceResponse,
     ShiftsListResponse,
     TicketCheckoutRequest,
     TicketCheckoutResponse,
@@ -994,6 +996,64 @@ def build_domain_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/shifts/{shift_id}/close", 200, 0.1)
         return report
+
+    @router.get("/v1/shifts/performance", response_model=ShiftPerformanceResponse)
+    async def operator_shift_performance() -> ShiftPerformanceResponse:
+        shifts = state.shifts.list_shifts(limit=500)
+        grouped: dict[str, dict[str, float | int]] = {}
+        for sh in shifts:
+            bucket = grouped.setdefault(
+                sh.operator_username,
+                {
+                    "shifts_count": 0,
+                    "open_shifts_count": 0,
+                    "closed_shifts_count": 0,
+                    "entries_count": 0,
+                    "exits_count": 0,
+                    "total_collected_revenue": 0.0,
+                },
+            )
+            bucket["shifts_count"] = int(bucket["shifts_count"]) + 1
+            if sh.is_open:
+                bucket["open_shifts_count"] = int(bucket["open_shifts_count"]) + 1
+            else:
+                bucket["closed_shifts_count"] = int(bucket["closed_shifts_count"]) + 1
+            bucket["entries_count"] = int(bucket["entries_count"]) + int(sh.entries_count)
+            bucket["exits_count"] = int(bucket["exits_count"]) + int(sh.exits_count)
+            bucket["total_collected_revenue"] = round(
+                float(bucket["total_collected_revenue"]) + float(sh.collected_revenue),
+                2,
+            )
+
+        items: list[OperatorShiftPerformanceItem] = []
+        for username, b in sorted(
+            grouped.items(),
+            key=lambda kv: (-float(kv[1]["total_collected_revenue"]), kv[0]),
+        ):
+            cnt = int(b["shifts_count"])
+            rev = float(b["total_collected_revenue"])
+            items.append(
+                OperatorShiftPerformanceItem(
+                    operator_username=username,
+                    shifts_count=cnt,
+                    open_shifts_count=int(b["open_shifts_count"]),
+                    closed_shifts_count=int(b["closed_shifts_count"]),
+                    entries_count=int(b["entries_count"]),
+                    exits_count=int(b["exits_count"]),
+                    total_collected_revenue=rev,
+                    avg_shift_revenue=round(rev / max(1, cnt), 2),
+                    currency="TRY",
+                )
+            )
+        state.metrics.record_request("/v1/shifts/performance", 200, 0.1)
+        return ShiftPerformanceResponse(
+            operators=tuple(items),
+            total_shifts=len(shifts),
+            total_collected_revenue=round(sum(s.collected_revenue for s in shifts), 2),
+            active_parking_count=state.parking.occupancy_count,
+            total_parking_revenue=state.parking.total_revenue(),
+            currency="TRY",
+        )
 
     @router.get("/v1/gate/hardware/status", response_model=GateHardwareStatusResponse)
     async def gate_hardware_status(limit: int = 20) -> GateHardwareStatusResponse:

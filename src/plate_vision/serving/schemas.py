@@ -946,6 +946,31 @@ class OperatorPluginsListResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class OperatorShiftPerformanceItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    operator_username: str
+    shifts_count: int = Field(ge=0)
+    open_shifts_count: int = Field(ge=0)
+    closed_shifts_count: int = Field(ge=0)
+    entries_count: int = Field(ge=0)
+    exits_count: int = Field(ge=0)
+    total_collected_revenue: float = Field(ge=0.0)
+    avg_shift_revenue: float = Field(ge=0.0)
+    currency: str = "TRY"
+
+
+class ShiftPerformanceResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    operators: tuple[OperatorShiftPerformanceItem, ...]
+    total_shifts: int = Field(ge=0)
+    total_collected_revenue: float = Field(ge=0.0)
+    active_parking_count: int = Field(ge=0)
+    total_parking_revenue: float = Field(ge=0.0)
+    currency: str = "TRY"
+
+
 class OperatorPluginRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1121,6 +1146,7 @@ __all__ = [
     "OperatorNotesResponse",
     "OperatorPluginRunRequest",
     "OperatorPluginsListResponse",
+    "OperatorShiftPerformanceItem",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
     "ParkingSubscriptionCreateRequest",
@@ -1150,6 +1176,7 @@ __all__ = [
     "ShadowRecordsResponse",
     "ShiftCloseRequest",
     "ShiftOpenRequest",
+    "ShiftPerformanceResponse",
     "ShiftsListResponse",
     "SinglePredictRequest",
     "StructuredErrorResponse",
