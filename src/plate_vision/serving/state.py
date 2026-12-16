@@ -56,6 +56,7 @@ from plate_vision.video.journey import MultiCameraJourneyTracker
 from plate_vision.video.lez import LowEmissionZoneInspector
 from plate_vision.video.parking import ParkingLotManager
 from plate_vision.video.processor import VideoFrameInput
+from plate_vision.video.reservations import ReservationManager
 from plate_vision.video.tamper import CameraTamperMonitor
 from plate_vision.video.toll import TollGantryEngine
 
@@ -225,6 +226,7 @@ class ServingState:
     plugins: PluginManager = field(default_factory=create_default_plugin_manager)
     operator_notes: OperatorNoteStore = field(default_factory=OperatorNoteStore)
     tickets: ParkingTicketManager = field(default_factory=ParkingTicketManager)
+    reservations: ReservationManager = field(default_factory=ReservationManager)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

@@ -645,6 +645,7 @@ __STYLES__
                   <span><i class="slot-dot slot-free"></i> Boş</span>
                   <span><i class="slot-dot slot-busy"></i> Dolu</span>
                   <span><i class="slot-dot slot-vip"></i> VIP</span>
+                  <span><i class="slot-dot slot-reserved"></i> Rezerve</span>
                 </div>
                 <div id="parkingSlotGrid" class="parking-slot-grid" aria-label="Otopark Slot Haritası"></div>
                 <div id="parkingActiveList" class="scroll-list meta">İçeride aktif araç yok.</div>
@@ -785,6 +786,26 @@ __STYLES__
                   Her otopark girişinde benzersiz QR bilet üretilir; buradan doğrulayıp çıkış kapatabilirsiniz.
                 </div>
                 <div id="recentTicketsList" class="scroll-list meta" style="max-height: 200px;">Henüz bilet kaydı yok.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <h3>Park Yeri Rezervasyonları</h3>
+                <button id="refreshReservationsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="resPlateInput" type="text" placeholder="Plaka (örn. 34REZ10)">
+                  <input id="resSlotInput" type="text" value="A-03" placeholder="Slot (A-03)">
+                  <input id="resZoneInput" type="text" value="MAIN" placeholder="Bölge">
+                  <input id="resHoursInput" type="number" min="1" max="720" value="4" title="Süre (Saat)">
+                  <button id="createReservationBtn" type="button" class="primary">Rezerve Et</button>
+                </div>
+                <div id="reservationStatusMsg" class="status-bar">
+                  Rezerve edilen slotlar haritada mavi renkle ayrılır ve girişte otomatik onaylanır.
+                </div>
+                <div id="reservationsList" class="scroll-list meta" style="max-height: 200px;">Henüz aktif rezervasyon yok.</div>
               </div>
             </div>
 

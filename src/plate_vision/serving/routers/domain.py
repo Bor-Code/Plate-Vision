@@ -42,6 +42,9 @@ from plate_vision.serving.schemas import (
     ParkingTicketsListResponse,
     ParkingZonesResponse,
     ParkingZoneUpsertRequest,
+    ReservationCancelResponse,
+    ReservationCreateRequest,
+    ReservationsListResponse,
     ShiftCloseRequest,
     ShiftOpenRequest,
     ShiftsListResponse,
@@ -90,6 +93,7 @@ from plate_vision.video.parking import (
     ParkingZone,
     VisitorPass,
 )
+from plate_vision.video.reservations import ParkingReservation
 from plate_vision.video.tamper import FrameHealthAssessment
 from plate_vision.video.toll import TollAccount, TollCollectionSummary, TollTransaction
 
@@ -115,6 +119,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
                 zone_id=decision.session.zone_id,
                 issued_epoch_ms=decision.session.entry_timestamp_ms,
             )
+            matched_res = state.reservations.find_active_reservation(
+                decision.session.plate_text,
+                country_code=decision.session.country_code,
+                at_epoch_ms=decision.session.entry_timestamp_ms,
+            )
+            if matched_res is not None:
+                state.reservations.mark_checked_in(matched_res.reservation_id)
         state.gate_bridge.dispatch_decision(
             decision,
             direction="entry",
@@ -242,6 +253,42 @@ def build_domain_router(state: ServingState) -> APIRouter:
             decision=decision,
             qr_svg=render_ticket_qr_svg(closed.ticket_code),
         )
+
+    @router.get("/v1/parking/reservations", response_model=ReservationsListResponse)
+    async def list_parking_reservations(
+        include_inactive: bool = False,
+    ) -> ReservationsListResponse:
+        items = state.reservations.list_reservations(include_inactive=include_inactive)
+        state.metrics.record_request("/v1/parking/reservations", 200, 0.1)
+        return ReservationsListResponse(reservations=items, count=len(items))
+
+    @router.post("/v1/parking/reservations", response_model=ParkingReservation)
+    async def create_parking_reservation(
+        payload: ReservationCreateRequest,
+    ) -> ParkingReservation:
+        rec = state.reservations.create_reservation(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            slot_code=payload.slot_code,
+            zone_id=payload.zone_id,
+            holder_name=payload.holder_name,
+            start_epoch_ms=payload.start_epoch_ms,
+            end_epoch_ms=payload.end_epoch_ms,
+            duration_hours=payload.duration_hours,
+        )
+        state.metrics.record_request("/v1/parking/reservations", 200, 0.1)
+        return rec
+
+    @router.delete(
+        "/v1/parking/reservations/{reservation_id}",
+        response_model=ReservationCancelResponse,
+    )
+    async def cancel_parking_reservation(
+        reservation_id: str,
+    ) -> ReservationCancelResponse:
+        cancelled = state.reservations.cancel_reservation(reservation_id)
+        state.metrics.record_request("/v1/parking/reservations/{reservation_id}", 200, 0.1)
+        return ReservationCancelResponse(reservation_id=reservation_id, cancelled=cancelled)
 
     @router.get("/v1/parking/tariff", response_model=ParkingTariffConfig)
     async def parking_get_tariff() -> ParkingTariffConfig:

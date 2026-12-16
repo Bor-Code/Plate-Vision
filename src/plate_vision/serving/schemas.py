@@ -45,6 +45,7 @@ from plate_vision.video.parking import (
     VisitorPass,
 )
 from plate_vision.video.processor import VideoStreamSummary
+from plate_vision.video.reservations import ParkingReservation
 from plate_vision.video.toll import TollAccount, VehicleTollClass
 
 
@@ -1004,6 +1005,33 @@ class TicketCheckoutResponse(BaseModel):
     qr_svg: str
 
 
+class ReservationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=4)
+    slot_code: str = Field(default="A-01", min_length=1, max_length=16)
+    zone_id: str = Field(default="MAIN", min_length=1, max_length=16)
+    holder_name: str = Field(default="", max_length=80)
+    start_epoch_ms: int | None = Field(default=None, ge=0)
+    end_epoch_ms: int | None = Field(default=None, ge=0)
+    duration_hours: float = Field(default=4.0, gt=0.0, le=720.0)
+
+
+class ReservationsListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    reservations: tuple[ParkingReservation, ...]
+    count: int = Field(ge=0)
+
+
+class ReservationCancelResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    reservation_id: str
+    cancelled: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1091,6 +1119,9 @@ __all__ = [
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
     "RealtimeEventsResponse",
+    "ReservationCancelResponse",
+    "ReservationCreateRequest",
+    "ReservationsListResponse",
     "ServiceInfoResponse",
     "ShadowClearResponse",
     "ShadowRecordsResponse",

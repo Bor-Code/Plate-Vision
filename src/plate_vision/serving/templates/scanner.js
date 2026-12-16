@@ -159,7 +159,16 @@ const ticketCheckoutBtn = document.getElementById("ticketCheckoutBtn");
 const ticketQrPreview = document.getElementById("ticketQrPreview");
 const recentTicketsList = document.getElementById("recentTicketsList");
 const receiptQrSlot = document.getElementById("receiptQrSlot");
+const refreshReservationsBtn = document.getElementById("refreshReservationsBtn");
+const resPlateInput = document.getElementById("resPlateInput");
+const resSlotInput = document.getElementById("resSlotInput");
+const resZoneInput = document.getElementById("resZoneInput");
+const resHoursInput = document.getElementById("resHoursInput");
+const createReservationBtn = document.getElementById("createReservationBtn");
+const reservationStatusMsg = document.getElementById("reservationStatusMsg");
+const reservationsList = document.getElementById("reservationsList");
 let latestActiveSessionsCache = [];
+let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
 const parkingClosedList = document.getElementById("parkingClosedList");
@@ -576,6 +585,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadParkingStatus();
     loadParkingZones();
     loadVisitorPasses();
+    loadParkingReservations();
     loadRecentTickets();
     loadShiftsList();
     loadGateBridgeStatus();
@@ -2791,6 +2801,7 @@ function renderParkingSlotGrid(activeSessions, capacity) {
   for (let i = 0; i < totalSlots; i += 1) {
     const slotCode = `A-${String(i + 1).padStart(2, "0")}`;
     const sess = sessions[i];
+    const reserved = latestReservedSlotMap[slotCode];
     if (sess) {
       const safePlate = escapeHtml(sess.plate_text);
       const cls = sess.is_vip ? "parking-slot-tile vip" : "parking-slot-tile occupied";
@@ -2798,6 +2809,14 @@ function renderParkingSlotGrid(activeSessions, capacity) {
         `<button type="button" class="${cls}" data-slot-plate="${safePlate}" title="${safePlate} profili">`
         + `<strong>${slotCode}</strong>`
         + `<span>${safePlate}</span>`
+        + `</button>`,
+      );
+    } else if (reserved) {
+      const resPlate = escapeHtml(reserved.plate_text);
+      tiles.push(
+        `<button type="button" class="parking-slot-tile reserved" data-slot-plate="${resPlate}" title="Rezerve: ${resPlate}">`
+        + `<strong>${slotCode}</strong>`
+        + `<span>${resPlate}</span>`
         + `</button>`,
       );
     } else {
@@ -2958,6 +2977,7 @@ async function submitParkingGate(direction, plateText, countryCode) {
   statusMsg.textContent = msg;
   await loadParkingStatus();
   await loadParkingZones();
+  await loadParkingReservations();
   await loadRecentTickets();
   await loadGateBridgeStatus();
   if (isAdminUser()) {
@@ -5966,5 +5986,81 @@ if (ticketCheckoutBtn) {
 }
 
 setInterval(updateLiveDateBadge, 30000);
+
+async function loadParkingReservations() {
+  try {
+    const resp = await fetch("/v1/parking/reservations", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const items = data.reservations || [];
+    const slotMap = {};
+    items.forEach((r) => {
+      if (r.slot_code) slotMap[r.slot_code] = r;
+    });
+    latestReservedSlotMap = slotMap;
+    renderParkingSlotGrid(latestActiveSessionsCache, 24);
+    if (!reservationsList) return;
+    reservationsList.innerHTML = items.length === 0
+      ? '<div class="meta">Henüz aktif rezervasyon yok.</div>'
+      : items.map((r) => {
+        const rid = escapeHtml(r.reservation_id);
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(r.plate_text)}</strong> &middot; ${escapeHtml(r.slot_code)} (${escapeHtml(r.zone_id)})</span>`
+          + `<button type="button" class="mini-action-btn" data-cancel-res="${rid}">İptal</button>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+if (refreshReservationsBtn) refreshReservationsBtn.addEventListener("click", loadParkingReservations);
+
+if (createReservationBtn) {
+  createReservationBtn.addEventListener("click", async () => {
+    const plate = resPlateInput ? resPlateInput.value.trim() : "";
+    if (plate.length < 2) {
+      if (reservationStatusMsg) reservationStatusMsg.textContent = "Lütfen en az 2 karakterli plaka girin.";
+      return;
+    }
+    const resp = await fetch("/v1/parking/reservations", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plate,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        slot_code: resSlotInput ? (resSlotInput.value.trim() || "A-01") : "A-01",
+        zone_id: resZoneInput ? (resZoneInput.value.trim() || "MAIN") : "MAIN",
+        duration_hours: Math.max(1, Number(resHoursInput ? resHoursInput.value : 4)),
+      }),
+    });
+    const d = await resp.json();
+    if (!resp.ok) {
+      if (reservationStatusMsg) reservationStatusMsg.textContent = `Hata: ${d.message || resp.status}`;
+      return;
+    }
+    if (resPlateInput) resPlateInput.value = "";
+    if (reservationStatusMsg) {
+      reservationStatusMsg.textContent = `Rezerve edildi: ${d.plate_text} -> ${d.slot_code}`;
+    }
+    showToast("Slot Rezerve Edildi", `${d.plate_text} (${d.slot_code})`, "ok");
+    await loadParkingReservations();
+  });
+}
+
+if (reservationsList) {
+  reservationsList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-cancel-res]");
+    if (!btn) return;
+    const rid = btn.dataset.cancelRes || "";
+    const resp = await fetch(`/v1/parking/reservations/${encodeURIComponent(rid)}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) {
+      await loadParkingReservations();
+    }
+  });
+}
 checkReadiness();
 bootstrapAuthSession();
