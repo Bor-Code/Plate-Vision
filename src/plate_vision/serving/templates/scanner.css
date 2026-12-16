@@ -440,6 +440,59 @@ body.sidebar-collapsed .sidebar-link {
   border-color: var(--accent);
 }
 
+/* Interactive SVG Charts */
+.occupancy-donut-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.occupancy-donut-wrap {
+  width: 96px;
+  height: 96px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.occupancy-donut-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.occupancy-donut-svg {
+  width: 92px;
+  height: 92px;
+  display: block;
+}
+
+.analytics-svg-wrap {
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  overflow-x: auto;
+}
+
+.analytics-trend-svg {
+  width: 100%;
+  min-width: 340px;
+  height: 170px;
+  display: block;
+}
+
+.svg-bar-rect {
+  transition: opacity 0.16s ease, transform 0.16s ease;
+  cursor: pointer;
+}
+
+.svg-bar-rect:hover {
+  opacity: 0.82;
+}
+
 .brand-logo {
   width: 36px;
   height: 36px;

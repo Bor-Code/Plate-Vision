@@ -112,6 +112,7 @@ const parkingExitBtn = document.getElementById("parkingExitBtn");
 const parkingResultMsg = document.getElementById("parkingResultMsg");
 const parkingOccupancyLabel = document.getElementById("parkingOccupancyLabel");
 const parkingOccupancyFill = document.getElementById("parkingOccupancyFill");
+const parkingOccupancyDonut = document.getElementById("parkingOccupancyDonut");
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
 const parkingClosedList = document.getElementById("parkingClosedList");
@@ -179,6 +180,7 @@ const saveTariffBtn = document.getElementById("saveTariffBtn");
 const tariffStatusMsg = document.getElementById("tariffStatusMsg");
 const analyticsSummaryStrip = document.getElementById("analyticsSummaryStrip");
 const analyticsChartBars = document.getElementById("analyticsChartBars");
+const analyticsSvgChart = document.getElementById("analyticsSvgChart");
 const refreshAnalyticsBtn = document.getElementById("refreshAnalyticsBtn");
 const downloadParkingCsvBtn = document.getElementById("downloadParkingCsvBtn");
 const alReviewedList = document.getElementById("alReviewedList");
@@ -2657,6 +2659,75 @@ clearAuditSearchBtn.addEventListener("click", () => {
   loadRecentAudit();
 });
 
+function renderOccupancyDonutSvg(occ, cap) {
+  if (!parkingOccupancyDonut) return;
+  const safeCap = Math.max(1, Number(cap || 1));
+  const safeOcc = Math.max(0, Number(occ || 0));
+  const pct = Math.min(100, Math.round((safeOcc / safeCap) * 100));
+  const radius = 36;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference - (pct / 100) * circumference;
+  const strokeColor = pct >= 90 ? "#ef4444" : pct >= 70 ? "#f59e0b" : "var(--accent, #2563eb)";
+  parkingOccupancyDonut.innerHTML =
+    `<svg class="occupancy-donut-svg" viewBox="0 0 92 92" role="img" aria-label="Doluluk %${pct}">`
+    + `<circle cx="46" cy="46" r="${radius}" fill="none" stroke="var(--border, #cbd5e1)" stroke-width="10"/>`
+    + `<circle cx="46" cy="46" r="${radius}" fill="none" stroke="${strokeColor}" stroke-width="10" `
+    + `stroke-linecap="round" stroke-dasharray="${circumference.toFixed(2)}" `
+    + `stroke-dashoffset="${offset.toFixed(2)}" transform="rotate(-90 46 46)">`
+    + `<title>${escapeHtml(safeOcc)} / ${escapeHtml(safeCap)} araç (%${pct})</title></circle>`
+    + `<text x="46" y="44" text-anchor="middle" font-size="16" font-weight="800" fill="currentColor">%${pct}</text>`
+    + `<text x="46" y="58" text-anchor="middle" font-size="9" font-weight="600" fill="var(--muted, #64748b)">DOLU</text>`
+    + `</svg>`;
+}
+
+function renderAnalyticsTrendSvg(hourlyEntries) {
+  if (!analyticsSvgChart) return;
+  if (!hourlyEntries || hourlyEntries.length === 0) {
+    analyticsSvgChart.innerHTML = '<div class="meta">Saatlik SVG grafik verisi bekleniyor.</div>';
+    return;
+  }
+  const width = 560;
+  const height = 165;
+  const padX = 28;
+  const padTop = 20;
+  const padBottom = 26;
+  const plotW = width - padX * 2;
+  const plotH = height - padTop - padBottom;
+  const maxVal = Math.max(1, ...hourlyEntries.map(([, c]) => Number(c || 0)));
+  const count = hourlyEntries.length;
+  const stepX = plotW / Math.max(1, count);
+  const barW = Math.min(34, Math.max(12, stepX * 0.54));
+
+  const barsSvg = [];
+  const linePoints = [];
+  hourlyEntries.forEach(([label, rawCount], idx) => {
+    const val = Number(rawCount || 0);
+    const barH = Math.max(4, (val / maxVal) * plotH);
+    const cx = padX + stepX * idx + stepX / 2;
+    const x = cx - barW / 2;
+    const y = padTop + plotH - barH;
+    linePoints.push(`${cx.toFixed(1)},${y.toFixed(1)}`);
+    barsSvg.push(
+      `<g class="svg-bar-rect">`
+      + `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${barH.toFixed(1)}" `
+      + `rx="4" fill="var(--accent, #2563eb)" opacity="0.88"><title>${escapeHtml(label)}: ${escapeHtml(val)} araç</title></rect>`
+      + `<text x="${cx.toFixed(1)}" y="${Math.max(11, y - 4).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="currentColor">${escapeHtml(val)}</text>`
+      + `<text x="${cx.toFixed(1)}" y="${height - 7}" text-anchor="middle" font-size="9" fill="var(--muted, #64748b)">${escapeHtml(String(label).slice(0, 5))}</text>`
+      + `</g>`,
+    );
+  });
+
+  const polyline = linePoints.length >= 2
+    ? `<polyline fill="none" stroke="#10b981" stroke-width="2.2" points="${linePoints.join(" ")}"/>`
+    : "";
+  analyticsSvgChart.innerHTML =
+    `<svg class="analytics-trend-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Saatlik Yoğunluk SVG Grafiği">`
+    + `<line x1="${padX}" y1="${padTop + plotH}" x2="${width - padX}" y2="${padTop + plotH}" stroke="var(--border-strong, #cbd5e1)" stroke-width="1"/>`
+    + barsSvg.join("")
+    + polyline
+    + `</svg>`;
+}
+
 async function loadParkingStatus() {
   try {
     const resp = await fetch("/v1/parking/status", { headers: getApiHeaders() });
@@ -2670,6 +2741,7 @@ async function loadParkingStatus() {
     if (kpiParkingRevenue) kpiParkingRevenue.textContent = `Gelir: ${rev} TRY`;
     if (parkingOccupancyLabel) parkingOccupancyLabel.textContent = `${occ} / ${cap} İçeride (${pct}%)`;
     if (parkingOccupancyFill) parkingOccupancyFill.style.width = `${pct}%`;
+    renderOccupancyDonutSvg(occ, cap);
     if (parkingRevenueTotal) parkingRevenueTotal.textContent = `${rev} TRY`;
 
     const active = data.active_sessions || [];
@@ -2793,6 +2865,7 @@ async function loadParkingAnalytics() {
       + `| Ortalama Süre: ${rep.average_duration_minutes} dk `
       + `| Gelir: ${Number(rep.total_revenue || 0).toFixed(2)} ${rep.currency}`;
     const hourly = Object.entries(rep.hourly_entries || {});
+    renderAnalyticsTrendSvg(hourly);
     if (hourly.length === 0) {
       analyticsChartBars.innerHTML = '<div class="meta">Henüz saatlik hareket verisi yok.</div>';
       return;
