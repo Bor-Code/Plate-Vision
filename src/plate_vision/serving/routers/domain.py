@@ -115,6 +115,19 @@ def build_domain_router(state: ServingState) -> APIRouter:
             summary=f"Parking entry ({decision.reason}): {payload.plate_text}",
             severity="ok" if decision.open_barrier else "warn",
         )
+        state.plugins.dispatch(
+            "parking_entry",
+            {
+                "plate_text": decision.session.plate_text
+                if decision.session
+                else payload.plate_text,
+                "country_code": payload.country_code,
+                "open_barrier": decision.open_barrier,
+                "reason": decision.reason,
+                "zone_id": payload.zone_id,
+                "timestamp_ms": payload.timestamp_ms,
+            },
+        )
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
         state.metrics.record_request("/v1/parking/entry", 200, elapsed_ms)
         return decision
@@ -140,6 +153,18 @@ def build_domain_router(state: ServingState) -> APIRouter:
             country_code=payload.country_code,
             summary=f"Parking exit ({decision.reason}): {payload.plate_text}",
             severity="ok" if decision.open_barrier else "warn",
+        )
+        state.plugins.dispatch(
+            "parking_exit",
+            {
+                "plate_text": decision.session.plate_text
+                if decision.session
+                else payload.plate_text,
+                "country_code": payload.country_code,
+                "open_barrier": decision.open_barrier,
+                "reason": decision.reason,
+                "timestamp_ms": payload.timestamp_ms,
+            },
         )
         elapsed_ms = max(0.0, (time.perf_counter() - start) * 1000.0)
         state.metrics.record_request("/v1/parking/exit", 200, elapsed_ms)
@@ -810,6 +835,15 @@ def build_domain_router(state: ServingState) -> APIRouter:
                 f"({report.shift.collected_revenue:.2f} {report.shift.currency})"
             ),
             severity="ok",
+        )
+        state.plugins.dispatch(
+            "shift_closed",
+            {
+                "shift_id": report.shift.shift_id,
+                "operator_username": report.shift.operator_username,
+                "collected_revenue": report.shift.collected_revenue,
+                "currency": report.shift.currency,
+            },
         )
         state.metrics.record_request("/v1/shifts/{shift_id}/close", 200, 0.1)
         return report

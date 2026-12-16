@@ -26,6 +26,7 @@ from plate_vision.pipeline.runner import (
     PlateVisionPipeline,
 )
 from plate_vision.pipeline.watchlist import WatchlistMatcher
+from plate_vision.plugins.registry import PluginManager, create_default_plugin_manager
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import SessionManager
 from plate_vision.serving.events import RealtimeEventHub
@@ -219,6 +220,7 @@ class ServingState:
     shifts: ShiftManager = field(default_factory=ShiftManager)
     alert_rules: AnomalyRuleEngine = field(default_factory=AnomalyRuleEngine)
     gate_bridge: GateHardwareBridge = field(default_factory=GateHardwareBridge)
+    plugins: PluginManager = field(default_factory=create_default_plugin_manager)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
@@ -303,6 +305,15 @@ class ServingState:
                 country_code=plate.country_code,
                 summary=f"ALARM ({cats}): {plate.plate_text}",
                 severity="alert",
+            )
+            self.plugins.dispatch(
+                "watchlist_hit",
+                {
+                    "plate_text": plate.plate_text,
+                    "country_code": plate.country_code,
+                    "categories": [match.entry.category.value for match in matches],
+                    "route": route,
+                },
             )
             if self.webhook_dispatcher is None:
                 continue

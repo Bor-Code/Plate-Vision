@@ -60,6 +60,15 @@ def build_inference_router(state: ServingState) -> APIRouter:
                 summary=f"{top.plate_text} tespit edildi ({pct}%)",
                 severity="ok",
             )
+            state.plugins.dispatch(
+                "plate_detected",
+                {
+                    "plate_text": top.plate_text,
+                    "country_code": top.country_code,
+                    "confidence": top.combined_confidence,
+                    "route": route,
+                },
+            )
         state.capture_active_learning(raw_bytes, result)
         state.record_shadow_comparison(raw_bytes, result)
         return result
@@ -373,6 +382,15 @@ def build_inference_router(state: ServingState) -> APIRouter:
                         country_code=top.country_code,
                         summary=f"{top.plate_text} tespit edildi ({pct}%)",
                         severity="ok",
+                    )
+                    state.plugins.dispatch(
+                        "plate_detected",
+                        {
+                            "plate_text": top.plate_text,
+                            "country_code": top.country_code,
+                            "confidence": top.combined_confidence,
+                            "route": "/v1/predict/batch",
+                        },
                     )
                 state.capture_active_learning(raw_bytes, res)
                 results.append(res)

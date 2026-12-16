@@ -21,6 +21,7 @@ from plate_vision.pipeline.postprocess import (
     postprocess_plate_text,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
+from plate_vision.plugins.registry import PluginMetadata
 from plate_vision.serving.alert_rules import AnomalyRule
 from plate_vision.serving.backup import (
     SystemDiagnosticsResponse,
@@ -50,6 +51,10 @@ from plate_vision.serving.schemas import (
     DriftEvaluationRequest,
     PlateFormatValidateRequest,
     PlateFormatValidateResponse,
+    PluginConfigUpdateRequest,
+    PluginListResponse,
+    PluginLogsResponse,
+    PluginToggleRequest,
     RealtimeEventsResponse,
     ServiceInfoResponse,
     ShadowClearResponse,
@@ -669,6 +674,15 @@ def build_operations_router(state: ServingState) -> APIRouter:
                 summary=al.summary,
                 severity="warn",
             )
+            state.plugins.dispatch(
+                "anomaly_alert",
+                {
+                    "plate_text": al.plate_text,
+                    "country_code": al.country_code,
+                    "rule_type": al.rule_type,
+                    "summary": al.summary,
+                },
+            )
         state.metrics.record_request("/v1/alerts/evaluate", 200, 0.1)
         return AnomalyEvaluateResponse(alerts=alerts, count=len(alerts))
 
@@ -690,6 +704,36 @@ def build_operations_router(state: ServingState) -> APIRouter:
                 "Content-Disposition": 'attachment; filename="plate_vision_backup.zip"',
             },
         )
+
+    @router.get("/v1/plugins", response_model=PluginListResponse)
+    async def list_registered_plugins() -> PluginListResponse:
+        plugins = state.plugins.list_plugins()
+        state.metrics.record_request("/v1/plugins", 200, 0.1)
+        return PluginListResponse(plugins=plugins, count=len(plugins))
+
+    @router.post("/v1/plugins/{plugin_id}/toggle", response_model=PluginMetadata)
+    async def toggle_plugin_state(
+        plugin_id: str,
+        payload: PluginToggleRequest,
+    ) -> PluginMetadata:
+        meta = state.plugins.set_enabled(plugin_id, payload.enabled)
+        state.metrics.record_request("/v1/plugins/{plugin_id}/toggle", 200, 0.1)
+        return meta
+
+    @router.post("/v1/plugins/{plugin_id}/config", response_model=PluginMetadata)
+    async def update_plugin_config(
+        plugin_id: str,
+        payload: PluginConfigUpdateRequest,
+    ) -> PluginMetadata:
+        meta = state.plugins.update_config(plugin_id, payload.config)
+        state.metrics.record_request("/v1/plugins/{plugin_id}/config", 200, 0.1)
+        return meta
+
+    @router.get("/v1/plugins/logs", response_model=PluginLogsResponse)
+    async def list_plugin_execution_logs(limit: int = 30) -> PluginLogsResponse:
+        logs = state.plugins.recent_logs(limit=limit)
+        state.metrics.record_request("/v1/plugins/logs", 200, 0.1)
+        return PluginLogsResponse(logs=logs, count=len(logs))
 
     return router
 
