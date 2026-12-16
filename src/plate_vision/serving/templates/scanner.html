@@ -1637,6 +1637,31 @@ __STYLES__
                 <div id="loyaltySummaryList" class="scroll-list meta" style="max-height: 240px;">Sadakat verisi bekleniyor.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Dinamik Bariyer Kuralları (IFTTT Eklentisi)</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="customRuleNameInput" type="text" placeholder="Kural adı (örn. Gece Yabancı Plaka)">
+                  <select id="customRuleCondSelect">
+                    <option value="country_not_in">Ülke Hariç (TR)</option>
+                    <option value="plate_prefix">Plaka Öneki (örn. 06)</option>
+                    <option value="after_hour_utc">Saat Sonrası (UTC)</option>
+                    <option value="event_type">Olay Türü</option>
+                  </select>
+                  <input id="customRuleValueInput" type="text" value="TR" placeholder="Değer (örn. TR, 06, 22)">
+                  <select id="customRuleActionSelect">
+                    <option value="create_urgent_note">Acil Not Oluştur</option>
+                    <option value="log_alert">Alarm Günlüğüne Yaz</option>
+                    <option value="hold_review">Kontrole Al</option>
+                  </select>
+                  <button id="addCustomRuleBtn" type="button" class="primary">Kural Ekle</button>
+                </div>
+                <div id="customRulesList" class="scroll-list meta" style="max-height: 220px;">Henüz özel IFTTT kuralı tanımlanmadı.</div>
+              </div>
+            </div>
           </section>
         </div>
       </main>

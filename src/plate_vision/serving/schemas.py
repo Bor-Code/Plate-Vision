@@ -12,12 +12,22 @@ from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.plugins.gate_rules import (
+    CustomGateRule,
+    CustomGateRuleMatch,
+    GateRuleActionType,
+    GateRuleConditionType,
+)
 from plate_vision.plugins.operator_tools import (
     NotePriority,
     OperatorNote,
     OperatorPluginInfo,
 )
-from plate_vision.plugins.registry import PluginExecutionLog, PluginMetadata
+from plate_vision.plugins.registry import (
+    PluginEventType,
+    PluginExecutionLog,
+    PluginMetadata,
+)
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.gate_bridge import (
@@ -1071,6 +1081,46 @@ class CameraWallResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class CustomGateRuleCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    condition_type: GateRuleConditionType
+    condition_value: str = Field(min_length=1, max_length=100)
+    action_type: GateRuleActionType = "create_urgent_note"
+    enabled: bool = True
+
+
+class CustomGateRulesListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rules: tuple[CustomGateRule, ...]
+    count: int = Field(ge=0)
+
+
+class CustomGateRuleRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    rule_id: str
+    removed: bool
+
+
+class CustomGateRuleEvaluateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    event_type: PluginEventType = "parking_entry"
+    plate_text: str = Field(default="34TST01", max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=4)
+    timestamp_ms: int | None = Field(default=None, ge=0)
+
+
+class CustomGateRuleEvaluateResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    matches: tuple[CustomGateRuleMatch, ...]
+    count: int = Field(ge=0)
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1124,6 +1174,11 @@ __all__ = [
     "CorridorCheckpointEventRequest",
     "CountryAutoDetectRequest",
     "CountryProfilesResponse",
+    "CustomGateRuleCreateRequest",
+    "CustomGateRuleEvaluateRequest",
+    "CustomGateRuleEvaluateResponse",
+    "CustomGateRuleRemoveResponse",
+    "CustomGateRulesListResponse",
     "DriftEvaluationRequest",
     "EnforcementEvaluateRequest",
     "EnforcementEvaluateResponse",

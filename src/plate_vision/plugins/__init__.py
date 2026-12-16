@@ -1,3 +1,10 @@
+from plate_vision.plugins.gate_rules import (
+    CustomGateRule,
+    CustomGateRuleMatch,
+    CustomGateRulesPlugin,
+    GateRuleActionType,
+    GateRuleConditionType,
+)
 from plate_vision.plugins.loyalty import (
     LoyaltyPlateRecord,
     LoyaltySummaryResponse,
@@ -32,7 +39,12 @@ from plate_vision.plugins.registry import (
 __all__ = [
     "DEFAULT_CHANNEL_EVENTS",
     "AuditTagPlugin",
+    "CustomGateRule",
+    "CustomGateRuleMatch",
+    "CustomGateRulesPlugin",
     "DiscordWebhookPlugin",
+    "GateRuleActionType",
+    "GateRuleConditionType",
     "HttpPostSender",
     "LoyaltyPlateRecord",
     "LoyaltySummaryResponse",

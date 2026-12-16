@@ -19,6 +19,7 @@ from plate_vision.pipeline.fast_alpr_backend import is_fast_alpr_available
 from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.plugins import (
+    CustomGateRulesPlugin,
     LoyaltyVipPlugin,
     OperatorNoteStore,
     create_default_plugin_manager,
@@ -590,6 +591,9 @@ def create_app(
     loyalty_plugin = state.plugins.get_plugin_instance("loyalty_vip")
     if isinstance(loyalty_plugin, LoyaltyVipPlugin):
         loyalty_plugin.bind_parking(state.parking)
+    gate_rules_plugin = state.plugins.get_plugin_instance("custom_gate_rules")
+    if isinstance(gate_rules_plugin, CustomGateRulesPlugin):
+        gate_rules_plugin.bind_notes(state.operator_notes)
 
     app = FastAPI(
         title="Plate-Vision Inference Service",
