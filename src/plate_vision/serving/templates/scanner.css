@@ -598,6 +598,7 @@ body.sidebar-collapsed .sidebar-link {
 .slot-free { background: #10b981; }
 .slot-busy { background: #ef4444; }
 .slot-vip { background: #f59e0b; }
+.slot-reserved { background: #3b82f6; }
 
 .parking-slot-grid {
   display: grid;
@@ -632,6 +633,12 @@ body.sidebar-collapsed .sidebar-link {
 .parking-slot-tile.vip {
   border-color: rgba(245, 158, 11, 0.65);
   background: rgba(245, 158, 11, 0.18);
+  cursor: pointer;
+}
+
+.parking-slot-tile.reserved {
+  border-color: rgba(59, 130, 246, 0.65);
+  background: rgba(59, 130, 246, 0.16);
   cursor: pointer;
 }
 

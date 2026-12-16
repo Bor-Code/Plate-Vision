@@ -76,6 +76,7 @@ from plate_vision.video.fleet import FleetTerminalController
 from plate_vision.video.journey import MultiCameraJourneyTracker
 from plate_vision.video.lez import LowEmissionZoneInspector
 from plate_vision.video.parking import ParkingLotManager
+from plate_vision.video.reservations import ReservationManager
 from plate_vision.video.tamper import CameraTamperMonitor
 from plate_vision.video.toll import TollGantryEngine
 
@@ -583,6 +584,7 @@ def create_app(
         plugins=create_default_plugin_manager(db_path=active_config.domain_sqlite_path),
         operator_notes=OperatorNoteStore(db_path=active_config.domain_sqlite_path),
         tickets=ParkingTicketManager(db_path=active_config.domain_sqlite_path),
+        reservations=ReservationManager(db_path=active_config.domain_sqlite_path),
         injected_pipeline=pipeline,
     )
     loyalty_plugin = state.plugins.get_plugin_instance("loyalty_vip")
