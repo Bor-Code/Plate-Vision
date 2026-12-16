@@ -59,6 +59,7 @@ __STYLES__
           <h1 class="brand-title">__TITLE__</h1>
           <span class="version-tag">v__VERSION__ · ANPR ERP</span>
         </div>
+        <button id="sidebarCollapseBtn" type="button" class="sidebar-collapse-btn" title="Kenar Çubuğunu Daralt / Genişlet" aria-label="Kenar Çubuğunu Daralt">&laquo;</button>
       </div>
 
       <div class="sidebar-operator">
@@ -168,11 +169,26 @@ __STYLES__
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
           <button id="globalPlateSearchBtn" type="button" class="secondary header-tool-btn" title="Araç 360 Profil Ara (Ctrl+K)">Plaka Ara (Ctrl+K)</button>
-          <button id="desktopNotifyBtn" type="button" class="secondary header-tool-btn" title="Masaüstü Bildirimleri">Bildirim: Kapalı</button>
-          <button id="soundToggleBtn" type="button" class="secondary header-tool-btn" title="Alarm Sesi">Ses: Açık</button>
-          <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
-          <button id="langToggleBtn" type="button" class="secondary header-tool-btn" title="Dil / Language">EN</button>
-          <button id="changeMyPwdBtn" type="button" class="secondary header-tool-btn hidden" data-i18n="btn_change_pwd">Şifre</button>
+          <div class="quick-settings-wrap">
+            <button id="quickSettingsBtn" type="button" class="secondary header-tool-btn" title="Hızlı Ayarlar &amp; Tema" aria-expanded="false">Ayarlar</button>
+            <div id="quickSettingsPopover" class="quick-settings-popover hidden" role="dialog" aria-label="Hızlı Ayarlar">
+              <div class="quick-settings-section">Hızlı Tercihler</div>
+              <div class="quick-settings-grid">
+                <button id="desktopNotifyBtn" type="button" class="secondary header-tool-btn" title="Masaüstü Bildirimleri">Bildirim: Kapalı</button>
+                <button id="soundToggleBtn" type="button" class="secondary header-tool-btn" title="Alarm Sesi">Ses: Açık</button>
+                <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
+                <button id="highContrastBtn" type="button" class="secondary header-tool-btn" title="Yüksek Kontrast Modu">Kontrast: Normal</button>
+                <button id="langToggleBtn" type="button" class="secondary header-tool-btn" title="Dil / Language">EN</button>
+                <button id="changeMyPwdBtn" type="button" class="secondary header-tool-btn hidden" data-i18n="btn_change_pwd">Şifre</button>
+              </div>
+              <div class="quick-settings-section" style="margin-top: 10px;">Vurgu Rengi</div>
+              <div class="accent-swatches">
+                <button type="button" class="accent-swatch-btn active" data-accent-pick="blue" title="Mavi">Mavi</button>
+                <button type="button" class="accent-swatch-btn" data-accent-pick="emerald" title="Zümrüt">Zümrüt</button>
+                <button type="button" class="accent-swatch-btn" data-accent-pick="purple" title="Mor">Mor</button>
+              </div>
+            </div>
+          </div>
           <button id="logoutBtn" type="button" class="secondary logout-btn hidden" data-i18n="btn_logout">Çıkış Yap</button>
           <button id="fullscreenBtn" type="button" class="icon-square-btn" title="Tam ekran" aria-label="Tam ekran">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>

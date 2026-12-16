@@ -60,6 +60,58 @@ html[data-theme="dark"] .empty-state-box {
   color: #e2e8f0;
 }
 
+html[data-theme="high-contrast"] {
+  --bg: #000000;
+  --header-bg: #000000;
+  --sidebar-bg: #000000;
+  --sidebar-border: #facc15;
+  --surface: #0a0a0a;
+  --surface-header: #141414;
+  --surface-subtle: #1f1f1f;
+  --surface-hover: #262626;
+  --border: #facc15;
+  --border-strong: #fde047;
+  --ink: #ffffff;
+  --muted: #facc15;
+  --accent: #facc15;
+  --accent-hover: #eab308;
+  --accent-soft: rgba(250, 204, 21, 0.24);
+}
+
+html[data-theme="high-contrast"] .erp-main {
+  background: #000000;
+}
+
+html[data-theme="high-contrast"] .erp-topbar,
+html[data-theme="high-contrast"] .page-header-card,
+html[data-theme="high-contrast"] .quick-nav-card,
+html[data-theme="high-contrast"] .camera-tile,
+html[data-theme="high-contrast"] .auth-card,
+html[data-theme="high-contrast"] .card,
+html[data-theme="high-contrast"] .quick-settings-popover {
+  background: #0a0a0a;
+  color: #ffffff;
+  border-color: #facc15;
+}
+
+html[data-theme="high-contrast"] button.primary {
+  color: #000000;
+}
+
+html[data-accent="emerald"] {
+  --accent: #059669;
+  --accent-hover: #047857;
+  --accent-soft: rgba(5, 150, 105, 0.16);
+  --header-border: #059669;
+}
+
+html[data-accent="purple"] {
+  --accent: #7c3aed;
+  --accent-hover: #6d28d9;
+  --accent-soft: rgba(124, 58, 237, 0.16);
+  --header-border: #7c3aed;
+}
+
 * { box-sizing: border-box; }
 
 html, body {
@@ -261,8 +313,131 @@ body {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 16px 18px;
+  padding: 16px 14px;
   border-bottom: 1px solid var(--sidebar-border);
+}
+
+.sidebar-collapse-btn {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.sidebar-collapse-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+body.sidebar-collapsed .erp-sidebar {
+  width: 72px;
+}
+
+body.sidebar-collapsed .sidebar-brand {
+  justify-content: center;
+  padding: 14px 8px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+body.sidebar-collapsed .sidebar-collapse-btn {
+  margin-left: 0;
+}
+
+body.sidebar-collapsed .brand-meta,
+body.sidebar-collapsed .operator-info,
+body.sidebar-collapsed .sidebar-search-wrap,
+body.sidebar-collapsed .sidebar-section-label,
+body.sidebar-collapsed .sidebar-link span,
+body.sidebar-collapsed .sidebar-footer {
+  display: none;
+}
+
+body.sidebar-collapsed .sidebar-operator {
+  margin: 10px 8px;
+  padding: 8px;
+  justify-content: center;
+}
+
+body.sidebar-collapsed .sidebar-link {
+  justify-content: center;
+  padding: 10px;
+}
+
+.quick-settings-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.quick-settings-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 292px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 38px rgba(15, 23, 42, 0.18);
+  z-index: 60;
+}
+
+.quick-settings-section {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.quick-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.quick-settings-grid button {
+  width: 100%;
+  justify-content: center;
+  font-size: 0.74rem;
+  padding: 6px 8px;
+}
+
+.accent-swatches {
+  display: flex;
+  gap: 6px;
+}
+
+.accent-swatch-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.accent-swatch-btn.active {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
 }
 
 .brand-logo {
