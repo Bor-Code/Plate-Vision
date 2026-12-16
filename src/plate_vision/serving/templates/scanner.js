@@ -113,6 +113,16 @@ const parkingResultMsg = document.getElementById("parkingResultMsg");
 const parkingOccupancyLabel = document.getElementById("parkingOccupancyLabel");
 const parkingOccupancyFill = document.getElementById("parkingOccupancyFill");
 const parkingOccupancyDonut = document.getElementById("parkingOccupancyDonut");
+const parkingSlotGrid = document.getElementById("parkingSlotGrid");
+const kioskModeBtn = document.getElementById("kioskModeBtn");
+const kioskOverlay = document.getElementById("kioskOverlay");
+const exitKioskBtn = document.getElementById("exitKioskBtn");
+const kioskPlateDisplay = document.getElementById("kioskPlateDisplay");
+const kioskLedBoard = document.getElementById("kioskLedBoard");
+const kioskOccupancyBadge = document.getElementById("kioskOccupancyBadge");
+const kioskPulseBtn = document.getElementById("kioskPulseBtn");
+const kioskRecentList = document.getElementById("kioskRecentList");
+let latestActiveSessionsCache = [];
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
 const parkingClosedList = document.getElementById("parkingClosedList");
@@ -2728,6 +2738,72 @@ function renderAnalyticsTrendSvg(hourlyEntries) {
     + `</svg>`;
 }
 
+function renderParkingSlotGrid(activeSessions, capacity) {
+  if (!parkingSlotGrid) return;
+  const totalSlots = Math.min(24, Math.max(12, Number(capacity || 24)));
+  const sessions = Array.isArray(activeSessions) ? activeSessions : [];
+  const tiles = [];
+  for (let i = 0; i < totalSlots; i += 1) {
+    const slotCode = `A-${String(i + 1).padStart(2, "0")}`;
+    const sess = sessions[i];
+    if (sess) {
+      const safePlate = escapeHtml(sess.plate_text);
+      const cls = sess.is_vip ? "parking-slot-tile vip" : "parking-slot-tile occupied";
+      tiles.push(
+        `<button type="button" class="${cls}" data-slot-plate="${safePlate}" title="${safePlate} profili">`
+        + `<strong>${slotCode}</strong>`
+        + `<span>${safePlate}</span>`
+        + `</button>`,
+      );
+    } else {
+      tiles.push(
+        `<div class="parking-slot-tile">`
+        + `<strong>${slotCode}</strong>`
+        + `<span>Boş</span>`
+        + `</div>`,
+      );
+    }
+  }
+  parkingSlotGrid.innerHTML = tiles.join("");
+}
+
+function refreshKioskView() {
+  if (!kioskOverlay) return;
+  if (kioskOccupancyBadge && kpiParkingOccupancy) {
+    kioskOccupancyBadge.textContent = kpiParkingOccupancy.textContent || "0 / 500";
+  }
+  const latest = latestActiveSessionsCache.length > 0
+    ? latestActiveSessionsCache[latestActiveSessionsCache.length - 1]
+    : null;
+  if (kioskPlateDisplay) {
+    const fallbackPlate = platePrimaryText ? platePrimaryText.textContent : "";
+    const text = latest ? latest.plate_text : (fallbackPlate && fallbackPlate !== "--" ? fallbackPlate : "-- --- ---");
+    kioskPlateDisplay.textContent = text;
+  }
+  if (kioskLedBoard) {
+    const line1 = ledBoardLine1 ? ledBoardLine1.textContent : "PLATE-VISION KAPISI";
+    const line2 = ledBoardLine2 ? ledBoardLine2.textContent : "ARAÇ BEKLENİYOR";
+    kioskLedBoard.textContent = `${line1} · ${line2}`;
+  }
+  if (kioskRecentList) {
+    if (latestActiveSessionsCache.length === 0) {
+      kioskRecentList.innerHTML = '<div class="meta">Henüz aktif araç yok.</div>';
+    } else {
+      kioskRecentList.innerHTML = latestActiveSessionsCache
+        .slice()
+        .reverse()
+        .slice(0, 8)
+        .map((s) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(s.plate_text)}</strong> (${escapeHtml(s.country_code || "TR")})</span>`
+          + `<span class="badge">${s.is_vip ? "VIP" : "İçeride"}</span>`
+          + `</div>`
+        ))
+        .join("");
+    }
+  }
+}
+
 async function loadParkingStatus() {
   try {
     const resp = await fetch("/v1/parking/status", { headers: getApiHeaders() });
@@ -2745,6 +2821,11 @@ async function loadParkingStatus() {
     if (parkingRevenueTotal) parkingRevenueTotal.textContent = `${rev} TRY`;
 
     const active = data.active_sessions || [];
+    latestActiveSessionsCache = active;
+    renderParkingSlotGrid(active, cap);
+    if (kioskOverlay && !kioskOverlay.classList.contains("hidden")) {
+      refreshKioskView();
+    }
     if (parkingActiveList) {
       if (active.length === 0) {
         parkingActiveList.innerHTML = '<div class="meta">İçeride aktif araç yok.</div>';
@@ -4896,7 +4977,48 @@ document.addEventListener("keydown", (event) => {
   if (receiptModal) receiptModal.classList.add("hidden");
   if (changePasswordModal) changePasswordModal.classList.add("hidden");
   if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
+  if (kioskOverlay) kioskOverlay.classList.add("hidden");
 });
+
+if (parkingSlotGrid) {
+  parkingSlotGrid.addEventListener("click", (event) => {
+    const slotBtn = event.target.closest("[data-slot-plate]");
+    if (!slotBtn) return;
+    const plate = (slotBtn.dataset.slotPlate || "").trim();
+    if (!plate || !vehicleProfileModal) return;
+    vehicleProfileModal.classList.remove("hidden");
+    if (vehicleProfilePlateInput) vehicleProfilePlateInput.value = plate;
+    runVehicleProfileLookup(plate);
+  });
+}
+
+if (kioskModeBtn && kioskOverlay) {
+  kioskModeBtn.addEventListener("click", () => {
+    refreshKioskView();
+    kioskOverlay.classList.remove("hidden");
+  });
+}
+
+if (exitKioskBtn && kioskOverlay) {
+  exitKioskBtn.addEventListener("click", () => {
+    kioskOverlay.classList.add("hidden");
+  });
+}
+
+if (kioskPulseBtn) {
+  kioskPulseBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/gate/hardware/pulse", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+    if (resp.ok) {
+      showToast("Bariyer Rölesi", "Kiosk üzerinden açılış sinyali gönderildi", "ok");
+      await loadGateBridgeStatus();
+      refreshKioskView();
+    }
+  });
+}
 
 async function runVehicleProfileLookup(plateText) {
   if (!vehicleProfileBody) return;

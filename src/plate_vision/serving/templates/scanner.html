@@ -169,6 +169,7 @@ __STYLES__
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
           <button id="globalPlateSearchBtn" type="button" class="secondary header-tool-btn" title="Araç 360 Profil Ara (Ctrl+K)">Plaka Ara (Ctrl+K)</button>
+          <button id="kioskModeBtn" type="button" class="secondary header-tool-btn" title="Güvenlik Kulübesi Kiosk Modu">Kiosk</button>
           <div class="quick-settings-wrap">
             <button id="quickSettingsBtn" type="button" class="secondary header-tool-btn" title="Hızlı Ayarlar &amp; Tema" aria-expanded="false">Ayarlar</button>
             <div id="quickSettingsPopover" class="quick-settings-popover hidden" role="dialog" aria-label="Hızlı Ayarlar">
@@ -632,6 +633,12 @@ __STYLES__
                 <h3>İçerideki Araçlar</h3>
               </div>
               <div class="card-body">
+                <div class="slot-legend">
+                  <span><i class="slot-dot slot-free"></i> Boş</span>
+                  <span><i class="slot-dot slot-busy"></i> Dolu</span>
+                  <span><i class="slot-dot slot-vip"></i> VIP</span>
+                </div>
+                <div id="parkingSlotGrid" class="parking-slot-grid" aria-label="Otopark Slot Haritası"></div>
                 <div id="parkingActiveList" class="scroll-list meta">İçeride aktif araç yok.</div>
               </div>
             </div>
@@ -1471,6 +1478,33 @@ __STYLES__
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="printVehicleProfileBtn" type="button" class="secondary">Yazdır</button>
         <button id="closeVehicleProfileBtn" type="button" class="secondary">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="kioskOverlay" class="kiosk-overlay hidden" role="dialog" aria-modal="true" aria-label="Güvenlik Kulübesi Kiosk Modu">
+    <div class="kiosk-shell">
+      <div class="kiosk-header">
+        <div>
+          <strong class="kiosk-brand">PLATE-VISION &middot; GÜVENLİK KULÜBESİ KİOSK</strong>
+          <div class="meta">Tam ekran bariyer ve son plaka izleme modu</div>
+        </div>
+        <div class="controls-row" style="margin: 0;">
+          <span id="kioskOccupancyBadge" class="badge">0 / 500</span>
+          <button id="kioskPulseBtn" type="button" class="primary">Bariyeri Aç</button>
+          <button id="exitKioskBtn" type="button" class="secondary">Kiosk Çıkış (ESC)</button>
+        </div>
+      </div>
+      <div class="kiosk-grid">
+        <div class="kiosk-plate-card">
+          <div class="meta" style="text-transform: uppercase; letter-spacing: 0.08em;">Son Tespit Edilen Plaka</div>
+          <div id="kioskPlateDisplay" class="kiosk-plate-code">-- --- ---</div>
+          <div id="kioskLedBoard" class="kiosk-led-strip">PLATE-VISION KAPISI &middot; HAZIR</div>
+        </div>
+        <div class="kiosk-side-card">
+          <div class="quick-settings-section">Aktif / Son Araçlar</div>
+          <div id="kioskRecentList" class="scroll-list meta">Henüz aktif araç yok.</div>
+        </div>
       </div>
     </div>
   </div>
