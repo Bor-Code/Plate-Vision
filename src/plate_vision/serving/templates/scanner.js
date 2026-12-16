@@ -188,6 +188,11 @@ const valetSpotInput = document.getElementById("valetSpotInput");
 const valetDriverInput = document.getElementById("valetDriverInput");
 const valetCheckInBtn = document.getElementById("valetCheckInBtn");
 const valetTicketsList = document.getElementById("valetTicketsList");
+const favPlateInput = document.getElementById("favPlateInput");
+const favLabelInput = document.getElementById("favLabelInput");
+const addFavPlateBtn = document.getElementById("addFavPlateBtn");
+const favoritePlatesList = document.getElementById("favoritePlatesList");
+const parkingFavoritesStrip = document.getElementById("parkingFavoritesStrip");
 let latestActiveSessionsCache = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
@@ -608,6 +613,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadVisitorPasses();
     loadParkingReservations();
     loadRecentTickets();
+    loadFavoritePlates();
     loadShiftsList();
     loadGateBridgeStatus();
     if (isAdminUser()) {
@@ -5807,6 +5813,7 @@ async function loadOperatorHub() {
     loadOperatorNotes(),
     loadShiftPerformance(),
     loadValetTickets(),
+    loadFavoritePlates(),
   ]);
 }
 
@@ -6217,6 +6224,81 @@ if (valetTicketsList) {
         headers: getApiHeaders(),
       });
       if (resp.ok) await loadValetTickets();
+    }
+  });
+}
+
+async function loadFavoritePlates() {
+  try {
+    const resp = await fetch("/v1/operator/favorites", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const items = data.favorites || [];
+    if (parkingFavoritesStrip) {
+      parkingFavoritesStrip.innerHTML = items.map((f) => (
+        `<button type="button" class="fav-chip-btn" data-fav-pick-plate="${escapeHtml(f.plate_text)}">`
+        + `${escapeHtml(f.plate_text)} (${escapeHtml(f.label)})`
+        + `</button>`
+      )).join("");
+    }
+    if (favoritePlatesList) {
+      favoritePlatesList.innerHTML = items.length === 0
+        ? '<div class="meta">Henüz sık kullanılan plaka eklenmedi.</div>'
+        : items.map((f) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(f.plate_text)}</strong> &middot; ${escapeHtml(f.label)}</span>`
+          + `<button type="button" class="mini-action-btn" data-del-fav-plate="${escapeHtml(f.plate_text)}">Sil</button>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (addFavPlateBtn) {
+  addFavPlateBtn.addEventListener("click", async () => {
+    const plate = favPlateInput ? favPlateInput.value.trim() : "";
+    if (plate.length < 2) return;
+    const label = favLabelInput ? favLabelInput.value.trim() : "";
+    const resp = await fetch("/v1/operator/favorites", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: plate,
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        label,
+        default_zone: "MAIN",
+      }),
+    });
+    if (resp.ok) {
+      if (favPlateInput) favPlateInput.value = "";
+      if (favLabelInput) favLabelInput.value = "";
+      showToast("Favori Plaka", "Hızlı erişim kısayolu kaydedildi", "ok");
+      await loadFavoritePlates();
+    }
+  });
+}
+
+if (favoritePlatesList) {
+  favoritePlatesList.addEventListener("click", async (event) => {
+    const delBtn = event.target.closest("[data-del-fav-plate]");
+    if (!delBtn) return;
+    const plate = delBtn.dataset.delFavPlate || "";
+    const resp = await fetch(`/v1/operator/favorites/${encodeURIComponent(plate)}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) await loadFavoritePlates();
+  });
+}
+
+if (parkingFavoritesStrip) {
+  parkingFavoritesStrip.addEventListener("click", (event) => {
+    const chip = event.target.closest("[data-fav-pick-plate]");
+    if (!chip) return;
+    const plate = chip.dataset.favPickPlate || "";
+    if (parkingPlateInput) {
+      parkingPlateInput.value = plate;
+      parkingPlateInput.focus();
     }
   });
 }

@@ -26,6 +26,7 @@ from plate_vision.pipeline.runner import (
     PlateVisionPipeline,
 )
 from plate_vision.pipeline.watchlist import WatchlistMatcher
+from plate_vision.plugins.favorites import FavoritePlatesStore
 from plate_vision.plugins.operator_tools import OperatorNoteStore
 from plate_vision.plugins.registry import PluginManager, create_default_plugin_manager
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
@@ -226,6 +227,7 @@ class ServingState:
     gate_bridge: GateHardwareBridge = field(default_factory=GateHardwareBridge)
     plugins: PluginManager = field(default_factory=create_default_plugin_manager)
     operator_notes: OperatorNoteStore = field(default_factory=OperatorNoteStore)
+    favorites: FavoritePlatesStore = field(default_factory=FavoritePlatesStore)
     tickets: ParkingTicketManager = field(default_factory=ParkingTicketManager)
     reservations: ReservationManager = field(default_factory=ReservationManager)
     valet: ValetManager = field(default_factory=ValetManager)

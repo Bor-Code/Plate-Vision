@@ -20,6 +20,7 @@ from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.pipeline.watchlist import WatchlistMatcher
 from plate_vision.plugins import (
     CustomGateRulesPlugin,
+    FavoritePlatesStore,
     LoyaltyVipPlugin,
     OperatorNoteStore,
     create_default_plugin_manager,
@@ -585,6 +586,7 @@ def create_app(
         alert_rules=AnomalyRuleEngine(db_path=active_config.domain_sqlite_path),
         plugins=create_default_plugin_manager(db_path=active_config.domain_sqlite_path),
         operator_notes=OperatorNoteStore(db_path=active_config.domain_sqlite_path),
+        favorites=FavoritePlatesStore(db_path=active_config.domain_sqlite_path),
         tickets=ParkingTicketManager(db_path=active_config.domain_sqlite_path),
         reservations=ReservationManager(db_path=active_config.domain_sqlite_path),
         valet=ValetManager(db_path=active_config.domain_sqlite_path),

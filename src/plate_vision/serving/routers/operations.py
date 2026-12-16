@@ -24,6 +24,7 @@ from plate_vision.pipeline.watchlist import WatchlistEntry
 from plate_vision.plugins import (
     CustomGateRule,
     CustomGateRulesPlugin,
+    FavoritePlateShortcut,
     LoyaltySummaryResponse,
     LoyaltyVipPlugin,
     MaintenanceRunReport,
@@ -68,6 +69,9 @@ from plate_vision.serving.schemas import (
     CustomGateRulesListResponse,
     DriftEvaluationRequest,
     ExecutiveReportResponse,
+    FavoritePlateCreateRequest,
+    FavoritePlateRemoveResponse,
+    FavoritePlatesListResponse,
     MaintenanceHistoryResponse,
     OperatorNoteCreateRequest,
     OperatorNoteRemoveResponse,
@@ -935,6 +939,32 @@ def build_operations_router(state: ServingState) -> APIRouter:
         runs = plugin.history(limit=limit) if isinstance(plugin, ScheduledDigestPlugin) else ()
         state.metrics.record_request("/v1/plugins/maintenance/history", 200, 0.1)
         return MaintenanceHistoryResponse(runs=runs, count=len(runs))
+
+    @router.get("/v1/operator/favorites", response_model=FavoritePlatesListResponse)
+    async def list_operator_favorites() -> FavoritePlatesListResponse:
+        items = state.favorites.list_favorites()
+        state.metrics.record_request("/v1/operator/favorites", 200, 0.1)
+        return FavoritePlatesListResponse(favorites=items, count=len(items))
+
+    @router.post("/v1/operator/favorites", response_model=FavoritePlateShortcut)
+    async def add_operator_favorite(payload: FavoritePlateCreateRequest) -> FavoritePlateShortcut:
+        rec = state.favorites.upsert_favorite(
+            payload.plate_text,
+            country_code=payload.country_code,
+            label=payload.label,
+            default_zone=payload.default_zone,
+        )
+        state.metrics.record_request("/v1/operator/favorites", 200, 0.1)
+        return rec
+
+    @router.delete(
+        "/v1/operator/favorites/{plate_text}",
+        response_model=FavoritePlateRemoveResponse,
+    )
+    async def remove_operator_favorite(plate_text: str) -> FavoritePlateRemoveResponse:
+        removed = state.favorites.remove_favorite(plate_text)
+        state.metrics.record_request("/v1/operator/favorites/{plate_text}", 200, 0.1)
+        return FavoritePlateRemoveResponse(plate_text=plate_text.strip().upper(), removed=removed)
 
     return router
 
