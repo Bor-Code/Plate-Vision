@@ -204,8 +204,18 @@ const incidentPrintModal = document.getElementById("incidentPrintModal");
 const incidentPrintBody = document.getElementById("incidentPrintBody");
 const printIncidentBtn = document.getElementById("printIncidentBtn");
 const closeIncidentModalBtn = document.getElementById("closeIncidentModalBtn");
+const commandPaletteBtn = document.getElementById("commandPaletteBtn");
+const commandPaletteModal = document.getElementById("commandPaletteModal");
+const commandPaletteInput = document.getElementById("commandPaletteInput");
+const commandPaletteList = document.getElementById("commandPaletteList");
+const closeCommandPaletteBtn = document.getElementById("closeCommandPaletteBtn");
+const shortcutsHelpBtn = document.getElementById("shortcutsHelpBtn");
+const shortcutsHelpModal = document.getElementById("shortcutsHelpModal");
+const closeShortcutsHelpBtn = document.getElementById("closeShortcutsHelpBtn");
 let latestActiveSessionsCache = [];
 let latestIncidentsCache = {};
+let paletteSelectedIdx = 0;
+let paletteFilteredActions = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
@@ -5088,6 +5098,20 @@ document.addEventListener("keydown", (event) => {
     }
     return;
   }
+  if (event.altKey && event.key.toLowerCase() === "k") {
+    event.preventDefault();
+    if (currentAuthUser) openCommandPalette();
+    return;
+  }
+  const tagName = event.target && event.target.tagName ? event.target.tagName : "";
+  const isTypingField = ["INPUT", "TEXTAREA", "SELECT"].includes(tagName);
+  if (!isTypingField && event.key === "?") {
+    event.preventDefault();
+    if (shortcutsHelpModal && currentAuthUser) {
+      shortcutsHelpModal.classList.toggle("hidden");
+    }
+    return;
+  }
   if (event.key !== "Escape") return;
   closeMobileSidebar();
   if (receiptModal) receiptModal.classList.add("hidden");
@@ -5095,6 +5119,8 @@ document.addEventListener("keydown", (event) => {
   if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
   if (executiveReportModal) executiveReportModal.classList.add("hidden");
   if (incidentPrintModal) incidentPrintModal.classList.add("hidden");
+  if (commandPaletteModal) commandPaletteModal.classList.add("hidden");
+  if (shortcutsHelpModal) shortcutsHelpModal.classList.add("hidden");
   if (kioskOverlay) kioskOverlay.classList.add("hidden");
 });
 
@@ -6546,5 +6572,135 @@ if (reservationsList) {
     }
   });
 }
+
+function buildPaletteActions() {
+  const items = [];
+  const adminOk = isAdminUser();
+  sidebarLinks.forEach((btn) => {
+    if (btn.dataset.roleOnly === "admin" && !adminOk) return;
+    const labelEl = btn.querySelector("span");
+    const label = (labelEl ? labelEl.textContent : btn.dataset.title || btn.dataset.nav || "").trim();
+    if (!label) return;
+    items.push({
+      label: `Sayfa: ${label}`,
+      hint: btn.dataset.nav || "view",
+      run: () => switchWorkspaceView(
+        btn.dataset.nav,
+        btn.dataset.view,
+        btn.dataset.tab,
+        btn.dataset.title,
+      ),
+    });
+  });
+  items.push({
+    label: "Eylem: Güvenlik Kulübesi Kiosk Modunu Aç",
+    hint: "kiosk",
+    run: () => { if (kioskModeBtn) kioskModeBtn.click(); },
+  });
+  items.push({
+    label: "Eylem: Açık / Koyu Tema Değiştir",
+    hint: "tema",
+    run: () => { if (themeToggleBtn) themeToggleBtn.click(); },
+  });
+  items.push({
+    label: "Eylem: Araç 360° Plaka Profili Ara (Ctrl+K)",
+    hint: "profil",
+    run: () => { if (globalPlateSearchBtn) globalPlateSearchBtn.click(); },
+  });
+  items.push({
+    label: "Eylem: Klavye Kısayollarını Göster (?)",
+    hint: "yardım",
+    run: () => { if (shortcutsHelpModal) shortcutsHelpModal.classList.remove("hidden"); },
+  });
+  return items;
+}
+
+function renderPaletteResults(queryText) {
+  if (!commandPaletteList) return;
+  const q = String(queryText || "").trim().toLowerCase();
+  const all = buildPaletteActions();
+  paletteFilteredActions = q
+    ? all.filter((a) => a.label.toLowerCase().includes(q) || a.hint.toLowerCase().includes(q))
+    : all;
+  if (paletteSelectedIdx >= paletteFilteredActions.length) {
+    paletteSelectedIdx = 0;
+  }
+  commandPaletteList.innerHTML = paletteFilteredActions.length === 0
+    ? '<div class="meta">Eşleşen komut bulunamadı.</div>'
+    : paletteFilteredActions.map((a, idx) => {
+      const selCls = idx === paletteSelectedIdx ? " selected" : "";
+      return (
+        `<button type="button" class="command-palette-item${selCls}" data-cmd-idx="${idx}">`
+        + `<span>${escapeHtml(a.label)}</span>`
+        + `<span class="badge">${escapeHtml(a.hint)}</span>`
+        + `</button>`
+      );
+    }).join("");
+}
+
+function openCommandPalette() {
+  if (!commandPaletteModal) return;
+  paletteSelectedIdx = 0;
+  if (commandPaletteInput) commandPaletteInput.value = "";
+  renderPaletteResults("");
+  commandPaletteModal.classList.remove("hidden");
+  if (commandPaletteInput) commandPaletteInput.focus();
+}
+
+function executePaletteAction(index) {
+  const chosen = paletteFilteredActions[index];
+  if (!chosen) return;
+  if (commandPaletteModal) commandPaletteModal.classList.add("hidden");
+  chosen.run();
+}
+
+if (commandPaletteBtn) {
+  commandPaletteBtn.addEventListener("click", openCommandPalette);
+}
+if (closeCommandPaletteBtn && commandPaletteModal) {
+  closeCommandPaletteBtn.addEventListener("click", () => commandPaletteModal.classList.add("hidden"));
+}
+if (commandPaletteInput) {
+  commandPaletteInput.addEventListener("input", () => {
+    paletteSelectedIdx = 0;
+    renderPaletteResults(commandPaletteInput.value);
+  });
+  commandPaletteInput.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (paletteFilteredActions.length > 0) {
+        paletteSelectedIdx = (paletteSelectedIdx + 1) % paletteFilteredActions.length;
+        renderPaletteResults(commandPaletteInput.value);
+      }
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (paletteFilteredActions.length > 0) {
+        paletteSelectedIdx = (paletteSelectedIdx - 1 + paletteFilteredActions.length) % paletteFilteredActions.length;
+        renderPaletteResults(commandPaletteInput.value);
+      }
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      executePaletteAction(paletteSelectedIdx);
+    }
+  });
+}
+if (commandPaletteList) {
+  commandPaletteList.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-cmd-idx]");
+    if (!btn) return;
+    executePaletteAction(Number(btn.dataset.cmdIdx || 0));
+  });
+}
+
+if (shortcutsHelpBtn && shortcutsHelpModal) {
+  shortcutsHelpBtn.addEventListener("click", () => {
+    if (quickSettingsPopover) quickSettingsPopover.classList.add("hidden");
+    shortcutsHelpModal.classList.remove("hidden");
+  });
+}
+if (closeShortcutsHelpBtn && shortcutsHelpModal) {
+  closeShortcutsHelpBtn.addEventListener("click", () => shortcutsHelpModal.classList.add("hidden"));
+}
+
 checkReadiness();
 bootstrapAuthSession();
