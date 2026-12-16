@@ -26,6 +26,7 @@ from plate_vision.serving.gate_bridge import (
     LedDisplayState,
 )
 from plate_vision.serving.shifts import OperatorShiftRecord
+from plate_vision.serving.tickets import ParkingTicketRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.analytics import TrafficAnalyticsReport
@@ -36,7 +37,13 @@ from plate_vision.video.cameras import (
 )
 from plate_vision.video.enforcement import SignalPhase, TrafficViolationTicket, ViolationType
 from plate_vision.video.fleet import TerminalZoneType
-from plate_vision.video.parking import ParkingSession, ParkingSubscription, ParkingZone, VisitorPass
+from plate_vision.video.parking import (
+    GateAccessDecision,
+    ParkingSession,
+    ParkingSubscription,
+    ParkingZone,
+    VisitorPass,
+)
 from plate_vision.video.processor import VideoStreamSummary
 from plate_vision.video.toll import TollAccount, VehicleTollClass
 
@@ -969,6 +976,34 @@ class OperatorNoteRemoveResponse(BaseModel):
     removed: bool
 
 
+class ParkingTicketsListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tickets: tuple[ParkingTicketRecord, ...]
+    count: int = Field(ge=0)
+
+
+class ParkingTicketDetailResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ticket: ParkingTicketRecord
+    qr_svg: str
+
+
+class TicketCheckoutRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    timestamp_ms: int | None = Field(default=None, ge=0)
+
+
+class TicketCheckoutResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ticket: ParkingTicketRecord
+    decision: GateAccessDecision
+    qr_svg: str
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1041,6 +1076,8 @@ __all__ = [
     "ParkingSubscriptionRemoveResponse",
     "ParkingSubscriptionsResponse",
     "ParkingTariffUpdateRequest",
+    "ParkingTicketDetailResponse",
+    "ParkingTicketsListResponse",
     "ParkingZoneUpsertRequest",
     "ParkingZonesResponse",
     "PlateFormatValidateRequest",
@@ -1062,6 +1099,8 @@ __all__ = [
     "ShiftsListResponse",
     "SinglePredictRequest",
     "StructuredErrorResponse",
+    "TicketCheckoutRequest",
+    "TicketCheckoutResponse",
     "TollAccountRegisterRequest",
     "TollPassageRequest",
     "TollTopUpRequest",

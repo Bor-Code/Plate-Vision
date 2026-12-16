@@ -38,11 +38,15 @@ from plate_vision.serving.schemas import (
     ParkingSubscriptionRemoveResponse,
     ParkingSubscriptionsResponse,
     ParkingTariffUpdateRequest,
+    ParkingTicketDetailResponse,
+    ParkingTicketsListResponse,
     ParkingZonesResponse,
     ParkingZoneUpsertRequest,
     ShiftCloseRequest,
     ShiftOpenRequest,
     ShiftsListResponse,
+    TicketCheckoutRequest,
+    TicketCheckoutResponse,
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
@@ -57,6 +61,7 @@ from plate_vision.serving.state import (
     decode_base64_payload,
     predict_bytes_with_optional_country,
 )
+from plate_vision.serving.tickets import render_ticket_qr_svg
 from plate_vision.utils.exceptions import InvalidInputError
 from plate_vision.utils.storage import search_audit_records
 from plate_vision.video.cameras import CameraDispatchResult, CameraStreamConfig
@@ -103,6 +108,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             timestamp_ms=payload.timestamp_ms,
             zone_id=payload.zone_id,
         )
+        if decision.open_barrier and decision.session is not None:
+            state.tickets.issue_ticket(
+                plate_text=decision.session.plate_text,
+                country_code=decision.session.country_code,
+                zone_id=decision.session.zone_id,
+                issued_epoch_ms=decision.session.entry_timestamp_ms,
+            )
         state.gate_bridge.dispatch_decision(
             decision,
             direction="entry",
@@ -181,6 +193,55 @@ def build_domain_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/parking/status", 200, 0.1)
         return status
+
+    @router.get("/v1/parking/tickets", response_model=ParkingTicketsListResponse)
+    async def list_parking_tickets(limit: int = 30) -> ParkingTicketsListResponse:
+        tickets = state.tickets.list_tickets(limit=limit)
+        state.metrics.record_request("/v1/parking/tickets", 200, 0.1)
+        return ParkingTicketsListResponse(tickets=tickets, count=len(tickets))
+
+    @router.get("/v1/parking/tickets/{ticket_code}", response_model=ParkingTicketDetailResponse)
+    async def get_parking_ticket(ticket_code: str) -> ParkingTicketDetailResponse:
+        ticket = state.tickets.get_ticket(ticket_code)
+        state.metrics.record_request("/v1/parking/tickets/{ticket_code}", 200, 0.1)
+        return ParkingTicketDetailResponse(
+            ticket=ticket,
+            qr_svg=render_ticket_qr_svg(ticket.ticket_code),
+        )
+
+    @router.post(
+        "/v1/parking/tickets/{ticket_code}/checkout", response_model=TicketCheckoutResponse
+    )
+    async def checkout_parking_ticket(
+        ticket_code: str,
+        payload: TicketCheckoutRequest,
+    ) -> TicketCheckoutResponse:
+        ticket = state.tickets.get_ticket(ticket_code)
+        exit_ts = (
+            payload.timestamp_ms if payload.timestamp_ms is not None else int(time.time() * 1000)
+        )
+        decision = state.parking.record_exit(
+            ticket.plate_text,
+            country_code=ticket.country_code,
+            timestamp_ms=exit_ts,
+        )
+        fee = decision.session.fee_amount if decision.session is not None else 0.0
+        closed = state.tickets.close_ticket(
+            ticket.ticket_code,
+            closed_epoch_ms=exit_ts,
+            fee_amount=fee,
+        )
+        state.gate_bridge.dispatch_decision(
+            decision,
+            direction="exit",
+            plate_text=ticket.plate_text,
+        )
+        state.metrics.record_request("/v1/parking/tickets/{ticket_code}/checkout", 200, 0.1)
+        return TicketCheckoutResponse(
+            ticket=closed,
+            decision=decision,
+            qr_svg=render_ticket_qr_svg(closed.ticket_code),
+        )
 
     @router.get("/v1/parking/tariff", response_model=ParkingTariffConfig)
     async def parking_get_tariff() -> ParkingTariffConfig:

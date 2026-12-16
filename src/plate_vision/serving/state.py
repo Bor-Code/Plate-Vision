@@ -36,6 +36,7 @@ from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
 from plate_vision.serving.shifts import ShiftManager
+from plate_vision.serving.tickets import ParkingTicketManager
 from plate_vision.serving.webhooks import (
     AlertEventType,
     WebhookAlertDispatcher,
@@ -223,6 +224,7 @@ class ServingState:
     gate_bridge: GateHardwareBridge = field(default_factory=GateHardwareBridge)
     plugins: PluginManager = field(default_factory=create_default_plugin_manager)
     operator_notes: OperatorNoteStore = field(default_factory=OperatorNoteStore)
+    tickets: ParkingTicketManager = field(default_factory=ParkingTicketManager)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
