@@ -57,6 +57,8 @@ from plate_vision.serving.schemas import (
     TollAccountRegisterRequest,
     TollPassageRequest,
     TollTopUpRequest,
+    ValetCheckInRequest,
+    ValetTicketsListResponse,
     VehicleProfileResponse,
     VisitorPassCreateRequest,
     VisitorPassesResponse,
@@ -100,6 +102,7 @@ from plate_vision.video.parking import (
 from plate_vision.video.reservations import ParkingReservation
 from plate_vision.video.tamper import FrameHealthAssessment
 from plate_vision.video.toll import TollAccount, TollCollectionSummary, TollTransaction
+from plate_vision.video.valet import ValetStatus, ValetTicket
 
 
 def build_domain_router(state: ServingState) -> APIRouter:
@@ -1099,6 +1102,40 @@ def build_domain_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/gate/hardware/pulse", 200, 0.1)
         return record
+
+    @router.get("/v1/valet/tickets", response_model=ValetTicketsListResponse)
+    async def list_valet_tickets(
+        status: ValetStatus | None = None,
+        limit: int = 50,
+    ) -> ValetTicketsListResponse:
+        items = state.valet.list_tickets(status=status, limit=limit)
+        state.metrics.record_request("/v1/valet/tickets", 200, 0.1)
+        return ValetTicketsListResponse(tickets=items, count=len(items))
+
+    @router.post("/v1/valet/check-in", response_model=ValetTicket)
+    async def valet_check_in(payload: ValetCheckInRequest) -> ValetTicket:
+        rec = state.valet.check_in(
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            key_slot=payload.key_slot,
+            park_spot=payload.park_spot,
+            driver_name=payload.driver_name,
+            customer_phone=payload.customer_phone,
+        )
+        state.metrics.record_request("/v1/valet/check-in", 200, 0.1)
+        return rec
+
+    @router.post("/v1/valet/{valet_id}/request", response_model=ValetTicket)
+    async def valet_request_retrieval(valet_id: str) -> ValetTicket:
+        rec = state.valet.request_retrieval(valet_id)
+        state.metrics.record_request("/v1/valet/{valet_id}/request", 200, 0.1)
+        return rec
+
+    @router.post("/v1/valet/{valet_id}/deliver", response_model=ValetTicket)
+    async def valet_mark_delivered(valet_id: str) -> ValetTicket:
+        rec = state.valet.mark_delivered(valet_id)
+        state.metrics.record_request("/v1/valet/{valet_id}/deliver", 200, 0.1)
+        return rec
 
     return router
 
