@@ -895,6 +895,16 @@ class PluginLogsResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class PluginTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    message: str = Field(
+        default="Test notification from Plate-Vision",
+        min_length=1,
+        max_length=500,
+    )
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -968,6 +978,7 @@ __all__ = [
     "PluginConfigUpdateRequest",
     "PluginListResponse",
     "PluginLogsResponse",
+    "PluginTestRequest",
     "PluginToggleRequest",
     "PrivacyRedactRequest",
     "PrivacyRedactResponse",

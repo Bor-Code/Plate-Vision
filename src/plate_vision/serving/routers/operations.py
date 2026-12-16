@@ -21,7 +21,7 @@ from plate_vision.pipeline.postprocess import (
     postprocess_plate_text,
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
-from plate_vision.plugins.registry import PluginMetadata
+from plate_vision.plugins.registry import PluginExecutionLog, PluginMetadata
 from plate_vision.serving.alert_rules import AnomalyRule
 from plate_vision.serving.backup import (
     SystemDiagnosticsResponse,
@@ -54,6 +54,7 @@ from plate_vision.serving.schemas import (
     PluginConfigUpdateRequest,
     PluginListResponse,
     PluginLogsResponse,
+    PluginTestRequest,
     PluginToggleRequest,
     RealtimeEventsResponse,
     ServiceInfoResponse,
@@ -728,6 +729,15 @@ def build_operations_router(state: ServingState) -> APIRouter:
         meta = state.plugins.update_config(plugin_id, payload.config)
         state.metrics.record_request("/v1/plugins/{plugin_id}/config", 200, 0.1)
         return meta
+
+    @router.post("/v1/plugins/{plugin_id}/test", response_model=PluginExecutionLog)
+    async def test_registered_plugin(
+        plugin_id: str,
+        payload: PluginTestRequest,
+    ) -> PluginExecutionLog:
+        log_entry = state.plugins.test_plugin(plugin_id, message=payload.message)
+        state.metrics.record_request("/v1/plugins/{plugin_id}/test", 200, 0.1)
+        return log_entry
 
     @router.get("/v1/plugins/logs", response_model=PluginLogsResponse)
     async def list_plugin_execution_logs(limit: int = 30) -> PluginLogsResponse:
