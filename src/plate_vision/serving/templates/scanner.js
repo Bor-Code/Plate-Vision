@@ -173,6 +173,12 @@ const cameraWallGrid = document.getElementById("cameraWallGrid");
 const refreshShiftPerfBtn = document.getElementById("refreshShiftPerfBtn");
 const myShiftPerfStrip = document.getElementById("myShiftPerfStrip");
 const shiftPerfLeaderboard = document.getElementById("shiftPerfLeaderboard");
+const customRuleNameInput = document.getElementById("customRuleNameInput");
+const customRuleCondSelect = document.getElementById("customRuleCondSelect");
+const customRuleValueInput = document.getElementById("customRuleValueInput");
+const customRuleActionSelect = document.getElementById("customRuleActionSelect");
+const addCustomRuleBtn = document.getElementById("addCustomRuleBtn");
+const customRulesList = document.getElementById("customRulesList");
 let latestActiveSessionsCache = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
@@ -5158,6 +5164,7 @@ async function loadPluginsManager() {
         )).join("");
     }
     await loadLoyaltySummary();
+    await loadCustomGateRules();
   } catch (_err) {}
 }
 
@@ -6027,6 +6034,61 @@ async function loadShiftPerformance() {
 }
 
 if (refreshShiftPerfBtn) refreshShiftPerfBtn.addEventListener("click", loadShiftPerformance);
+
+async function loadCustomGateRules() {
+  if (!customRulesList || !isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/plugins/rules", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const rules = data.rules || [];
+    customRulesList.innerHTML = rules.length === 0
+      ? '<div class="meta">Henüz özel IFTTT kuralı tanımlanmadı.</div>'
+      : rules.map((r) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(r.name)}</strong> (${escapeHtml(r.condition_type)}=${escapeHtml(r.condition_value)} &rarr; ${escapeHtml(r.action_type)})</span>`
+        + `<button type="button" class="mini-action-btn" data-del-custom-rule="${escapeHtml(r.rule_id)}">Sil</button>`
+        + `</div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (addCustomRuleBtn) {
+  addCustomRuleBtn.addEventListener("click", async () => {
+    const name = customRuleNameInput ? customRuleNameInput.value.trim() : "";
+    const val = customRuleValueInput ? customRuleValueInput.value.trim() : "";
+    if (!name || !val) return;
+    const resp = await fetch("/v1/plugins/rules", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        name,
+        condition_type: customRuleCondSelect ? customRuleCondSelect.value : "country_not_in",
+        condition_value: val,
+        action_type: customRuleActionSelect ? customRuleActionSelect.value : "create_urgent_note",
+        enabled: true,
+      }),
+    });
+    if (resp.ok) {
+      if (customRuleNameInput) customRuleNameInput.value = "";
+      showToast("IFTTT Kuralı", "Dinamik bariyer kuralı eklendi", "ok");
+      await loadCustomGateRules();
+    }
+  });
+}
+
+if (customRulesList) {
+  customRulesList.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-del-custom-rule]");
+    if (!btn) return;
+    const rid = btn.dataset.delCustomRule || "";
+    const resp = await fetch(`/v1/plugins/rules/${encodeURIComponent(rid)}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) await loadCustomGateRules();
+  });
+}
 
 async function loadCameraWall() {
   if (!cameraWallGrid) return;

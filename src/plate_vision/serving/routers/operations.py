@@ -22,6 +22,8 @@ from plate_vision.pipeline.postprocess import (
 )
 from plate_vision.pipeline.watchlist import WatchlistEntry
 from plate_vision.plugins import (
+    CustomGateRule,
+    CustomGateRulesPlugin,
     LoyaltySummaryResponse,
     LoyaltyVipPlugin,
     OperatorNote,
@@ -57,6 +59,11 @@ from plate_vision.serving.schemas import (
     CacheStatsResponse,
     CountryAutoDetectRequest,
     CountryProfilesResponse,
+    CustomGateRuleCreateRequest,
+    CustomGateRuleEvaluateRequest,
+    CustomGateRuleEvaluateResponse,
+    CustomGateRuleRemoveResponse,
+    CustomGateRulesListResponse,
     DriftEvaluationRequest,
     ExecutiveReportResponse,
     OperatorNoteCreateRequest,
@@ -851,6 +858,59 @@ def build_operations_router(state: ServingState) -> APIRouter:
         removed = state.operator_notes.remove_note(note_id)
         state.metrics.record_request("/v1/operator/notes/{note_id}", 200, 0.1)
         return OperatorNoteRemoveResponse(note_id=note_id, removed=removed)
+
+    @router.get("/v1/plugins/rules", response_model=CustomGateRulesListResponse)
+    async def list_custom_gate_rules() -> CustomGateRulesListResponse:
+        plugin = state.plugins.get_plugin_instance("custom_gate_rules")
+        rules = plugin.list_rules() if isinstance(plugin, CustomGateRulesPlugin) else ()
+        state.metrics.record_request("/v1/plugins/rules", 200, 0.1)
+        return CustomGateRulesListResponse(rules=rules, count=len(rules))
+
+    @router.post("/v1/plugins/rules", response_model=CustomGateRule)
+    async def create_custom_gate_rule(
+        payload: CustomGateRuleCreateRequest,
+    ) -> CustomGateRule:
+        plugin = state.plugins.get_plugin_instance("custom_gate_rules")
+        if not isinstance(plugin, CustomGateRulesPlugin):
+            raise InvalidInputError("custom_gate_rules plugin is not registered")
+        rule = plugin.add_rule(
+            name=payload.name,
+            condition_type=payload.condition_type,
+            condition_value=payload.condition_value,
+            action_type=payload.action_type,
+            enabled=payload.enabled,
+        )
+        state.metrics.record_request("/v1/plugins/rules", 200, 0.1)
+        return rule
+
+    @router.delete("/v1/plugins/rules/{rule_id}", response_model=CustomGateRuleRemoveResponse)
+    async def delete_custom_gate_rule(rule_id: str) -> CustomGateRuleRemoveResponse:
+        plugin = state.plugins.get_plugin_instance("custom_gate_rules")
+        removed = (
+            plugin.remove_rule(rule_id) if isinstance(plugin, CustomGateRulesPlugin) else False
+        )
+        state.metrics.record_request("/v1/plugins/rules/{rule_id}", 200, 0.1)
+        return CustomGateRuleRemoveResponse(rule_id=rule_id, removed=removed)
+
+    @router.post("/v1/plugins/rules/evaluate", response_model=CustomGateRuleEvaluateResponse)
+    async def evaluate_custom_gate_rules(
+        payload: CustomGateRuleEvaluateRequest,
+    ) -> CustomGateRuleEvaluateResponse:
+        plugin = state.plugins.get_plugin_instance("custom_gate_rules")
+        matches = (
+            plugin.evaluate(
+                payload.event_type,
+                {
+                    "plate_text": payload.plate_text,
+                    "country_code": payload.country_code,
+                    "timestamp_ms": payload.timestamp_ms,
+                },
+            )
+            if isinstance(plugin, CustomGateRulesPlugin)
+            else ()
+        )
+        state.metrics.record_request("/v1/plugins/rules/evaluate", 200, 0.1)
+        return CustomGateRuleEvaluateResponse(matches=matches, count=len(matches))
 
     return router
 

@@ -343,6 +343,7 @@ class PluginManager:
 
 
 def create_default_plugin_manager(db_path: str | Path | None = None) -> PluginManager:
+    from plate_vision.plugins.gate_rules import CustomGateRulesPlugin
     from plate_vision.plugins.loyalty import LoyaltyVipPlugin
     from plate_vision.plugins.notifications import (
         DiscordWebhookPlugin,
@@ -356,6 +357,7 @@ def create_default_plugin_manager(db_path: str | Path | None = None) -> PluginMa
     manager.register(DiscordWebhookPlugin())
     manager.register(SlackWebhookPlugin())
     manager.register(LoyaltyVipPlugin())
+    manager.register(CustomGateRulesPlugin(db_path=db_path))
     return manager
 
 
