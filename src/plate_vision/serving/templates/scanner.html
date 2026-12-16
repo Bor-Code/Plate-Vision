@@ -863,7 +863,10 @@ __STYLES__
           <div class="card" style="margin-bottom: 16px;">
             <div class="card-header">
               <h3>Yeni Kamera Akışı Ekle</h3>
-              <button id="refreshCamerasBtn" type="button" class="secondary">Yenile</button>
+              <div class="controls-row" style="margin: 0;">
+                <button id="toggleCameraWallBtn" type="button" class="secondary">2x2 CCTV Duvarı</button>
+                <button id="refreshCamerasBtn" type="button" class="secondary">Yenile</button>
+              </div>
             </div>
             <div class="card-body">
               <div class="controls-row">
@@ -884,6 +887,15 @@ __STYLES__
               <div id="cameraDispatchMsg" class="status-bar" style="margin-bottom: 0;">
                 Kamera tanımlayıp plaka olayını test edebilirsiniz.
               </div>
+            </div>
+          </div>
+          <div id="cameraWallCard" class="card hidden" style="margin-bottom: 16px;">
+            <div class="card-header">
+              <h3>2x2 Çoklu Kamera İzleme Duvarı (CCTV Video Wall)</h3>
+              <span class="badge">Canlı Durum</span>
+            </div>
+            <div class="card-body">
+              <div id="cameraWallGrid" class="cctv-wall-grid meta">Kamera duvarı yükleniyor...</div>
             </div>
           </div>
           <div id="camerasGrid" class="cameras-grid">

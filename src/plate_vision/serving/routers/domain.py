@@ -18,6 +18,8 @@ from plate_vision.serving.schemas import (
     CameraTamperAlertsResponse,
     CameraTamperCheckRequest,
     CameraTriggerPlateRequest,
+    CameraWallResponse,
+    CameraWallTile,
     CorridorCheckpointEventRequest,
     EnforcementEvaluateRequest,
     EnforcementEvaluateResponse,
@@ -726,6 +728,43 @@ def build_domain_router(state: ServingState) -> APIRouter:
         events = state.cameras.recent_dispatches(limit=limit)
         state.metrics.record_request("/v1/cameras/history", 200, 0.1)
         return CameraHistoryResponse(events=events, count=len(events))
+
+    @router.get("/v1/cameras/wall", response_model=CameraWallResponse)
+    async def camera_monitoring_wall() -> CameraWallResponse:
+        cams = state.cameras.list_cameras()
+        dispatches = state.cameras.recent_dispatches(limit=200)
+        latest_by_cam = {}
+        for ev in dispatches:
+            latest_by_cam[ev.camera_id] = ev
+        tamper_alerted = set(state.tamper.alerted_cameras())
+        tiles = tuple(
+            CameraWallTile(
+                camera_id=cam.camera_id,
+                name=cam.name,
+                gate_direction=cam.gate_direction,
+                country_code=cam.country_code,
+                enabled=cam.enabled,
+                last_plate=(
+                    latest_by_cam[cam.camera_id].plate_text
+                    if cam.camera_id in latest_by_cam
+                    else None
+                ),
+                last_action=(
+                    latest_by_cam[cam.camera_id].barrier_action
+                    if cam.camera_id in latest_by_cam
+                    else None
+                ),
+                last_timestamp_ms=(
+                    latest_by_cam[cam.camera_id].timestamp_ms
+                    if cam.camera_id in latest_by_cam
+                    else None
+                ),
+                tamper_alert=(cam.camera_id in tamper_alerted),
+            )
+            for cam in cams
+        )
+        state.metrics.record_request("/v1/cameras/wall", 200, 0.1)
+        return CameraWallResponse(tiles=tiles, count=len(tiles))
 
     @router.delete("/v1/cameras/{camera_id}", response_model=CameraRemoveResponse)
     async def remove_camera(camera_id: str) -> CameraRemoveResponse:
