@@ -179,6 +179,8 @@ const customRuleValueInput = document.getElementById("customRuleValueInput");
 const customRuleActionSelect = document.getElementById("customRuleActionSelect");
 const addCustomRuleBtn = document.getElementById("addCustomRuleBtn");
 const customRulesList = document.getElementById("customRulesList");
+const runMaintenanceNowBtn = document.getElementById("runMaintenanceNowBtn");
+const maintenanceHistoryList = document.getElementById("maintenanceHistoryList");
 let latestActiveSessionsCache = [];
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
@@ -5165,6 +5167,7 @@ async function loadPluginsManager() {
     }
     await loadLoyaltySummary();
     await loadCustomGateRules();
+    await loadMaintenanceHistory();
   } catch (_err) {}
 }
 
@@ -6087,6 +6090,41 @@ if (customRulesList) {
       headers: getApiHeaders(),
     });
     if (resp.ok) await loadCustomGateRules();
+  });
+}
+
+async function loadMaintenanceHistory() {
+  if (!maintenanceHistoryList || !isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/plugins/maintenance/history?limit=15", {
+      headers: getApiHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const runs = data.runs || [];
+    maintenanceHistoryList.innerHTML = runs.length === 0
+      ? '<div class="meta">Henüz bakım &amp; özet çalıştırılmadı.</div>'
+      : runs.map((r) => (
+        `<div class="audit-item">`
+        + `<span><strong>[${escapeHtml(r.run_id)}]</strong> ${escapeHtml(r.digest_message)}</span>`
+        + `<span class="badge">${escapeHtml((r.dispatched_channels || []).join(",") || "yerel")}</span>`
+        + `</div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (runMaintenanceNowBtn) {
+  runMaintenanceNowBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/plugins/maintenance/run", {
+      method: "POST",
+      headers: getApiHeaders(),
+    });
+    const d = await resp.json();
+    if (resp.ok) {
+      showToast("Bakım & Özet", `${d.purged_reservations} rezervasyon temizlendi`, "ok");
+      await loadMaintenanceHistory();
+      await loadPluginsManager();
+    }
   });
 }
 
