@@ -26,9 +26,11 @@ from plate_vision.plugins import (
     CustomGateRulesPlugin,
     LoyaltySummaryResponse,
     LoyaltyVipPlugin,
+    MaintenanceRunReport,
     OperatorNote,
     OperatorPluginRunResult,
     PluginMetadata,
+    ScheduledDigestPlugin,
     list_operator_plugins,
     run_operator_plugin,
 )
@@ -66,6 +68,7 @@ from plate_vision.serving.schemas import (
     CustomGateRulesListResponse,
     DriftEvaluationRequest,
     ExecutiveReportResponse,
+    MaintenanceHistoryResponse,
     OperatorNoteCreateRequest,
     OperatorNoteRemoveResponse,
     OperatorNotesResponse,
@@ -911,6 +914,27 @@ def build_operations_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/plugins/rules/evaluate", 200, 0.1)
         return CustomGateRuleEvaluateResponse(matches=matches, count=len(matches))
+
+    @router.post("/v1/plugins/maintenance/run", response_model=MaintenanceRunReport)
+    async def run_maintenance_digest_now(now_epoch_ms: int | None = None) -> MaintenanceRunReport:
+        plugin = state.plugins.get_plugin_instance("scheduled_digest")
+        if not isinstance(plugin, ScheduledDigestPlugin):
+            raise InvalidInputError("scheduled_digest plugin is not registered")
+        report = plugin.run_maintenance(
+            parking=state.parking,
+            reservations=state.reservations,
+            plugin_manager=state.plugins,
+            now_epoch_ms=now_epoch_ms,
+        )
+        state.metrics.record_request("/v1/plugins/maintenance/run", 200, 0.1)
+        return report
+
+    @router.get("/v1/plugins/maintenance/history", response_model=MaintenanceHistoryResponse)
+    async def get_maintenance_digest_history(limit: int = 20) -> MaintenanceHistoryResponse:
+        plugin = state.plugins.get_plugin_instance("scheduled_digest")
+        runs = plugin.history(limit=limit) if isinstance(plugin, ScheduledDigestPlugin) else ()
+        state.metrics.record_request("/v1/plugins/maintenance/history", 200, 0.1)
+        return MaintenanceHistoryResponse(runs=runs, count=len(runs))
 
     return router
 

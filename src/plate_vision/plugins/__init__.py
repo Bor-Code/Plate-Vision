@@ -10,6 +10,11 @@ from plate_vision.plugins.loyalty import (
     LoyaltySummaryResponse,
     LoyaltyVipPlugin,
 )
+from plate_vision.plugins.maintenance import (
+    NOTIFICATION_PLUGIN_IDS,
+    MaintenanceRunReport,
+    ScheduledDigestPlugin,
+)
 from plate_vision.plugins.notifications import (
     DEFAULT_CHANNEL_EVENTS,
     DiscordWebhookPlugin,
@@ -38,6 +43,7 @@ from plate_vision.plugins.registry import (
 
 __all__ = [
     "DEFAULT_CHANNEL_EVENTS",
+    "NOTIFICATION_PLUGIN_IDS",
     "AuditTagPlugin",
     "CustomGateRule",
     "CustomGateRuleMatch",
@@ -49,6 +55,7 @@ __all__ = [
     "LoyaltyPlateRecord",
     "LoyaltySummaryResponse",
     "LoyaltyVipPlugin",
+    "MaintenanceRunReport",
     "NotePriority",
     "OperatorNote",
     "OperatorNoteStore",
@@ -59,6 +66,7 @@ __all__ = [
     "PluginExecutionLog",
     "PluginManager",
     "PluginMetadata",
+    "ScheduledDigestPlugin",
     "SlackWebhookPlugin",
     "TelegramAlertPlugin",
     "create_default_plugin_manager",

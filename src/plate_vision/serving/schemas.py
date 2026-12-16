@@ -18,6 +18,7 @@ from plate_vision.plugins.gate_rules import (
     GateRuleActionType,
     GateRuleConditionType,
 )
+from plate_vision.plugins.maintenance import MaintenanceRunReport
 from plate_vision.plugins.operator_tools import (
     NotePriority,
     OperatorNote,
@@ -1121,6 +1122,13 @@ class CustomGateRuleEvaluateResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class MaintenanceHistoryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    runs: tuple[MaintenanceRunReport, ...]
+    count: int = Field(ge=0)
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1196,6 +1204,7 @@ __all__ = [
     "ImageQualityAssessRequest",
     "JourneyQueryRequest",
     "LezInspectRequest",
+    "MaintenanceHistoryResponse",
     "OperatorNoteCreateRequest",
     "OperatorNoteRemoveResponse",
     "OperatorNotesResponse",
