@@ -23,6 +23,7 @@ ADMIN_PERMISSIONS: tuple[str, ...] = (
     "video",
     "camera",
     "parking",
+    "operator_hub",
     "audit",
     "watchlist",
     "active_learning",
@@ -35,6 +36,7 @@ OPERATOR_PERMISSIONS: tuple[str, ...] = (
     "video",
     "camera",
     "parking",
+    "operator_hub",
 )
 
 _PBKDF2_ITERATIONS = 120_000

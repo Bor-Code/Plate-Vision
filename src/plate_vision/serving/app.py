@@ -18,7 +18,11 @@ from plate_vision.pipeline.fast_alpr_backend import FastAlprPipeline as FastAlpr
 from plate_vision.pipeline.fast_alpr_backend import is_fast_alpr_available
 from plate_vision.pipeline.runner import PlatePipelineProtocol
 from plate_vision.pipeline.watchlist import WatchlistMatcher
-from plate_vision.plugins import LoyaltyVipPlugin, create_default_plugin_manager
+from plate_vision.plugins import (
+    LoyaltyVipPlugin,
+    OperatorNoteStore,
+    create_default_plugin_manager,
+)
 from plate_vision.serving._testclient import AsgiResponse, AsgiTestClient
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import (
@@ -573,6 +577,7 @@ def create_app(
         shifts=ShiftManager(db_path=active_config.domain_sqlite_path),
         alert_rules=AnomalyRuleEngine(db_path=active_config.domain_sqlite_path),
         plugins=create_default_plugin_manager(db_path=active_config.domain_sqlite_path),
+        operator_notes=OperatorNoteStore(db_path=active_config.domain_sqlite_path),
         injected_pipeline=pipeline,
     )
     loyalty_plugin = state.plugins.get_plugin_instance("loyalty_vip")

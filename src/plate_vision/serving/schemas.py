@@ -12,6 +12,11 @@ from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.plugins.operator_tools import (
+    NotePriority,
+    OperatorNote,
+    OperatorPluginInfo,
+)
 from plate_vision.plugins.registry import PluginExecutionLog, PluginMetadata
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.events import RealtimeEvent
@@ -926,6 +931,44 @@ class ExecutiveReportResponse(BaseModel):
     anomaly_rules_count: int = Field(ge=0)
 
 
+class OperatorPluginsListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plugins: tuple[OperatorPluginInfo, ...]
+    count: int = Field(ge=0)
+
+
+class OperatorPluginRunRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(default="", max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=4)
+    duration_minutes: float = Field(default=60.0, ge=0.0, le=100_000.0)
+
+
+class OperatorNoteCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    author: str = Field(default="operator", min_length=1, max_length=64)
+    plate_text: str = Field(default="", max_length=32)
+    priority: NotePriority = "normal"
+    content: str = Field(min_length=1, max_length=500)
+
+
+class OperatorNotesResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    notes: tuple[OperatorNote, ...]
+    count: int = Field(ge=0)
+
+
+class OperatorNoteRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    note_id: str
+    removed: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -987,6 +1030,11 @@ __all__ = [
     "ImageQualityAssessRequest",
     "JourneyQueryRequest",
     "LezInspectRequest",
+    "OperatorNoteCreateRequest",
+    "OperatorNoteRemoveResponse",
+    "OperatorNotesResponse",
+    "OperatorPluginRunRequest",
+    "OperatorPluginsListResponse",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
     "ParkingSubscriptionCreateRequest",

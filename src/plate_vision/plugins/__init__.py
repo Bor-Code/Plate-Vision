@@ -10,6 +10,15 @@ from plate_vision.plugins.notifications import (
     SlackWebhookPlugin,
     TelegramAlertPlugin,
 )
+from plate_vision.plugins.operator_tools import (
+    NotePriority,
+    OperatorNote,
+    OperatorNoteStore,
+    OperatorPluginInfo,
+    OperatorPluginRunResult,
+    list_operator_plugins,
+    run_operator_plugin,
+)
 from plate_vision.plugins.registry import (
     AuditTagPlugin,
     PlateVisionPlugin,
@@ -28,6 +37,11 @@ __all__ = [
     "LoyaltyPlateRecord",
     "LoyaltySummaryResponse",
     "LoyaltyVipPlugin",
+    "NotePriority",
+    "OperatorNote",
+    "OperatorNoteStore",
+    "OperatorPluginInfo",
+    "OperatorPluginRunResult",
     "PlateVisionPlugin",
     "PluginEventType",
     "PluginExecutionLog",
@@ -36,4 +50,6 @@ __all__ = [
     "SlackWebhookPlugin",
     "TelegramAlertPlugin",
     "create_default_plugin_manager",
+    "list_operator_plugins",
+    "run_operator_plugin",
 ]
