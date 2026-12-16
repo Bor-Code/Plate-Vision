@@ -185,7 +185,12 @@ const alReviewedList = document.getElementById("alReviewedList");
 const alReviewMsg = document.getElementById("alReviewMsg");
 const exportReviewedBtn = document.getElementById("exportReviewedBtn");
 const themeToggleBtn = document.getElementById("themeToggleBtn");
+const highContrastBtn = document.getElementById("highContrastBtn");
 const soundToggleBtn = document.getElementById("soundToggleBtn");
+const sidebarCollapseBtn = document.getElementById("sidebarCollapseBtn");
+const quickSettingsBtn = document.getElementById("quickSettingsBtn");
+const quickSettingsPopover = document.getElementById("quickSettingsPopover");
+const accentPickButtons = Array.from(document.querySelectorAll("[data-accent-pick]"));
 const toastContainer = document.getElementById("toastContainer");
 const corridorPlateInput = document.getElementById("corridorPlateInput");
 const corridorCheckpointInput = document.getElementById("corridorCheckpointInput");
@@ -906,11 +911,43 @@ function playAlertBeep() {
   } catch (_err) {}
 }
 
+function applySidebarCollapsedPreference(collapsed) {
+  const isCollapsed = Boolean(collapsed);
+  document.body.classList.toggle("sidebar-collapsed", isCollapsed);
+  if (sidebarCollapseBtn) {
+    sidebarCollapseBtn.innerHTML = isCollapsed ? "&raquo;" : "&laquo;";
+    sidebarCollapseBtn.title = isCollapsed ? "Kenar Çubuğunu Genişlet" : "Kenar Çubuğunu Daralt";
+  }
+  sidebarLinks.forEach((btn) => {
+    const labelEl = btn.querySelector("span");
+    if (labelEl && !btn.getAttribute("title")) {
+      btn.setAttribute("title", labelEl.textContent.trim());
+    }
+  });
+  try {
+    if (window.localStorage) window.localStorage.setItem("pv_sidebar_collapsed", isCollapsed ? "1" : "0");
+  } catch (_err) {}
+}
+
+function applyAccentPreference(accent) {
+  const normalized = ["blue", "emerald", "purple"].includes(accent) ? accent : "blue";
+  document.documentElement.dataset.accent = normalized;
+  accentPickButtons.forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.accentPick === normalized);
+  });
+  try {
+    if (window.localStorage) window.localStorage.setItem("pv_accent", normalized);
+  } catch (_err) {}
+}
+
 function applyThemePreference(theme) {
-  const mode = theme === "dark" ? "dark" : "light";
+  const mode = ["dark", "high-contrast"].includes(theme) ? theme : "light";
   document.documentElement.dataset.theme = mode;
   if (themeToggleBtn) {
     themeToggleBtn.textContent = mode === "dark" ? "Açık Tema" : "Koyu Tema";
+  }
+  if (highContrastBtn) {
+    highContrastBtn.textContent = mode === "high-contrast" ? "Kontrast: Yüksek" : "Kontrast: Normal";
   }
   try {
     if (window.localStorage) window.localStorage.setItem("pv_theme", mode);
@@ -3413,12 +3450,49 @@ if (camerasGrid) {
   });
 }
 
+if (sidebarCollapseBtn) {
+  sidebarCollapseBtn.addEventListener("click", () => {
+    applySidebarCollapsedPreference(!document.body.classList.contains("sidebar-collapsed"));
+  });
+}
+
+if (quickSettingsBtn && quickSettingsPopover) {
+  quickSettingsBtn.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const isHidden = quickSettingsPopover.classList.toggle("hidden");
+    quickSettingsBtn.setAttribute("aria-expanded", String(!isHidden));
+  });
+  document.addEventListener("click", (event) => {
+    if (
+      !quickSettingsPopover.classList.contains("hidden")
+      && !quickSettingsPopover.contains(event.target)
+      && event.target !== quickSettingsBtn
+    ) {
+      quickSettingsPopover.classList.add("hidden");
+      quickSettingsBtn.setAttribute("aria-expanded", "false");
+    }
+  });
+}
+
 if (themeToggleBtn) {
   themeToggleBtn.addEventListener("click", () => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     applyThemePreference(next);
   });
 }
+
+if (highContrastBtn) {
+  highContrastBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "high-contrast" ? "light" : "high-contrast";
+    applyThemePreference(next);
+  });
+}
+
+accentPickButtons.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    applyAccentPreference(btn.dataset.accentPick || "blue");
+  });
+});
 
 if (soundToggleBtn) {
   soundToggleBtn.addEventListener("click", () => {
@@ -4327,6 +4401,8 @@ document.addEventListener("keydown", (event) => {
 try {
   if (window.localStorage) {
     applyThemePreference(window.localStorage.getItem("pv_theme") || "light");
+    applyAccentPreference(window.localStorage.getItem("pv_accent") || "blue");
+    applySidebarCollapsedPreference(window.localStorage.getItem("pv_sidebar_collapsed") === "1");
     const savedSound = window.localStorage.getItem("pv_sound_enabled");
     applySoundPreference(savedSound !== "0");
   }
