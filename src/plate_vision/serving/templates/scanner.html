@@ -142,6 +142,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg>
           <span>Format &amp; Telemetri</span>
         </button>
+        <button type="button" class="sidebar-link" data-role-only="admin" data-nav="plugins" data-view="pluginsView" data-title="Eklenti Yöneticisi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6"/><path d="M8 6h8"/><rect x="6" y="8" width="12" height="10" rx="2"/><path d="M9 18v4"/><path d="M15 18v4"/></svg>
+          <span>Eklenti Yöneticisi</span>
+        </button>
       </nav>
 
       <div class="sidebar-footer" data-role-only="admin">
@@ -1427,6 +1431,37 @@ __STYLES__
                   Veritabanı dosya boyutları ve tablo satır sayıları yükleniyor...
                 </div>
                 <div id="diagnosticsDetailsList" class="scroll-list meta" style="max-height: 220px;">Henüz tanılama verisi alınmadı.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="pluginsView" class="view-panel hidden" data-role-only="admin">
+          <section class="page-header-card">
+            <div>
+              <h2>Eklenti Yöneticisi (Plugins)</h2>
+              <p class="page-subtitle">Modüler otomasyon ve olay dinleyici eklentilerini açıp kapatın ve yapılandırın</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">&larr; Yönetim Paneline Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Kayıtlı Eklentiler</h3>
+                <button id="refreshPluginsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="pluginsStatusMsg" class="status-bar">Eklenti listesi yükleniyor...</div>
+                <div id="pluginsList" class="plugins-grid meta">Henüz eklenti yüklenmedi.</div>
+              </div>
+            </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Eklenti Çalışma Günlüğü (Logs)</h3>
+              </div>
+              <div class="card-body">
+                <div id="pluginLogsList" class="scroll-list meta" style="max-height: 260px;">Henüz eklenti çalıştırılmadı.</div>
               </div>
             </div>
           </section>

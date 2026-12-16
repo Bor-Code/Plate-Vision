@@ -122,6 +122,10 @@ const kioskLedBoard = document.getElementById("kioskLedBoard");
 const kioskOccupancyBadge = document.getElementById("kioskOccupancyBadge");
 const kioskPulseBtn = document.getElementById("kioskPulseBtn");
 const kioskRecentList = document.getElementById("kioskRecentList");
+const refreshPluginsBtn = document.getElementById("refreshPluginsBtn");
+const pluginsStatusMsg = document.getElementById("pluginsStatusMsg");
+const pluginsList = document.getElementById("pluginsList");
+const pluginLogsList = document.getElementById("pluginLogsList");
 let latestActiveSessionsCache = [];
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
@@ -378,7 +382,7 @@ let soundAlertsEnabled = true;
 let selectedImageFile = null;
 let selectedVideoFile = null;
 let currentAuthUser = null;
-const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "health", "model-health", "active-learning", "tools"]);
+const ADMIN_ONLY_NAVS = new Set(["dashboard", "audit", "watchlist", "enforcement", "toll", "health", "model-health", "active-learning", "tools", "plugins"]);
 let lastRedactedDataUrl = null;
 let lastDetectedPlate = null;
 let mediaStream = null;
@@ -576,6 +580,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadRuntimeTelemetry();
       loadUsersList();
       loadSystemDiagnostics();
+    } else if (targetView === "pluginsView") {
+      loadPluginsManager();
     }
   }
   closeMobileSidebar();
@@ -5016,6 +5022,106 @@ if (kioskPulseBtn) {
       showToast("Bariyer Rölesi", "Kiosk üzerinden açılış sinyali gönderildi", "ok");
       await loadGateBridgeStatus();
       refreshKioskView();
+    }
+  });
+}
+
+async function loadPluginsManager() {
+  if (!pluginsList || !isAdminUser()) return;
+  try {
+    const [pluginsResp, logsResp] = await Promise.all([
+      fetch("/v1/plugins", { headers: getApiHeaders() }),
+      fetch("/v1/plugins/logs?limit=25", { headers: getApiHeaders() }),
+    ]);
+    if (!pluginsResp.ok) return;
+    const pData = await pluginsResp.json();
+    const items = pData.plugins || [];
+    const activeCount = items.filter((p) => p.enabled).length;
+    if (pluginsStatusMsg) {
+      pluginsStatusMsg.textContent = `Toplam ${items.length} eklenti (${activeCount} aktif)`;
+    }
+    pluginsList.innerHTML = items.length === 0
+      ? '<div class="meta">Kayıtlı eklenti bulunamadı.</div>'
+      : items.map((p) => {
+        const safeId = escapeHtml(p.plugin_id);
+        const toggleLabel = p.enabled ? "Devre Dışı Bırak" : "Etkinleştir";
+        const stateBadge = p.enabled
+          ? '<span class="cat-pill cat-allowlist">Aktif</span>'
+          : '<span class="cat-pill cat-vip">Pasif</span>';
+        const cfgJson = escapeHtml(JSON.stringify(p.config || {}, null, 2));
+        return (
+          `<div class="plugin-card">`
+          + `<div class="plugin-card-head">`
+          + `<div><strong>${escapeHtml(p.name)}</strong> <span class="badge">v${escapeHtml(p.version)}</span></div>`
+          + `${stateBadge}`
+          + `</div>`
+          + `<div class="meta">${escapeHtml(p.description)}</div>`
+          + `<div class="meta">Çalışma: ${escapeHtml(p.execution_count)} | Durum: ${escapeHtml(p.last_status)}</div>`
+          + `<textarea class="plugin-cfg-area" data-plugin-cfg="${safeId}">${cfgJson}</textarea>`
+          + `<div class="controls-row" style="margin: 0; justify-content: flex-end;">`
+          + `<button type="button" class="secondary" data-save-plugin-cfg="${safeId}">Kaydet</button>`
+          + `<button type="button" class="primary" data-toggle-plugin="${safeId}" data-toggle-next="${p.enabled ? "false" : "true"}">${toggleLabel}</button>`
+          + `</div>`
+          + `</div>`
+        );
+      }).join("");
+
+    if (pluginLogsList && logsResp.ok) {
+      const lData = await logsResp.json();
+      const logs = lData.logs || [];
+      pluginLogsList.innerHTML = logs.length === 0
+        ? '<div class="meta">Henüz eklenti çalıştırma kaydı yok.</div>'
+        : logs.slice().reverse().map((l) => (
+          `<div class="audit-item">`
+          + `<span><strong>[${escapeHtml(l.plugin_id)}] ${escapeHtml(l.event_type)}</strong> &middot; ${escapeHtml(l.message)}</span>`
+          + `<span class="badge">${l.ok ? "OK" : "HATA"}</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (refreshPluginsBtn) {
+  refreshPluginsBtn.addEventListener("click", loadPluginsManager);
+}
+
+if (pluginsList) {
+  pluginsList.addEventListener("click", async (event) => {
+    const toggleBtn = event.target.closest("[data-toggle-plugin]");
+    if (toggleBtn) {
+      const pluginId = toggleBtn.dataset.togglePlugin || "";
+      const nextEnabled = toggleBtn.dataset.toggleNext === "true";
+      const resp = await fetch(`/v1/plugins/${encodeURIComponent(pluginId)}/toggle`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+      if (resp.ok) {
+        showToast("Eklenti", `${pluginId} durumu güncellendi`, "ok");
+        await loadPluginsManager();
+      }
+      return;
+    }
+    const saveBtn = event.target.closest("[data-save-plugin-cfg]");
+    if (saveBtn) {
+      const pluginId = saveBtn.dataset.savePluginCfg || "";
+      const area = pluginsList.querySelector(`[data-plugin-cfg="${CSS.escape(pluginId)}"]`);
+      let parsed = {};
+      try {
+        parsed = JSON.parse(area ? area.value : "{}");
+      } catch (_err) {
+        if (pluginsStatusMsg) pluginsStatusMsg.textContent = "Geçersiz JSON yapılandırması.";
+        return;
+      }
+      const resp = await fetch(`/v1/plugins/${encodeURIComponent(pluginId)}/config`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ config: parsed }),
+      });
+      if (resp.ok) {
+        showToast("Eklenti Ayarı", `${pluginId} yapılandırması kaydedildi`, "ok");
+        await loadPluginsManager();
+      }
     }
   });
 }

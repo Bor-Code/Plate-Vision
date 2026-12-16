@@ -12,6 +12,7 @@ from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.plugins.registry import PluginExecutionLog, PluginMetadata
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.gate_bridge import (
@@ -868,6 +869,32 @@ class GateHardwareStatusResponse(BaseModel):
     history_count: int = Field(ge=0)
 
 
+class PluginListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plugins: tuple[PluginMetadata, ...]
+    count: int = Field(ge=0)
+
+
+class PluginToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool
+
+
+class PluginConfigUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class PluginLogsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    logs: tuple[PluginExecutionLog, ...]
+    count: int = Field(ge=0)
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -938,6 +965,10 @@ __all__ = [
     "ParkingZonesResponse",
     "PlateFormatValidateRequest",
     "PlateFormatValidateResponse",
+    "PluginConfigUpdateRequest",
+    "PluginListResponse",
+    "PluginLogsResponse",
+    "PluginToggleRequest",
     "PrivacyRedactRequest",
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
