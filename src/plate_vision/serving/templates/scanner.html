@@ -177,6 +177,7 @@ __STYLES__
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
           <button id="globalPlateSearchBtn" type="button" class="secondary header-tool-btn" title="Araç 360 Profil Ara (Ctrl+K)">Plaka Ara (Ctrl+K)</button>
+          <button id="commandPaletteBtn" type="button" class="secondary header-tool-btn" title="Hızlı Komut Paleti (Alt+K)">Komutlar (Alt+K)</button>
           <button id="kioskModeBtn" type="button" class="secondary header-tool-btn" title="Güvenlik Kulübesi Kiosk Modu">Kiosk</button>
           <div class="quick-settings-wrap">
             <button id="quickSettingsBtn" type="button" class="secondary header-tool-btn" title="Hızlı Ayarlar &amp; Tema" aria-expanded="false">Ayarlar</button>
@@ -188,6 +189,7 @@ __STYLES__
                 <button id="themeToggleBtn" type="button" class="secondary header-tool-btn" title="Tema Değiştir">Koyu Tema</button>
                 <button id="highContrastBtn" type="button" class="secondary header-tool-btn" title="Yüksek Kontrast Modu">Kontrast: Normal</button>
                 <button id="langToggleBtn" type="button" class="secondary header-tool-btn" title="Dil / Language">EN</button>
+                <button id="shortcutsHelpBtn" type="button" class="secondary header-tool-btn" title="Klavye Kısayolları (?)">Kısayollar (?)</button>
                 <button id="changeMyPwdBtn" type="button" class="secondary header-tool-btn hidden" data-i18n="btn_change_pwd">Şifre</button>
               </div>
               <div class="quick-settings-section" style="margin-top: 10px;">Vurgu Rengi</div>
@@ -1755,6 +1757,39 @@ __STYLES__
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="printIncidentBtn" type="button" class="primary">Yazdır</button>
         <button id="closeIncidentModalBtn" type="button" class="secondary">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="commandPaletteModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Hızlı Komut Paleti">
+    <div class="receipt-card profile-modal-card">
+      <div class="receipt-header">
+        <strong>Hızlı Komut Paleti (Alt+K)</strong>
+      </div>
+      <input id="commandPaletteInput" type="text" placeholder="Sayfa veya işlem ara (örn. Otopark, Vale, Tema, Kiosk)...">
+      <div id="commandPaletteList" class="command-palette-list" role="listbox"></div>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="closeCommandPaletteBtn" type="button" class="secondary">Kapat (ESC)</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="shortcutsHelpModal" class="receipt-modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Klavye Kısayolları">
+    <div class="receipt-card profile-modal-card">
+      <div class="receipt-header">
+        <strong>Klavye Kısayolları Rehberi (?)</strong>
+      </div>
+      <div class="shortcuts-grid">
+        <div class="shortcut-row"><span>Hızlı Komut Paletini Aç</span><kbd class="kbd-key">Alt + K</kbd></div>
+        <div class="shortcut-row"><span>Araç 360° Plaka Profili Ara</span><kbd class="kbd-key">Ctrl + K</kbd></div>
+        <div class="shortcut-row"><span>Görsel Tarama Başlat</span><kbd class="kbd-key">S</kbd></div>
+        <div class="shortcut-row"><span>Manuel Bariyer Aç</span><kbd class="kbd-key">B</kbd></div>
+        <div class="shortcut-row"><span>Açık / Koyu Tema Değiştir</span><kbd class="kbd-key">D</kbd></div>
+        <div class="shortcut-row"><span>Klavye Kısayolları Penceresi</span><kbd class="kbd-key">?</kbd></div>
+        <div class="shortcut-row"><span>Açık Pencereleri &amp; Kiosk'u Kapat</span><kbd class="kbd-key">ESC</kbd></div>
+      </div>
+      <div class="controls-row" style="margin: 0; justify-content: flex-end;">
+        <button id="closeShortcutsHelpBtn" type="button" class="secondary">Kapat (ESC)</button>
       </div>
     </div>
   </div>
