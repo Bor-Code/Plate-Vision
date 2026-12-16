@@ -778,6 +778,27 @@ body.sidebar-collapsed .sidebar-link {
   cursor: pointer;
 }
 
+.qr-preview-box {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  margin-bottom: 10px;
+}
+
+.qr-receipt-slot {
+  display: flex;
+  justify-content: center;
+  padding: 8px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+
 .brand-logo {
   width: 36px;
   height: 36px;

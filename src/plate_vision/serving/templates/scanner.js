@@ -152,6 +152,13 @@ const opNotePrioritySelect = document.getElementById("opNotePrioritySelect");
 const opNoteContentInput = document.getElementById("opNoteContentInput");
 const addOpNoteBtn = document.getElementById("addOpNoteBtn");
 const operatorNotesList = document.getElementById("operatorNotesList");
+const refreshTicketsBtn = document.getElementById("refreshTicketsBtn");
+const ticketLookupInput = document.getElementById("ticketLookupInput");
+const ticketLookupBtn = document.getElementById("ticketLookupBtn");
+const ticketCheckoutBtn = document.getElementById("ticketCheckoutBtn");
+const ticketQrPreview = document.getElementById("ticketQrPreview");
+const recentTicketsList = document.getElementById("recentTicketsList");
+const receiptQrSlot = document.getElementById("receiptQrSlot");
 let latestActiveSessionsCache = [];
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
@@ -569,6 +576,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadParkingStatus();
     loadParkingZones();
     loadVisitorPasses();
+    loadRecentTickets();
     loadShiftsList();
     loadGateBridgeStatus();
     if (isAdminUser()) {
@@ -2950,6 +2958,7 @@ async function submitParkingGate(direction, plateText, countryCode) {
   statusMsg.textContent = msg;
   await loadParkingStatus();
   await loadParkingZones();
+  await loadRecentTickets();
   await loadGateBridgeStatus();
   if (isAdminUser()) {
     await loadParkingAnalytics();
@@ -4472,8 +4481,17 @@ if (subscriptionsList) {
   });
 }
 
-function openParkingReceipt(sessionId, plateText, minsText, feeText, currText) {
+function openParkingReceipt(sessionId, plateText, minsText, feeText, currText, qrSvgHtml) {
   if (!receiptModal || !receiptBody) return;
+  if (receiptQrSlot) {
+    if (qrSvgHtml) {
+      receiptQrSlot.innerHTML = qrSvgHtml;
+      receiptQrSlot.classList.remove("hidden");
+    } else {
+      receiptQrSlot.innerHTML = "";
+      receiptQrSlot.classList.add("hidden");
+    }
+  }
   receiptBody.textContent =
     `Oturum No : ${sessionId}\n`
     + `Plaka     : ${plateText}\n`
@@ -5854,6 +5872,98 @@ if (opQuickDetectCountryBtn) {
 }
 
 loadOperatorAutomationPrefs();
+
+async function loadRecentTickets() {
+  if (!recentTicketsList) return;
+  try {
+    const resp = await fetch("/v1/parking/tickets?limit=15", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const items = data.tickets || [];
+    recentTicketsList.innerHTML = items.length === 0
+      ? '<div class="meta">Henüz bilet kaydı yok.</div>'
+      : items.map((t) => {
+        const safeCode = escapeHtml(t.ticket_code);
+        const stCls = t.status === "active" ? "cat-allowlist" : "cat-vip";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${safeCode}</strong> &middot; ${escapeHtml(t.plate_text)} `
+          + `<span class="cat-pill ${stCls}">${escapeHtml(t.status)}</span></span>`
+          + `<button type="button" class="mini-action-btn" data-inspect-ticket="${safeCode}">QR</button>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+async function inspectParkingTicket(ticketCode) {
+  const clean = String(ticketCode || "").trim();
+  if (!clean || !ticketQrPreview) return;
+  if (ticketLookupInput) ticketLookupInput.value = clean;
+  const resp = await fetch(`/v1/parking/tickets/${encodeURIComponent(clean)}`, {
+    headers: getApiHeaders(),
+  });
+  const d = await resp.json();
+  if (!resp.ok) {
+    ticketQrPreview.textContent = `Hata: ${d.message || resp.status}`;
+    return;
+  }
+  const t = d.ticket;
+  ticketQrPreview.innerHTML =
+    `<div style="flex-shrink:0;">${d.qr_svg || ""}</div>`
+    + `<div><strong>${escapeHtml(t.ticket_code)}</strong><div class="meta">`
+    + `Plaka: ${escapeHtml(t.plate_text)} (${escapeHtml(t.zone_id)}) &middot; Durum: ${escapeHtml(t.status)}</div></div>`;
+}
+
+if (refreshTicketsBtn) refreshTicketsBtn.addEventListener("click", loadRecentTickets);
+
+if (ticketLookupBtn) {
+  ticketLookupBtn.addEventListener("click", () => {
+    inspectParkingTicket(ticketLookupInput ? ticketLookupInput.value : "");
+  });
+}
+
+if (recentTicketsList) {
+  recentTicketsList.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-inspect-ticket]");
+    if (btn) inspectParkingTicket(btn.dataset.inspectTicket || "");
+  });
+}
+
+if (ticketCheckoutBtn) {
+  ticketCheckoutBtn.addEventListener("click", async () => {
+    const code = ticketLookupInput ? ticketLookupInput.value.trim() : "";
+    if (!code) {
+      if (ticketQrPreview) ticketQrPreview.textContent = "Lütfen bir bilet kodu girin.";
+      return;
+    }
+    const resp = await fetch(`/v1/parking/tickets/${encodeURIComponent(code)}/checkout`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ timestamp_ms: Date.now() }),
+    });
+    const d = await resp.json();
+    if (!resp.ok) {
+      if (ticketQrPreview) ticketQrPreview.textContent = `Hata: ${d.message || resp.status}`;
+      return;
+    }
+    const t = d.ticket;
+    showToast("QR Bilet Çıkışı", `${t.plate_text}: ${Number(t.fee_amount || 0).toFixed(2)} ${t.currency}`, "ok");
+    await inspectParkingTicket(t.ticket_code);
+    await loadRecentTickets();
+    await loadParkingStatus();
+    if (d.decision && d.decision.session) {
+      openParkingReceipt(
+        d.decision.session.session_id,
+        d.decision.session.plate_text,
+        Number(d.decision.session.duration_minutes || 0).toFixed(1),
+        Number(d.decision.session.fee_amount || 0).toFixed(2),
+        d.decision.session.currency || "TRY",
+        d.qr_svg || "",
+      );
+    }
+  });
+}
 
 setInterval(updateLiveDateBadge, 30000);
 checkReadiness();

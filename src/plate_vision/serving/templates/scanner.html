@@ -770,6 +770,24 @@ __STYLES__
               </div>
             </div>
 
+            <div class="card">
+              <div class="card-header">
+                <h3>QR Dijital Otopark Bileti &amp; Çıkış</h3>
+                <button id="refreshTicketsBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="ticketLookupInput" type="text" placeholder="Bilet Kodu (örn. PV-34ABC1-XXXXXX)" style="flex: 1;">
+                  <button id="ticketLookupBtn" type="button" class="secondary">QR Göster</button>
+                  <button id="ticketCheckoutBtn" type="button" class="primary">Biletle Çıkış Yap</button>
+                </div>
+                <div id="ticketQrPreview" class="qr-preview-box meta">
+                  Her otopark girişinde benzersiz QR bilet üretilir; buradan doğrulayıp çıkış kapatabilirsiniz.
+                </div>
+                <div id="recentTicketsList" class="scroll-list meta" style="max-height: 200px;">Henüz bilet kaydı yok.</div>
+              </div>
+            </div>
+
             <div class="card" style="grid-column: 1 / -1;">
               <div class="card-header">
                 <h3>Vardiya &amp; Gün Sonu Z-Raporu (Kasa Devri)</h3>
@@ -1582,6 +1600,7 @@ __STYLES__
       <div class="receipt-header">
         <strong>Plate-Vision Otopark Ödeme Makbuzu</strong>
       </div>
+      <div id="receiptQrSlot" class="qr-receipt-slot hidden"></div>
       <pre id="receiptBody" class="receipt-pre"></pre>
       <div class="controls-row" style="margin: 0; justify-content: flex-end;">
         <button id="printReceiptBtn" type="button" class="primary">Yazdır</button>
