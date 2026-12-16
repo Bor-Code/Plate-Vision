@@ -32,6 +32,7 @@ from plate_vision.serving.auth import (
     extract_session_token,
     is_admin_only_path,
 )
+from plate_vision.serving.incidents import IncidentManager
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.routers import (
     build_auth_router,
@@ -587,6 +588,7 @@ def create_app(
         plugins=create_default_plugin_manager(db_path=active_config.domain_sqlite_path),
         operator_notes=OperatorNoteStore(db_path=active_config.domain_sqlite_path),
         favorites=FavoritePlatesStore(db_path=active_config.domain_sqlite_path),
+        incidents=IncidentManager(db_path=active_config.domain_sqlite_path),
         tickets=ParkingTicketManager(db_path=active_config.domain_sqlite_path),
         reservations=ReservationManager(db_path=active_config.domain_sqlite_path),
         valet=ValetManager(db_path=active_config.domain_sqlite_path),

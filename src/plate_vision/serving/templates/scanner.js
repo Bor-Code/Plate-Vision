@@ -193,7 +193,19 @@ const favLabelInput = document.getElementById("favLabelInput");
 const addFavPlateBtn = document.getElementById("addFavPlateBtn");
 const favoritePlatesList = document.getElementById("favoritePlatesList");
 const parkingFavoritesStrip = document.getElementById("parkingFavoritesStrip");
+const refreshIncidentsBtn = document.getElementById("refreshIncidentsBtn");
+const incPlateInput = document.getElementById("incPlateInput");
+const incSeveritySelect = document.getElementById("incSeveritySelect");
+const incCategoryInput = document.getElementById("incCategoryInput");
+const incDescInput = document.getElementById("incDescInput");
+const createIncidentBtn = document.getElementById("createIncidentBtn");
+const incidentsList = document.getElementById("incidentsList");
+const incidentPrintModal = document.getElementById("incidentPrintModal");
+const incidentPrintBody = document.getElementById("incidentPrintBody");
+const printIncidentBtn = document.getElementById("printIncidentBtn");
+const closeIncidentModalBtn = document.getElementById("closeIncidentModalBtn");
 let latestActiveSessionsCache = [];
+let latestIncidentsCache = {};
 let latestReservedSlotMap = {};
 const parkingRevenueTotal = document.getElementById("parkingRevenueTotal");
 const parkingActiveList = document.getElementById("parkingActiveList");
@@ -5082,6 +5094,7 @@ document.addEventListener("keydown", (event) => {
   if (changePasswordModal) changePasswordModal.classList.add("hidden");
   if (vehicleProfileModal) vehicleProfileModal.classList.add("hidden");
   if (executiveReportModal) executiveReportModal.classList.add("hidden");
+  if (incidentPrintModal) incidentPrintModal.classList.add("hidden");
   if (kioskOverlay) kioskOverlay.classList.add("hidden");
 });
 
@@ -5814,6 +5827,7 @@ async function loadOperatorHub() {
     loadShiftPerformance(),
     loadValetTickets(),
     loadFavoritePlates(),
+    loadIncidentsList(),
   ]);
 }
 
@@ -6300,6 +6314,105 @@ if (parkingFavoritesStrip) {
       parkingPlateInput.value = plate;
       parkingPlateInput.focus();
     }
+  });
+}
+
+async function loadIncidentsList() {
+  if (!incidentsList) return;
+  try {
+    const resp = await fetch("/v1/incidents?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const items = data.incidents || [];
+    latestIncidentsCache = {};
+    items.forEach((inc) => {
+      latestIncidentsCache[inc.incident_id] = inc;
+    });
+    incidentsList.innerHTML = items.length === 0
+      ? '<div class="meta">Henüz güvenlik olay tutanağı yok.</div>'
+      : items.map((inc) => {
+        const iid = escapeHtml(inc.incident_id);
+        const sevCls = inc.severity === "critical" || inc.severity === "high" ? "cat-stolen" : "cat-vip";
+        const resolveBtn = inc.status === "open"
+          ? `<button type="button" class="mini-action-btn" data-resolve-inc="${iid}">Kapat</button>`
+          : '<span class="badge">Kapalı</span>';
+        return (
+          `<div class="audit-item">`
+          + `<span><span class="cat-pill ${sevCls}">${escapeHtml(inc.severity)}</span> `
+          + `<strong>${iid}</strong> (${escapeHtml(inc.plate_text || "-")}) &middot; ${escapeHtml(inc.description)}</span>`
+          + `<div class="movement-actions">${resolveBtn}`
+          + `<button type="button" class="mini-action-btn" data-print-inc="${iid}">Tutanak</button></div>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+if (refreshIncidentsBtn) refreshIncidentsBtn.addEventListener("click", loadIncidentsList);
+
+if (createIncidentBtn) {
+  createIncidentBtn.addEventListener("click", async () => {
+    const desc = incDescInput ? incDescInput.value.trim() : "";
+    if (!desc) return;
+    const resp = await fetch("/v1/incidents", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: incPlateInput ? incPlateInput.value.trim() : "",
+        country_code: countrySelect ? (countrySelect.value || "TR") : "TR",
+        category: incCategoryInput ? (incCategoryInput.value.trim() || "gate_incident") : "gate_incident",
+        severity: incSeveritySelect ? incSeveritySelect.value : "medium",
+        reported_by: (currentAuthUser && currentAuthUser.username) || "operator",
+        description: desc,
+      }),
+    });
+    if (resp.ok) {
+      if (incDescInput) incDescInput.value = "";
+      showToast("Güvenlik Tutanağı", "Olay kaydı oluşturuldu", "warn");
+      await loadIncidentsList();
+    }
+  });
+}
+
+if (incidentsList) {
+  incidentsList.addEventListener("click", async (event) => {
+    const resBtn = event.target.closest("[data-resolve-inc]");
+    if (resBtn) {
+      const iid = resBtn.dataset.resolveInc || "";
+      const resp = await fetch(`/v1/incidents/${encodeURIComponent(iid)}/resolve`, {
+        method: "POST",
+        headers: getApiHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ resolution_note: "Operatör tarafından kapatıldı" }),
+      });
+      if (resp.ok) await loadIncidentsList();
+      return;
+    }
+    const prBtn = event.target.closest("[data-print-inc]");
+    if (prBtn && incidentPrintModal && incidentPrintBody) {
+      const inc = latestIncidentsCache[prBtn.dataset.printInc || ""];
+      if (!inc) return;
+      incidentPrintBody.textContent =
+        `Tutanak ID : ${inc.incident_id}\n`
+        + `Tarih      : ${new Date(inc.created_epoch_ms).toLocaleString("tr-TR")}\n`
+        + `Plaka      : ${inc.plate_text || "-"} (${inc.country_code})\n`
+        + `Önem       : ${inc.severity.toUpperCase()} | Durum: ${inc.status}\n`
+        + `Kategori   : ${inc.category}\n`
+        + `Bildiren   : ${inc.reported_by}\n`
+        + `Açıklama   : ${inc.description}\n`
+        + (inc.resolution_note ? `Sonuç      : ${inc.resolution_note}\n` : "");
+      incidentPrintModal.classList.remove("hidden");
+    }
+  });
+}
+
+if (printIncidentBtn) {
+  printIncidentBtn.addEventListener("click", () => {
+    if (window.print) window.print();
+  });
+}
+if (closeIncidentModalBtn && incidentPrintModal) {
+  closeIncidentModalBtn.addEventListener("click", () => {
+    incidentPrintModal.classList.add("hidden");
   });
 }
 
