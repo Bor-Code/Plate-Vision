@@ -12,6 +12,7 @@ from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
 from plate_vision.pipeline.watchlist import WatchlistCategory, WatchlistEntry, WatchlistMatch
+from plate_vision.plugins.favorites import FavoritePlateShortcut
 from plate_vision.plugins.gate_rules import (
     CustomGateRule,
     CustomGateRuleMatch,
@@ -1148,6 +1149,29 @@ class ValetTicketsListResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class FavoritePlateCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=4)
+    label: str = Field(default="", max_length=64)
+    default_zone: str = Field(default="MAIN", min_length=1, max_length=16)
+
+
+class FavoritePlatesListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    favorites: tuple[FavoritePlateShortcut, ...]
+    count: int = Field(ge=0)
+
+
+class FavoritePlateRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str
+    removed: bool
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1214,6 +1238,9 @@ __all__ = [
     "EnforcementRuleRegisterRequest",
     "EnforcementTicketsResponse",
     "ExecutiveReportResponse",
+    "FavoritePlateCreateRequest",
+    "FavoritePlateRemoveResponse",
+    "FavoritePlatesListResponse",
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
     "GateHardwareConfigRequest",

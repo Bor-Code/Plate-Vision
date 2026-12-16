@@ -864,6 +864,30 @@ body.sidebar-collapsed .sidebar-link {
   .cctv-wall-grid { grid-template-columns: 1fr; }
 }
 
+.favorites-chip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fav-chip-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fav-chip-btn:hover {
+  background: var(--accent);
+  color: #ffffff;
+  border-color: var(--accent);
+}
+
 .brand-logo {
   width: 36px;
   height: 36px;

@@ -611,6 +611,7 @@ __STYLES__
                 <div id="parkingResultMsg" class="status-bar" style="margin-bottom: 0;">
                   Manuel giriş veya çıkış işlemi için plaka girin.
                 </div>
+                <div id="parkingFavoritesStrip" class="favorites-chip-strip" aria-label="Hızlı Plaka Kısayolları"></div>
               </div>
             </div>
 
@@ -1146,6 +1147,20 @@ __STYLES__
                   <button id="valetCheckInBtn" type="button" class="primary">Anahtar Teslim Al</button>
                 </div>
                 <div id="valetTicketsList" class="scroll-list meta" style="max-height: 220px;">Henüz vale kaydı yok.</div>
+              </div>
+            </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Hızlı Plaka Kısayolları (Favoriler)</h3>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="favPlateInput" type="text" placeholder="Plaka (örn. 34AMB112)">
+                  <input id="favLabelInput" type="text" placeholder="Etiket (örn. Ambulans / Lojistik)" style="flex: 1;">
+                  <button id="addFavPlateBtn" type="button" class="primary">Kısayol Ekle</button>
+                </div>
+                <div id="favoritePlatesList" class="scroll-list meta" style="max-height: 180px;">Henüz sık kullanılan plaka eklenmedi.</div>
               </div>
             </div>
           </section>

@@ -1,3 +1,7 @@
+from plate_vision.plugins.favorites import (
+    FavoritePlateShortcut,
+    FavoritePlatesStore,
+)
 from plate_vision.plugins.gate_rules import (
     CustomGateRule,
     CustomGateRuleMatch,
@@ -49,6 +53,8 @@ __all__ = [
     "CustomGateRuleMatch",
     "CustomGateRulesPlugin",
     "DiscordWebhookPlugin",
+    "FavoritePlateShortcut",
+    "FavoritePlatesStore",
     "GateRuleActionType",
     "GateRuleConditionType",
     "HttpPostSender",
