@@ -1,0 +1,84 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: plate-vision-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-plate_vision}
+      POSTGRES_USER: ${POSTGRES_USER:-plate_vision}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_prod_password}
+    volumes:
+      - plate_vision_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-plate_vision} -d ${POSTGRES_DB:-plate_vision}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    container_name: plate-vision-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - plate_vision_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
+  plate-vision:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      args:
+        INSTALL_ALPR: ${INSTALL_ALPR:-true}
+    image: plate-vision:prod
+    container_name: plate-vision-prod
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "${PLATE_VISION_PORT:-8000}:8000"
+    environment:
+      PLATE_VISION_ENVIRONMENT: production
+      PLATE_VISION_LOGGING__LEVEL: ${PLATE_VISION_LOG_LEVEL:-INFO}
+      PLATE_VISION_LOGGING__JSON_FORMAT: "true"
+      PLATE_VISION_DATABASE_URL: ${PLATE_VISION_DATABASE_URL:-postgresql://plate_vision:change_me_prod_password@postgres:5432/plate_vision}
+      PLATE_VISION_REDIS_URL: ${PLATE_VISION_REDIS_URL:-redis://redis:6379/0}
+      PLATE_VISION_ADMIN_USERNAME: ${PLATE_VISION_ADMIN_USERNAME:-admin}
+      PLATE_VISION_ADMIN_PASSWORD: ${PLATE_VISION_ADMIN_PASSWORD:-change_me_admin}
+      PLATE_VISION_OPERATOR_USERNAME: ${PLATE_VISION_OPERATOR_USERNAME:-operator}
+      PLATE_VISION_OPERATOR_PASSWORD: ${PLATE_VISION_OPERATOR_PASSWORD:-change_me_operator}
+      PLATE_VISION_AUDIT_SQLITE_PATH: /app/data/audit.db
+      PLATE_VISION_AUTH_SQLITE_PATH: /app/data/auth.db
+      PLATE_VISION_DOMAIN_SQLITE_PATH: /app/data/domain.db
+      PLATE_VISION_SERVING__HOST: 0.0.0.0
+      PLATE_VISION_SERVING__PORT: "8000"
+    volumes:
+      - ../configs:/app/configs:ro
+      - ../artifacts:/app/artifacts:ro
+      - plate_vision_data:/app/data
+      - plate_vision_model_cache:/home/appuser/.cache
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3)
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+volumes:
+  plate_vision_pg_data:
+  plate_vision_redis_data:
+  plate_vision_data:
+  plate_vision_model_cache:

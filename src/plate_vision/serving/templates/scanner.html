@@ -1681,6 +1681,8 @@ __STYLES__
                 <h3>Sistem Tanılama &amp; SQLite Yedekleme</h3>
                 <div class="controls-row" style="margin: 0;">
                   <button id="refreshDiagnosticsBtn" type="button" class="secondary">Yenile</button>
+                  <button id="runDbIntegrityBtn" type="button" class="secondary">Bütünlük Testi</button>
+                  <button id="createDbSnapshotBtn" type="button" class="secondary">Anlık Snapshot Al</button>
                   <button id="downloadBackupZipBtn" type="button" class="primary">SQLite Yedek (ZIP) İndir</button>
                 </div>
               </div>
@@ -1691,7 +1693,14 @@ __STYLES__
                 <div id="dbEngineStatusStrip" class="meta" style="margin-bottom: 8px;">
                   DB Motoru: kontrol ediliyor...
                 </div>
+                <div id="dbIntegrityStatusStrip" class="meta" style="margin-bottom: 8px;">
+                  Bütünlük Kontrolü: bekleniyor...
+                </div>
                 <div id="diagnosticsDetailsList" class="scroll-list meta" style="max-height: 220px;">Henüz tanılama verisi alınmadı.</div>
+                <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);">
+                  <strong style="font-size: 0.88rem;">Çevrimiçi Snapshot Geçmişi &amp; Geri Yükleme</strong>
+                  <div id="dbSnapshotsList" class="scroll-list meta" style="max-height: 180px; margin-top: 6px;">Henüz snapshot alınmadı.</div>
+                </div>
               </div>
             </div>
           </section>

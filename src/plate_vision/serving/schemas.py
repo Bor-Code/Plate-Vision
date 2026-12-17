@@ -1325,6 +1325,29 @@ class JobProcessResponse(BaseModel):
     stats: JobQueueStats
 
 
+class DatabaseSnapshotCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    db_name: Literal["audit", "domain", "auth"] = "domain"
+    max_snapshots: int = Field(default=5, ge=1, le=50)
+
+
+class DatabaseRestoreRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    db_name: Literal["audit", "domain", "auth"] = "domain"
+    snapshot_name: str | None = None
+    backup_base64: str | None = None
+
+
+class DatabaseRestoreResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    db_name: str
+    restored_bytes: int = Field(ge=0)
+    integrity_ok: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1380,6 +1403,9 @@ __all__ = [
     "CustomGateRuleRemoveResponse",
     "CustomGateRulesListResponse",
     "DatabaseEngineStatusResponse",
+    "DatabaseRestoreRequest",
+    "DatabaseRestoreResponse",
+    "DatabaseSnapshotCreateRequest",
     "DriftEvaluationRequest",
     "EnforcementEvaluateRequest",
     "EnforcementEvaluateResponse",

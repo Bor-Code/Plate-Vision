@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import time
 import uuid
 from collections.abc import AsyncIterator
@@ -48,9 +50,17 @@ from plate_vision.plugins import (
 from plate_vision.plugins.registry import PluginExecutionLog
 from plate_vision.serving.alert_rules import AnomalyRule
 from plate_vision.serving.backup import (
+    DatabaseIntegrityReport,
+    SnapshotRecord,
     SystemDiagnosticsResponse,
     build_sqlite_backup_zip_bytes,
     collect_system_diagnostics,
+    create_sqlite_snapshot,
+    list_sqlite_snapshots,
+    resolve_configured_db_path,
+    resolve_snapshot_dir,
+    restore_sqlite_backup_bytes,
+    run_db_integrity_check,
 )
 from plate_vision.serving.incidents import IncidentSeverity, IncidentStatus, SecurityIncidentReport
 from plate_vision.serving.metrics import MetricsSnapshot
@@ -79,6 +89,9 @@ from plate_vision.serving.schemas import (
     CustomGateRuleRemoveResponse,
     CustomGateRulesListResponse,
     DatabaseEngineStatusResponse,
+    DatabaseRestoreRequest,
+    DatabaseRestoreResponse,
+    DatabaseSnapshotCreateRequest,
     DriftEvaluationRequest,
     ExecutiveReportResponse,
     FavoritePlateCreateRequest,
@@ -1143,6 +1156,70 @@ def build_operations_router(state: ServingState) -> APIRouter:
         rec = queue.retry_job(job_id)
         state.metrics.record_request("/v1/admin/jobs/{job_id}/retry", 200, 0.1)
         return rec
+
+    @router.get("/v1/admin/db/integrity", response_model=DatabaseIntegrityReport)
+    async def admin_database_integrity_check() -> DatabaseIntegrityReport:
+        report = await run_in_threadpool(run_db_integrity_check, state)
+        state.metrics.record_request("/v1/admin/db/integrity", 200, 0.1)
+        return report
+
+    @router.get("/v1/admin/db/snapshots", response_model=list[SnapshotRecord])
+    async def admin_list_database_snapshots() -> list[SnapshotRecord]:
+        snap_dir = resolve_snapshot_dir(state)
+        snaps = list_sqlite_snapshots(snap_dir)
+        state.metrics.record_request("/v1/admin/db/snapshots", 200, 0.1)
+        return list(snaps)
+
+    @router.post("/v1/admin/db/snapshots", response_model=SnapshotRecord)
+    async def admin_create_database_snapshot(
+        payload: DatabaseSnapshotCreateRequest,
+    ) -> SnapshotRecord:
+        source_path = resolve_configured_db_path(state, payload.db_name)
+        snap_dir = resolve_snapshot_dir(state)
+        record = await run_in_threadpool(
+            create_sqlite_snapshot,
+            source_path,
+            snap_dir,
+            db_name=payload.db_name,
+            max_snapshots=payload.max_snapshots,
+        )
+        state.metrics.record_request("/v1/admin/db/snapshots", 200, 0.1)
+        return record
+
+    @router.post("/v1/admin/db/restore", response_model=DatabaseRestoreResponse)
+    async def admin_restore_database_snapshot(
+        payload: DatabaseRestoreRequest,
+    ) -> DatabaseRestoreResponse:
+        target_path = resolve_configured_db_path(state, payload.db_name)
+        if payload.snapshot_name:
+            clean_name = payload.snapshot_name.strip()
+            if "/" in clean_name or "\\" in clean_name or ".." in clean_name:
+                raise InvalidInputError("Invalid snapshot_name")
+            snap_path = resolve_snapshot_dir(state) / clean_name
+            if not snap_path.exists():
+                raise InvalidInputError(
+                    f"Snapshot not found: {clean_name}",
+                    details={"snapshot_name": clean_name},
+                )
+            raw_bytes = snap_path.read_bytes()
+        elif payload.backup_base64:
+            try:
+                raw_bytes = base64.b64decode(payload.backup_base64.encode("ascii"), validate=True)
+            except (binascii.Error, ValueError) as exc:
+                raise InvalidInputError(f"Invalid backup_base64 payload: {exc}") from exc
+        else:
+            raise InvalidInputError("Provide snapshot_name or backup_base64")
+
+        restored_bytes = await run_in_threadpool(
+            restore_sqlite_backup_bytes, target_path, raw_bytes
+        )
+        integrity = await run_in_threadpool(run_db_integrity_check, state)
+        state.metrics.record_request("/v1/admin/db/restore", 200, 0.1)
+        return DatabaseRestoreResponse(
+            db_name=payload.db_name,
+            restored_bytes=restored_bytes,
+            integrity_ok=integrity.all_ok,
+        )
 
     return router
 
