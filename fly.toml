@@ -1,0 +1,36 @@
+app = "plate-vision-anpr"
+primary_region = "fra"
+
+[build]
+  dockerfile = "docker/Dockerfile"
+
+[env]
+  PORT = "8000"
+  PLATE_VISION_ENVIRONMENT = "production"
+  PLATE_VISION_LOGGING__JSON_FORMAT = "true"
+  PLATE_VISION_TRUST_PROXY_HEADERS = "true"
+  PLATE_VISION_FORCE_HSTS = "true"
+  PLATE_VISION_WORKER_ENABLED = "true"
+  PLATE_VISION_AUDIT_SQLITE_PATH = "/app/data/audit.db"
+  PLATE_VISION_AUTH_SQLITE_PATH = "/app/data/auth.db"
+  PLATE_VISION_DOMAIN_SQLITE_PATH = "/app/data/domain.db"
+  PLATE_VISION_WATCHLIST_PATH = "/app/data/watchlist.json"
+
+[[mounts]]
+  source = "plate_vision_data"
+  destination = "/app/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
