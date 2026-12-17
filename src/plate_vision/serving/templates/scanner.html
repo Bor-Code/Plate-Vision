@@ -1769,6 +1769,25 @@ __STYLES__
                 <div id="maintenanceHistoryList" class="scroll-list meta" style="max-height: 200px;">Henüz bakım &amp; özet çalıştırılmadı.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <div>
+                  <h3>Arka Plan İş Kuyruğu &amp; Tekrar Deneme (Job Queue)</h3>
+                  <div class="meta">DB tabanlı kalıcı iş kuyruğu, üstel geri çekilme (retry) ve dead-letter takibi</div>
+                </div>
+                <div class="controls-row" style="margin: 0;">
+                  <button id="enqueueDigestJobBtn" type="button" class="secondary">Özet İşi Kuyruğa Al</button>
+                  <button id="processJobsNowBtn" type="button" class="primary">Kuyruğu İşle</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="jobQueueStatsStrip" class="status-bar">
+                  Bekleyen: 0 &middot; Tamamlanan: 0 &middot; Dead-Letter: 0
+                </div>
+                <div id="jobQueueList" class="scroll-list meta" style="max-height: 240px;">Kuyrukta iş bulunmuyor.</div>
+              </div>
+            </div>
           </section>
         </div>
       </main>

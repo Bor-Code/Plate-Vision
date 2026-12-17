@@ -5,6 +5,12 @@ from plate_vision.db.engine import (
     ParsedDatabaseUrl,
     parse_database_url,
 )
+from plate_vision.db.jobs import (
+    BackgroundJobRecord,
+    JobQueueManager,
+    JobQueueStats,
+    JobStatus,
+)
 from plate_vision.db.migrations import (
     DEFAULT_MIGRATIONS,
     AppliedMigration,
@@ -32,9 +38,13 @@ __all__ = [
     "DEFAULT_MIGRATIONS",
     "DEFAULT_SITE_ID",
     "AppliedMigration",
+    "BackgroundJobRecord",
     "DatabaseDialect",
     "DatabaseEngine",
     "DatabaseHealthStatus",
+    "JobQueueManager",
+    "JobQueueStats",
+    "JobStatus",
     "MigrationRunner",
     "MigrationStatusReport",
     "MigrationStep",

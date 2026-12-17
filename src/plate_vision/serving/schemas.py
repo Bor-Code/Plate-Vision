@@ -7,7 +7,14 @@ from plate_vision.data.active_learning import (
     LabeledReviewRecord,
     ReviewDecisionStatus,
 )
-from plate_vision.db import DatabaseHealthStatus, MigrationStatusReport, PageMeta, ParkingSite
+from plate_vision.db import (
+    BackgroundJobRecord,
+    DatabaseHealthStatus,
+    JobQueueStats,
+    MigrationStatusReport,
+    PageMeta,
+    ParkingSite,
+)
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
@@ -1286,6 +1293,38 @@ class SiteDeleteResponse(BaseModel):
     deleted: bool
 
 
+class JobEnqueueRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    job_type: str = Field(min_length=1, max_length=64)
+    payload: dict[str, Any] = Field(default_factory=dict)
+    max_attempts: int = Field(default=3, ge=1, le=20)
+    delay_ms: int = Field(default=0, ge=0)
+
+
+class JobListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    jobs: tuple[BackgroundJobRecord, ...]
+    stats: JobQueueStats
+    count: int
+
+
+class JobProcessRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    limit: int = Field(default=10, ge=1, le=100)
+    now_epoch_ms: int | None = None
+
+
+class JobProcessResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    processed: tuple[BackgroundJobRecord, ...]
+    count: int
+    stats: JobQueueStats
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1362,6 +1401,10 @@ __all__ = [
     "IncidentCreateRequest",
     "IncidentResolveRequest",
     "IncidentsListResponse",
+    "JobEnqueueRequest",
+    "JobListResponse",
+    "JobProcessRequest",
+    "JobProcessResponse",
     "JourneyQueryRequest",
     "LezInspectRequest",
     "MaintenanceHistoryResponse",

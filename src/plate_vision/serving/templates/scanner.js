@@ -135,6 +135,10 @@ const pluginsStatusMsg = document.getElementById("pluginsStatusMsg");
 const pluginsList = document.getElementById("pluginsList");
 const pluginLogsList = document.getElementById("pluginLogsList");
 const loyaltySummaryList = document.getElementById("loyaltySummaryList");
+const enqueueDigestJobBtn = document.getElementById("enqueueDigestJobBtn");
+const processJobsNowBtn = document.getElementById("processJobsNowBtn");
+const jobQueueStatsStrip = document.getElementById("jobQueueStatsStrip");
+const jobQueueList = document.getElementById("jobQueueList");
 const openExecutiveReportBtn = document.getElementById("openExecutiveReportBtn");
 const executiveReportModal = document.getElementById("executiveReportModal");
 const executiveReportBody = document.getElementById("executiveReportBody");
@@ -5476,7 +5480,91 @@ async function loadPluginsManager() {
     await loadLoyaltySummary();
     await loadCustomGateRules();
     await loadMaintenanceHistory();
+    await loadJobQueue();
   } catch (_err) {}
+}
+
+async function loadJobQueue() {
+  if (!jobQueueList || !isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/admin/jobs?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const st = data.stats || {};
+    if (jobQueueStatsStrip) {
+      jobQueueStatsStrip.textContent =
+        `Bekleyen: ${st.pending || 0} · Çalışan: ${st.running || 0} · `
+        + `Tamamlanan: ${st.completed || 0} · Hatalı: ${st.failed || 0} · `
+        + `Dead-Letter: ${st.dead_letter || 0}`;
+    }
+    const jobs = data.jobs || [];
+    jobQueueList.innerHTML = jobs.length === 0
+      ? '<div class="meta">Kuyrukta iş bulunmuyor.</div>'
+      : jobs.map((j) => {
+        const badgeCls = j.status === "completed"
+          ? "cat-allowlist"
+          : (j.status === "dead_letter" || j.status === "failed" ? "cat-denylist" : "cat-vip");
+        const retryBtn = (j.status === "failed" || j.status === "dead_letter")
+          ? `<button type="button" class="mini-action-btn" data-retry-job="${escapeHtml(j.job_id)}">Tekrar Dene</button>`
+          : "";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(j.job_type)}</strong> (${escapeHtml(j.job_id)})`
+          + ` <span class="cat-pill ${badgeCls}">${escapeHtml(j.status)}</span>`
+          + ` · Deneme ${escapeHtml(j.attempts)}/${escapeHtml(j.max_attempts)}`
+          + `${j.result_summary ? ` · ${escapeHtml(j.result_summary)}` : ""}`
+          + `${j.last_error ? ` · Hata: ${escapeHtml(j.last_error)}` : ""}`
+          + `</span>`
+          + `<div class="movement-actions">${retryBtn}</div>`
+          + `</div>`
+        );
+      }).join("");
+  } catch (_err) {}
+}
+
+if (enqueueDigestJobBtn) {
+  enqueueDigestJobBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/jobs", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ job_type: "audit_digest", payload: { source: "ui" } }),
+    });
+    if (resp.ok) {
+      showToast("İş Kuyruğa Eklendi", "audit_digest işi eklendi", "ok");
+      await loadJobQueue();
+    }
+  });
+}
+
+if (processJobsNowBtn) {
+  processJobsNowBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/jobs/process", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ limit: 10 }),
+    });
+    if (resp.ok) {
+      const resData = await resp.json();
+      showToast("Kuyruk İşlendi", `${resData.count || 0} iş çalıştırıldı`, "ok");
+      await loadJobQueue();
+    }
+  });
+}
+
+if (jobQueueList) {
+  jobQueueList.addEventListener("click", async (event) => {
+    const retryBtn = event.target.closest("[data-retry-job]");
+    if (!retryBtn) return;
+    const jobId = retryBtn.dataset.retryJob || "";
+    const resp = await fetch(`/v1/admin/jobs/${encodeURIComponent(jobId)}/retry`, {
+      method: "POST",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) {
+      showToast("İş Yeniden Kuyruğa Alındı", jobId, "ok");
+      await loadJobQueue();
+    }
+  });
 }
 
 async function loadLoyaltySummary() {
