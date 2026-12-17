@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from plate_vision import __version__
 from plate_vision.data.active_learning import LabeledReviewRecord
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
+from plate_vision.db import MigrationRunner, MigrationStatusReport
 from plate_vision.evaluation.monitoring import DriftReport
 from plate_vision.evaluation.shadow import ShadowEvaluationSummary
 from plate_vision.pipeline.fast_alpr_backend import (
@@ -68,6 +69,7 @@ from plate_vision.serving.schemas import (
     CustomGateRuleEvaluateResponse,
     CustomGateRuleRemoveResponse,
     CustomGateRulesListResponse,
+    DatabaseEngineStatusResponse,
     DriftEvaluationRequest,
     ExecutiveReportResponse,
     FavoritePlateCreateRequest,
@@ -738,6 +740,21 @@ def build_operations_router(state: ServingState) -> APIRouter:
                 "Content-Disposition": 'attachment; filename="plate_vision_backup.zip"',
             },
         )
+
+    @router.get("/v1/admin/db/status", response_model=DatabaseEngineStatusResponse)
+    async def admin_database_engine_status() -> DatabaseEngineStatusResponse:
+        runner = state.db_migrations or MigrationRunner(state.db_engine)
+        health = state.db_engine.health_check()
+        migrations = runner.status()
+        state.metrics.record_request("/v1/admin/db/status", 200, 0.1)
+        return DatabaseEngineStatusResponse(health=health, migrations=migrations)
+
+    @router.post("/v1/admin/db/migrate", response_model=MigrationStatusReport)
+    async def admin_database_run_migrations() -> MigrationStatusReport:
+        runner = state.db_migrations or MigrationRunner(state.db_engine)
+        report = runner.upgrade()
+        state.metrics.record_request("/v1/admin/db/migrate", 200, 0.1)
+        return report
 
     @router.get("/v1/plugins", response_model=PluginListResponse)
     async def list_registered_plugins() -> PluginListResponse:

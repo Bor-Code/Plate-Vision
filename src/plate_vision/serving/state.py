@@ -10,6 +10,7 @@ from typing import Any
 from plate_vision.config.schema import ServingConfig
 from plate_vision.data.active_learning import ActiveLearningQueue
 from plate_vision.data.profiles import get_country_profile
+from plate_vision.db import DatabaseEngine, MigrationRunner
 from plate_vision.evaluation.monitoring import DriftDetector
 from plate_vision.evaluation.shadow import ShadowPipelineRunner
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
@@ -233,6 +234,8 @@ class ServingState:
     tickets: ParkingTicketManager = field(default_factory=ParkingTicketManager)
     reservations: ReservationManager = field(default_factory=ReservationManager)
     valet: ValetManager = field(default_factory=ValetManager)
+    db_engine: DatabaseEngine = field(default_factory=DatabaseEngine)
+    db_migrations: MigrationRunner | None = None
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
@@ -241,6 +244,8 @@ class ServingState:
     def __post_init__(self) -> None:
         if self.active_pipeline is None and self.injected_pipeline is not None:
             self.active_pipeline = self.injected_pipeline
+        if self.db_migrations is None:
+            self.db_migrations = MigrationRunner(self.db_engine)
 
     def resolve_pipeline(self) -> PlatePipelineProtocol:
         if self.active_pipeline is not None:
