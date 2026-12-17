@@ -14,6 +14,7 @@ from plate_vision.db import (
     MigrationStatusReport,
     PageMeta,
     ParkingSite,
+    TenantWatchlistEntry,
 )
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
@@ -1348,6 +1349,31 @@ class DatabaseRestoreResponse(BaseModel):
     integrity_ok: bool
 
 
+class SiteWatchlistUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    country_code: str = Field(default="TR", min_length=2, max_length=8)
+    category: Literal["allowlist", "denylist", "vip"] = "allowlist"
+    reason: str = Field(default="", max_length=200)
+
+
+class SiteWatchlistResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    site_id: str
+    entries: tuple[TenantWatchlistEntry, ...]
+    count: int
+
+
+class SiteWatchlistRemoveResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    site_id: str
+    plate_text: str
+    removed: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1477,6 +1503,9 @@ __all__ = [
     "SinglePredictRequest",
     "SiteCreateRequest",
     "SiteDeleteResponse",
+    "SiteWatchlistRemoveResponse",
+    "SiteWatchlistResponse",
+    "SiteWatchlistUpsertRequest",
     "SitesListResponse",
     "StructuredErrorResponse",
     "TicketCheckoutRequest",
