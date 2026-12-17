@@ -12,6 +12,14 @@ from plate_vision.db.migrations import (
     MigrationStatusReport,
     MigrationStep,
 )
+from plate_vision.db.query import (
+    PageMeta,
+    ensure_query_indexes,
+    paginate_items,
+    query_audit_sql,
+    query_incidents_sql,
+    query_tickets_sql,
+)
 
 __all__ = [
     "DEFAULT_MIGRATIONS",
@@ -22,6 +30,12 @@ __all__ = [
     "MigrationRunner",
     "MigrationStatusReport",
     "MigrationStep",
+    "PageMeta",
     "ParsedDatabaseUrl",
+    "ensure_query_indexes",
+    "paginate_items",
     "parse_database_url",
+    "query_audit_sql",
+    "query_incidents_sql",
+    "query_tickets_sql",
 ]
