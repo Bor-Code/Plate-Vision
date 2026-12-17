@@ -244,6 +244,7 @@ class ServingState:
     db_migrations: MigrationRunner | None = None
     sites: SiteRegistryManager | None = None
     job_queue: JobQueueManager | None = None
+    worker: Any = None
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

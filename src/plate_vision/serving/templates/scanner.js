@@ -139,6 +139,9 @@ const enqueueDigestJobBtn = document.getElementById("enqueueDigestJobBtn");
 const processJobsNowBtn = document.getElementById("processJobsNowBtn");
 const jobQueueStatsStrip = document.getElementById("jobQueueStatsStrip");
 const jobQueueList = document.getElementById("jobQueueList");
+const workerStatusBadge = document.getElementById("workerStatusBadge");
+const toggleWorkerBtn = document.getElementById("toggleWorkerBtn");
+const triggerWorkerCycleBtn = document.getElementById("triggerWorkerCycleBtn");
 const openExecutiveReportBtn = document.getElementById("openExecutiveReportBtn");
 const executiveReportModal = document.getElementById("executiveReportModal");
 const executiveReportBody = document.getElementById("executiveReportBody");
@@ -5488,6 +5491,52 @@ async function loadPluginsManager() {
   } catch (_err) {}
 }
 
+let workerEnabledState = true;
+
+async function loadWorkerStatus() {
+  if (!isAdminUser()) return;
+  try {
+    const resp = await fetch("/v1/admin/worker/status", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const w = await resp.json();
+    workerEnabledState = Boolean(w.enabled);
+    if (workerStatusBadge) {
+      workerStatusBadge.textContent =
+        `Worker: ${w.running ? "Çalışıyor" : (w.enabled ? "Bekliyor" : "Duraklatıldı")} (${w.jobs_processed_total || 0} iş)`;
+    }
+    if (toggleWorkerBtn) {
+      toggleWorkerBtn.textContent = w.enabled ? "Worker Duraklat" : "Worker Başlat";
+    }
+  } catch (_err) {}
+}
+
+if (toggleWorkerBtn) {
+  toggleWorkerBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/worker/toggle", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ enabled: !workerEnabledState }),
+    });
+    if (resp.ok) {
+      await loadWorkerStatus();
+      showToast("Arka Plan Worker", !workerEnabledState ? "Başlatıldı" : "Duraklatıldı", "ok");
+    }
+  });
+}
+
+if (triggerWorkerCycleBtn) {
+  triggerWorkerCycleBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/worker/trigger", {
+      method: "POST",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) {
+      showToast("Worker Döngüsü", "Anlık tarama tamamlandı", "ok");
+      await loadJobQueue();
+    }
+  });
+}
+
 async function loadJobQueue() {
   if (!jobQueueList || !isAdminUser()) return;
   try {
@@ -5502,6 +5551,7 @@ async function loadJobQueue() {
         + `Dead-Letter: ${st.dead_letter || 0}`;
     }
     const jobs = data.jobs || [];
+    await loadWorkerStatus();
     jobQueueList.innerHTML = jobs.length === 0
       ? '<div class="meta">Kuyrukta iş bulunmuyor.</div>'
       : jobs.map((j) => {

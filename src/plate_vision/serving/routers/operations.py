@@ -133,11 +133,13 @@ from plate_vision.serving.schemas import (
     WebhookDeliveriesResponse,
     WebhookReplayResponse,
     WebhookTestRequest,
+    WorkerToggleRequest,
 )
 from plate_vision.serving.security import resolve_safe_export_path
 from plate_vision.serving.state import ServingState
 from plate_vision.serving.tickets import TicketStatus
 from plate_vision.serving.webhooks import WebhookAlertEvent, WebhookDeliveryRecord
+from plate_vision.serving.worker import BackgroundWorkerService, WorkerStatusSnapshot
 from plate_vision.utils.exceptions import ConfigurationError, InvalidInputError, ModelLoadError
 from plate_vision.utils.storage import (
     AuditStorageSummary,
@@ -1220,6 +1222,31 @@ def build_operations_router(state: ServingState) -> APIRouter:
             restored_bytes=restored_bytes,
             integrity_ok=integrity.all_ok,
         )
+
+    def _resolve_worker() -> BackgroundWorkerService:
+        if isinstance(state.worker, BackgroundWorkerService):
+            return state.worker
+        svc = BackgroundWorkerService(state)
+        state.worker = svc
+        return svc
+
+    @router.get("/v1/admin/worker/status", response_model=WorkerStatusSnapshot)
+    async def admin_worker_status() -> WorkerStatusSnapshot:
+        snap = _resolve_worker().status()
+        state.metrics.record_request("/v1/admin/worker/status", 200, 0.1)
+        return snap
+
+    @router.post("/v1/admin/worker/trigger", response_model=WorkerStatusSnapshot)
+    async def admin_worker_trigger() -> WorkerStatusSnapshot:
+        snap = await _resolve_worker().run_once()
+        state.metrics.record_request("/v1/admin/worker/trigger", 200, 0.1)
+        return snap
+
+    @router.post("/v1/admin/worker/toggle", response_model=WorkerStatusSnapshot)
+    async def admin_worker_toggle(payload: WorkerToggleRequest) -> WorkerStatusSnapshot:
+        snap = await _resolve_worker().set_enabled(payload.enabled)
+        state.metrics.record_request("/v1/admin/worker/toggle", 200, 0.1)
+        return snap
 
     return router
 
