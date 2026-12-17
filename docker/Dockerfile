@@ -11,7 +11,7 @@ ARG INSTALL_POSTGRES=false
 WORKDIR /build
 
 COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /uvx /bin/
-COPY pyproject.toml uv.lock .python-version LICENSE ./
+COPY pyproject.toml uv.lock .python-version LICENSE README.md ./
 COPY src/ ./src/
 
 RUN if [ "$INSTALL_ALPR" = "true" ]; then uv sync --frozen --no-dev --no-editable --extra alpr; else uv sync --frozen --no-dev --no-editable; fi && \

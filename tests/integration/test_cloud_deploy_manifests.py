@@ -10,6 +10,8 @@ def test_cloud_deploy_manifests_and_dynamic_port_dockerfile() -> None:
     dockerfile_text = (ROOT_DIR / "docker" / "Dockerfile").read_text(encoding="utf-8")
     assert "${PORT:-8000}" in dockerfile_text
     assert "os.environ.get('PORT', '8000')" in dockerfile_text
+    assert "README.md" in dockerfile_text
+    assert "LICENSE" in dockerfile_text
 
     render_cfg = yaml.safe_load((ROOT_DIR / "render.yaml").read_text(encoding="utf-8"))
     services = render_cfg["services"]
