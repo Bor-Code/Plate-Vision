@@ -14,6 +14,15 @@ docker build -f docker/Dockerfile -t plate-vision:latest .
 docker compose -f docker/docker-compose.yml up -d
 ```
 
+## Cloud PaaS Deployment (Render, Railway, Fly.io)
+
+Plate-Vision binds dynamically to `${PORT:-8000}` and trusts `X-Forwarded-Proto` / `X-Forwarded-For` headers automatically when `PLATE_VISION_TRUST_PROXY_HEADERS=true`.
+
+- **Render (`render.yaml`)**: Deploy via Blueprint (`https://render.com/deploy?repo=https://github.com/Bor-Code/Plate-Vision`) with auto-generated `PLATE_VISION_ADMIN_PASSWORD` / `PLATE_VISION_OPERATOR_PASSWORD` and automatic HTTPS (`*.onrender.com`).
+- **Railway (`railway.toml`)**: Create a new project from the GitHub repository; Railway builds `docker/Dockerfile` and exposes `/healthz` over HTTPS (`*.up.railway.app`).
+- **Fly.io (`fly.toml`)**: Launch with `fly launch --copy-config --no-deploy`, set `fly secrets set PLATE_VISION_ADMIN_PASSWORD=... PLATE_VISION_OPERATOR_PASSWORD=...`, and run `fly deploy` (`*.fly.dev`).
+- **Resource & Database Notes**: Enabling live ONNX ALPR (`INSTALL_ALPR=true`) requires >= 1 GB RAM; set `PLATE_VISION_DATABASE_URL` (`postgresql://...`) and `INSTALL_POSTGRES=true` when pairing with a managed PostgreSQL instance.
+
 ## CI Smoke Verification
 
 The GitHub Actions workflow (`.github/workflows/ci.yml`) runs an automated container and service smoke check verifying:
