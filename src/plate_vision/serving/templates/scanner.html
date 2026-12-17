@@ -1783,9 +1783,12 @@ __STYLES__
               <div class="card-header">
                 <div>
                   <h3>Arka Plan İş Kuyruğu &amp; Tekrar Deneme (Job Queue)</h3>
-                  <div class="meta">DB tabanlı kalıcı iş kuyruğu, üstel geri çekilme (retry) ve dead-letter takibi</div>
+                  <div class="meta">DB tabanlı kalıcı iş kuyruğu, otomatik arka plan worker ve dead-letter takibi</div>
                 </div>
                 <div class="controls-row" style="margin: 0;">
+                  <span id="workerStatusBadge" class="badge">Worker: --</span>
+                  <button id="toggleWorkerBtn" type="button" class="secondary">Worker Duraklat</button>
+                  <button id="triggerWorkerCycleBtn" type="button" class="secondary">Şimdi Tetikle</button>
                   <button id="enqueueDigestJobBtn" type="button" class="secondary">Özet İşi Kuyruğa Al</button>
                   <button id="processJobsNowBtn" type="button" class="primary">Kuyruğu İşle</button>
                 </div>

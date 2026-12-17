@@ -36,6 +36,7 @@ services:
       dockerfile: docker/Dockerfile
       args:
         INSTALL_ALPR: ${INSTALL_ALPR:-true}
+        INSTALL_POSTGRES: ${INSTALL_POSTGRES:-true}
     image: plate-vision:prod
     container_name: plate-vision-prod
     restart: unless-stopped
@@ -44,6 +45,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    expose:
+      - "8000"
     ports:
       - "${PLATE_VISION_PORT:-8000}:8000"
     environment:
@@ -52,6 +55,10 @@ services:
       PLATE_VISION_LOGGING__JSON_FORMAT: "true"
       PLATE_VISION_DATABASE_URL: ${PLATE_VISION_DATABASE_URL:-postgresql://plate_vision:change_me_prod_password@postgres:5432/plate_vision}
       PLATE_VISION_REDIS_URL: ${PLATE_VISION_REDIS_URL:-redis://redis:6379/0}
+      PLATE_VISION_WORKER_ENABLED: ${PLATE_VISION_WORKER_ENABLED:-true}
+      PLATE_VISION_WORKER_POLL_SECONDS: ${PLATE_VISION_WORKER_POLL_SECONDS:-5}
+      PLATE_VISION_WORKER_BATCH_LIMIT: ${PLATE_VISION_WORKER_BATCH_LIMIT:-10}
+      PLATE_VISION_TRUST_PROXY_HEADERS: ${PLATE_VISION_TRUST_PROXY_HEADERS:-true}
       PLATE_VISION_ADMIN_USERNAME: ${PLATE_VISION_ADMIN_USERNAME:-admin}
       PLATE_VISION_ADMIN_PASSWORD: ${PLATE_VISION_ADMIN_PASSWORD:-change_me_admin}
       PLATE_VISION_OPERATOR_USERNAME: ${PLATE_VISION_OPERATOR_USERNAME:-operator}
@@ -77,8 +84,27 @@ services:
       retries: 3
       start_period: 15s
 
+  caddy:
+    image: caddy:2-alpine
+    container_name: plate-vision-caddy
+    restart: unless-stopped
+    depends_on:
+      plate-vision:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PLATE_VISION_DOMAIN: ${PLATE_VISION_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - plate_vision_caddy_data:/data
+      - plate_vision_caddy_config:/config
+
 volumes:
   plate_vision_pg_data:
   plate_vision_redis_data:
   plate_vision_data:
   plate_vision_model_cache:
+  plate_vision_caddy_data:
+  plate_vision_caddy_config:

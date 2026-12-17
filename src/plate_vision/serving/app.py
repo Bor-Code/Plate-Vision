@@ -1,7 +1,8 @@
 import json
 import os
 import uuid
-from collections.abc import MutableMapping
+from collections.abc import AsyncIterator, MutableMapping
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,7 @@ from plate_vision.serving.state import (
 from plate_vision.serving.tickets import ParkingTicketManager
 from plate_vision.serving.ui import render_scanner_html
 from plate_vision.serving.webhooks import UrllibWebhookTransport, WebhookAlertDispatcher
+from plate_vision.serving.worker import BackgroundWorkerService
 from plate_vision.utils.exceptions import (
     CorruptedImageError,
     EmptyDetectionError,
@@ -212,6 +214,15 @@ def _build_serving_config_from_env() -> ServingConfig:
     return ServingConfig(**cfg_kwargs)
 
 
+def _env_flag(name: str, *, default: bool) -> bool:
+    raw = os.environ.get(name, "").strip().lower()
+    if raw in ("1", "true", "yes", "on"):
+        return True
+    if raw in ("0", "false", "no", "off"):
+        return False
+    return default
+
+
 class SecurityAndAuditMiddleware:
     def __init__(
         self,
@@ -249,6 +260,12 @@ class SecurityAndAuditMiddleware:
             if isinstance(client_tuple, tuple | list) and client_tuple
             else "unknown"
         )
+        if _env_flag("PLATE_VISION_TRUST_PROXY_HEADERS", default=False):
+            forwarded_for = header_map.get("x-forwarded-for", "").strip()
+            if forwarded_for:
+                first_ip = forwarded_for.split(",", 1)[0].strip()
+                if first_ip:
+                    client_host = first_ip
         provided_api_key = header_map.get("x-api-key")
         cors_origin = resolve_cors_origin(
             header_map.get("origin"),
@@ -268,7 +285,8 @@ class SecurityAndAuditMiddleware:
                     (b"access-control-allow-methods", b"GET, POST, DELETE, OPTIONS"),
                     (
                         b"access-control-allow-headers",
-                        b"content-type, x-api-key, x-request-id, authorization, x-session-token",
+                        b"content-type, x-api-key, x-request-id, authorization, "
+                        b"x-session-token, x-site-id",
                     ),
                 ],
             )
@@ -401,6 +419,19 @@ class SecurityAndAuditMiddleware:
             if message.get("type") == "http.response.start":
                 headers: list[tuple[bytes, bytes]] = list(message.get("headers", []))
                 headers.append((b"x-request-id", request_id.encode("latin-1")))
+                headers.append((b"x-content-type-options", b"nosniff"))
+                headers.append((b"x-frame-options", b"SAMEORIGIN"))
+                headers.append((b"referrer-policy", b"strict-origin-when-cross-origin"))
+                forwarded_proto = header_map.get("x-forwarded-proto", "").strip().lower()
+                if forwarded_proto == "https" or _env_flag(
+                    "PLATE_VISION_FORCE_HSTS", default=False
+                ):
+                    headers.append(
+                        (
+                            b"strict-transport-security",
+                            b"max-age=31536000; includeSubDomains",
+                        )
+                    )
                 headers.extend(cors_headers)
                 if rate_remaining is not None:
                     headers.append(
@@ -622,9 +653,36 @@ def create_app(
     if isinstance(gate_rules_plugin, CustomGateRulesPlugin):
         gate_rules_plugin.bind_notes(state.operator_notes)
 
+    worker_enabled = _env_flag("PLATE_VISION_WORKER_ENABLED", default=True)
+    raw_poll = os.environ.get("PLATE_VISION_WORKER_POLL_SECONDS", "").strip()
+    try:
+        worker_poll = float(raw_poll) if raw_poll else 5.0
+    except ValueError:
+        worker_poll = 5.0
+    if worker_poll <= 0.0:
+        worker_poll = 5.0
+    raw_batch = os.environ.get("PLATE_VISION_WORKER_BATCH_LIMIT", "").strip()
+    worker_batch = int(raw_batch) if raw_batch.isdigit() and int(raw_batch) >= 1 else 10
+    worker_service = BackgroundWorkerService(
+        state,
+        enabled=worker_enabled,
+        poll_interval_seconds=worker_poll,
+        batch_limit=worker_batch,
+    )
+    state.worker = worker_service
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        await worker_service.start()
+        try:
+            yield
+        finally:
+            await worker_service.stop()
+
     app = FastAPI(
         title="Plate-Vision Inference Service",
         version=__version__,
+        lifespan=lifespan,
     )
     app.add_middleware(
         SecurityAndAuditMiddleware,

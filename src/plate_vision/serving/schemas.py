@@ -1374,6 +1374,12 @@ class SiteWatchlistRemoveResponse(BaseModel):
     removed: bool
 
 
+class WorkerToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    enabled: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1531,4 +1537,5 @@ __all__ = [
     "WebhookDeliveriesResponse",
     "WebhookReplayResponse",
     "WebhookTestRequest",
+    "WorkerToggleRequest",
 ]

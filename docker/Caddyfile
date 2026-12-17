@@ -1,0 +1,27 @@
+# Production Caddy reverse proxy with automatic HTTPS/TLS for Plate-Vision.
+# Set PLATE_VISION_DOMAIN (e.g. anpr.example.com) in .env.prod for Let's Encrypt TLS.
+{$PLATE_VISION_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@sse {
+		path /v1/events/stream
+	}
+	reverse_proxy @sse plate-vision:8000 {
+		flush_interval -1
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+
+	reverse_proxy plate-vision:8000 {
+		header_up X-Forwarded-Proto {scheme}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
