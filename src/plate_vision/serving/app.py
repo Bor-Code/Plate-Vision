@@ -40,6 +40,7 @@ from plate_vision.serving.auth import (
 )
 from plate_vision.serving.incidents import IncidentManager
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
+from plate_vision.serving.notifications import AlertNotificationDispatcher
 from plate_vision.serving.routers import (
     build_auth_router,
     build_domain_router,
@@ -656,6 +657,7 @@ def create_app(
         valet=ValetManager(db_path=active_config.domain_sqlite_path),
         db_engine=db_engine,
         db_migrations=(db_migrations := MigrationRunner(db_engine)),
+        notifications=AlertNotificationDispatcher.from_env(),
         injected_pipeline=pipeline,
     )
     db_migrations.upgrade()

@@ -1303,6 +1303,34 @@ __STYLES__
                 <div id="anomAlertsList" class="scroll-list meta" style="max-height: 160px;">Henüz tetiklenen anomali uyarısı yok.</div>
               </div>
             </div>
+
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <div>
+                  <h3>Telegram &amp; E-posta (SMTP) Anlık Bildirim Kanalları</h3>
+                  <div class="meta">Kara liste (denylist) ve anomali alarmlarında telefonunuza veya e-postanıza anlık bildirim gönderin</div>
+                </div>
+                <button id="testNotificationsBtn" type="button" class="secondary">Test Bildirimi Gönder</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="notifTelegramTokenInput" type="password" placeholder="Telegram Bot Token (123456:ABC...)" style="flex: 1;">
+                  <input id="notifTelegramChatInput" type="text" placeholder="Telegram Chat ID" style="max-width: 220px;">
+                </div>
+                <div class="controls-row">
+                  <input id="notifSmtpHostInput" type="text" placeholder="SMTP Sunucu (örn. smtp.gmail.com)">
+                  <input id="notifSmtpPortInput" type="number" min="1" max="65535" value="587" style="max-width: 110px;">
+                  <input id="notifSmtpUserInput" type="text" placeholder="SMTP Kullanıcı Adı">
+                  <input id="notifSmtpPassInput" type="password" placeholder="SMTP Uygulama Şifresi">
+                  <input id="notifSmtpToInput" type="email" placeholder="Alıcı E-posta (to)">
+                  <button id="saveNotificationsBtn" type="button" class="primary">Kanalları Kaydet</button>
+                </div>
+                <div id="notificationsStatusStrip" class="status-bar">
+                  Bildirim kanalı ayarları yükleniyor...
+                </div>
+                <div id="notificationsHistoryList" class="scroll-list meta" style="max-height: 180px;">Henüz gönderilen bildirim yok.</div>
+              </div>
+            </div>
           </section>
         </div>
 

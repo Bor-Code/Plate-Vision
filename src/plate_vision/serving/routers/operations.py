@@ -105,6 +105,10 @@ from plate_vision.serving.schemas import (
     JobProcessRequest,
     JobProcessResponse,
     MaintenanceHistoryResponse,
+    NotificationConfigUpdateRequest,
+    NotificationDispatchResponse,
+    NotificationStatusResponse,
+    NotificationTestRequest,
     OperatorNoteCreateRequest,
     OperatorNoteRemoveResponse,
     OperatorNotesResponse,
@@ -293,6 +297,13 @@ def build_operations_router(state: ServingState) -> APIRouter:
             payload.plate_text,
             country_code=payload.country_code,
         )
+        if any(m.entry.category.value in ("blocklist", "stolen", "denylist") for m in matches):
+            cats = ", ".join(m.entry.category.value for m in matches)
+            state.notifications.dispatch_alert(
+                "watchlist_alert",
+                f"Watchlist Alert: {payload.plate_text}",
+                f"Plate {payload.plate_text} ({payload.country_code}, {cats}) matched.",
+            )
         state.metrics.record_request("/v1/watchlist/check", 200, 0.1)
         return WatchlistCheckResponse(matches=matches, matched=bool(matches))
 
@@ -750,6 +761,11 @@ def build_operations_router(state: ServingState) -> APIRouter:
                     "rule_type": al.rule_type,
                     "summary": al.summary,
                 },
+            )
+            state.notifications.dispatch_alert(
+                "anomaly_alert",
+                f"Anomaly Alert: {al.plate_text}",
+                al.summary,
             )
         state.metrics.record_request("/v1/alerts/evaluate", 200, 0.1)
         return AnomalyEvaluateResponse(alerts=alerts, count=len(alerts))
@@ -1247,6 +1263,49 @@ def build_operations_router(state: ServingState) -> APIRouter:
         snap = await _resolve_worker().set_enabled(payload.enabled)
         state.metrics.record_request("/v1/admin/worker/toggle", 200, 0.1)
         return snap
+
+    @router.get("/v1/admin/notifications/status", response_model=NotificationStatusResponse)
+    async def admin_notifications_status(limit: int = 30) -> NotificationStatusResponse:
+        deliveries = state.notifications.recent_deliveries(limit=limit)
+        state.metrics.record_request("/v1/admin/notifications/status", 200, 0.1)
+        return NotificationStatusResponse(
+            config=state.notifications.public_config(),
+            deliveries=deliveries,
+            count=len(deliveries),
+        )
+
+    @router.post("/v1/admin/notifications/config", response_model=NotificationStatusResponse)
+    async def admin_update_notifications_config(
+        payload: NotificationConfigUpdateRequest,
+    ) -> NotificationStatusResponse:
+        public_cfg = state.notifications.update_config(
+            telegram_enabled=payload.telegram_enabled,
+            telegram_bot_token=payload.telegram_bot_token,
+            telegram_chat_id=payload.telegram_chat_id,
+            email_enabled=payload.email_enabled,
+            smtp_host=payload.smtp_host,
+            smtp_port=payload.smtp_port,
+            smtp_username=payload.smtp_username,
+            smtp_password=payload.smtp_password,
+            smtp_from=payload.smtp_from,
+            smtp_to=payload.smtp_to,
+            smtp_use_tls=payload.smtp_use_tls,
+        )
+        deliveries = state.notifications.recent_deliveries(limit=30)
+        state.metrics.record_request("/v1/admin/notifications/config", 200, 0.1)
+        return NotificationStatusResponse(
+            config=public_cfg,
+            deliveries=deliveries,
+            count=len(deliveries),
+        )
+
+    @router.post("/v1/admin/notifications/test", response_model=NotificationDispatchResponse)
+    async def admin_test_notifications(
+        payload: NotificationTestRequest,
+    ) -> NotificationDispatchResponse:
+        deliveries = await run_in_threadpool(state.notifications.send_test, payload.message)
+        state.metrics.record_request("/v1/admin/notifications/test", 200, 0.1)
+        return NotificationDispatchResponse(deliveries=deliveries, sent_count=len(deliveries))
 
     return router
 

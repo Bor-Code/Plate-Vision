@@ -50,6 +50,10 @@ from plate_vision.serving.incidents import (
     IncidentSeverity,
     SecurityIncidentReport,
 )
+from plate_vision.serving.notifications import (
+    NotificationConfigPublic,
+    NotificationDeliveryRecord,
+)
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.tickets import ParkingTicketRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
@@ -1380,6 +1384,43 @@ class WorkerToggleRequest(BaseModel):
     enabled: bool
 
 
+class NotificationConfigUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    telegram_enabled: bool = False
+    telegram_bot_token: str | None = None
+    telegram_chat_id: str = ""
+    email_enabled: bool = False
+    smtp_host: str = ""
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_username: str = ""
+    smtp_password: str | None = None
+    smtp_from: str = ""
+    smtp_to: str = ""
+    smtp_use_tls: bool = True
+
+
+class NotificationTestRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    message: str = Field(default="Plate-Vision test alert", min_length=1, max_length=500)
+
+
+class NotificationStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    config: NotificationConfigPublic
+    deliveries: tuple[NotificationDeliveryRecord, ...]
+    count: int
+
+
+class NotificationDispatchResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    deliveries: tuple[NotificationDeliveryRecord, ...]
+    sent_count: int
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1466,6 +1507,10 @@ __all__ = [
     "JourneyQueryRequest",
     "LezInspectRequest",
     "MaintenanceHistoryResponse",
+    "NotificationConfigUpdateRequest",
+    "NotificationDispatchResponse",
+    "NotificationStatusResponse",
+    "NotificationTestRequest",
     "OperatorNoteCreateRequest",
     "OperatorNoteRemoveResponse",
     "OperatorNotesResponse",
