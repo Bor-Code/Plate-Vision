@@ -7,7 +7,7 @@ from plate_vision.data.active_learning import (
     LabeledReviewRecord,
     ReviewDecisionStatus,
 )
-from plate_vision.db import DatabaseHealthStatus, MigrationStatusReport
+from plate_vision.db import DatabaseHealthStatus, MigrationStatusReport, PageMeta
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
@@ -1209,6 +1209,27 @@ class DatabaseEngineStatusResponse(BaseModel):
     migrations: MigrationStatusReport
 
 
+class PaginatedAuditQueryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    records: tuple[PredictionAuditRecord, ...]
+    meta: PageMeta
+
+
+class PaginatedTicketsQueryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    tickets: tuple[ParkingTicketRecord, ...]
+    meta: PageMeta
+
+
+class PaginatedIncidentsQueryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    incidents: tuple[SecurityIncidentReport, ...]
+    meta: PageMeta
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1298,6 +1319,9 @@ __all__ = [
     "OperatorPluginRunRequest",
     "OperatorPluginsListResponse",
     "OperatorShiftPerformanceItem",
+    "PaginatedAuditQueryResponse",
+    "PaginatedIncidentsQueryResponse",
+    "PaginatedTicketsQueryResponse",
     "ParkingGateEventRequest",
     "ParkingStatusResponse",
     "ParkingSubscriptionCreateRequest",

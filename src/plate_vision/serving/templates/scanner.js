@@ -462,6 +462,10 @@ const downloadBackupZipBtn = document.getElementById("downloadBackupZipBtn");
 const diagnosticsSummaryStrip = document.getElementById("diagnosticsSummaryStrip");
 const diagnosticsDetailsList = document.getElementById("diagnosticsDetailsList");
 const dbEngineStatusStrip = document.getElementById("dbEngineStatusStrip");
+const dbAuditPageInfo = document.getElementById("dbAuditPageInfo");
+const dbAuditPagePrevBtn = document.getElementById("dbAuditPagePrevBtn");
+const dbAuditPageNextBtn = document.getElementById("dbAuditPageNextBtn");
+let dbAuditPageCursor = 1;
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -2772,8 +2776,47 @@ clearCacheBtn.addEventListener("click", async () => {
 searchAuditBtn.addEventListener("click", searchAuditScans);
 clearAuditSearchBtn.addEventListener("click", () => {
   auditSearchPlate.value = "";
+  dbAuditPageCursor = 1;
   loadRecentAudit();
 });
+
+async function loadPaginatedAuditPage(pageNum) {
+  if (!isAdminUser()) return;
+  const targetPage = Math.max(1, Number(pageNum || 1));
+  const needle = (auditSearchPlate ? auditSearchPlate.value : "").trim();
+  const params = new URLSearchParams({
+    plate: needle,
+    page: String(targetPage),
+    page_size: "10",
+  });
+  try {
+    const resp = await fetch(`/v1/admin/db/query/audit?${params.toString()}`, {
+      headers: getApiHeaders(),
+    });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const meta = data.meta || {};
+    dbAuditPageCursor = Number(meta.page || 1);
+    if (dbAuditPageInfo) {
+      dbAuditPageInfo.textContent =
+        `Sayfa ${dbAuditPageCursor} / ${Math.max(1, Number(meta.total_pages || 1))} (Toplam: ${Number(meta.total_items || 0)})`;
+    }
+    if (dbAuditPagePrevBtn) dbAuditPagePrevBtn.disabled = !meta.has_prev;
+    if (dbAuditPageNextBtn) dbAuditPageNextBtn.disabled = !meta.has_next;
+    renderAuditRecords((data.records || []).slice().reverse());
+  } catch (_err) {}
+}
+
+if (dbAuditPagePrevBtn) {
+  dbAuditPagePrevBtn.addEventListener("click", () => {
+    loadPaginatedAuditPage(Math.max(1, dbAuditPageCursor - 1));
+  });
+}
+if (dbAuditPageNextBtn) {
+  dbAuditPageNextBtn.addEventListener("click", () => {
+    loadPaginatedAuditPage(dbAuditPageCursor + 1);
+  });
+}
 
 function renderOccupancyDonutSvg(occ, cap) {
   if (!parkingOccupancyDonut) return;

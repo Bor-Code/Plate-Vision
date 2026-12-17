@@ -10,7 +10,13 @@ from starlette.concurrency import run_in_threadpool
 from plate_vision import __version__
 from plate_vision.data.active_learning import LabeledReviewRecord
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
-from plate_vision.db import MigrationRunner, MigrationStatusReport
+from plate_vision.db import (
+    MigrationRunner,
+    MigrationStatusReport,
+    query_audit_sql,
+    query_incidents_sql,
+    query_tickets_sql,
+)
 from plate_vision.evaluation.monitoring import DriftReport
 from plate_vision.evaluation.shadow import ShadowEvaluationSummary
 from plate_vision.pipeline.fast_alpr_backend import (
@@ -43,7 +49,7 @@ from plate_vision.serving.backup import (
     build_sqlite_backup_zip_bytes,
     collect_system_diagnostics,
 )
-from plate_vision.serving.incidents import IncidentStatus, SecurityIncidentReport
+from plate_vision.serving.incidents import IncidentSeverity, IncidentStatus, SecurityIncidentReport
 from plate_vision.serving.metrics import MetricsSnapshot
 from plate_vision.serving.schemas import (
     ActiveLearningClearResponse,
@@ -84,6 +90,9 @@ from plate_vision.serving.schemas import (
     OperatorNotesResponse,
     OperatorPluginRunRequest,
     OperatorPluginsListResponse,
+    PaginatedAuditQueryResponse,
+    PaginatedIncidentsQueryResponse,
+    PaginatedTicketsQueryResponse,
     PlateFormatValidateRequest,
     PlateFormatValidateResponse,
     PluginConfigUpdateRequest,
@@ -107,6 +116,7 @@ from plate_vision.serving.schemas import (
 )
 from plate_vision.serving.security import resolve_safe_export_path
 from plate_vision.serving.state import ServingState
+from plate_vision.serving.tickets import TicketStatus
 from plate_vision.serving.webhooks import WebhookAlertEvent, WebhookDeliveryRecord
 from plate_vision.utils.exceptions import ConfigurationError, InvalidInputError, ModelLoadError
 from plate_vision.utils.storage import (
@@ -755,6 +765,65 @@ def build_operations_router(state: ServingState) -> APIRouter:
         report = runner.upgrade()
         state.metrics.record_request("/v1/admin/db/migrate", 200, 0.1)
         return report
+
+    @router.get("/v1/admin/db/query/audit", response_model=PaginatedAuditQueryResponse)
+    async def admin_query_audit_paginated(
+        plate: str = "",
+        country_code: str = "",
+        from_epoch_ms: int | None = None,
+        to_epoch_ms: int | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> PaginatedAuditQueryResponse:
+        records, meta = query_audit_sql(
+            state.storage,
+            plate_query=plate,
+            country_code=country_code,
+            from_epoch_ms=from_epoch_ms,
+            to_epoch_ms=to_epoch_ms,
+            page=page,
+            page_size=page_size,
+        )
+        state.metrics.record_request("/v1/admin/db/query/audit", 200, 0.1)
+        return PaginatedAuditQueryResponse(records=records, meta=meta)
+
+    @router.get("/v1/db/query/tickets", response_model=PaginatedTicketsQueryResponse)
+    async def query_tickets_paginated(
+        plate: str = "",
+        status: TicketStatus | None = None,
+        zone_id: str = "",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> PaginatedTicketsQueryResponse:
+        items, meta = query_tickets_sql(
+            state.tickets,
+            plate_query=plate,
+            status=status,
+            zone_id=zone_id,
+            page=page,
+            page_size=page_size,
+        )
+        state.metrics.record_request("/v1/db/query/tickets", 200, 0.1)
+        return PaginatedTicketsQueryResponse(tickets=items, meta=meta)
+
+    @router.get("/v1/db/query/incidents", response_model=PaginatedIncidentsQueryResponse)
+    async def query_incidents_paginated(
+        plate: str = "",
+        status: IncidentStatus | None = None,
+        severity: IncidentSeverity | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> PaginatedIncidentsQueryResponse:
+        items, meta = query_incidents_sql(
+            state.incidents,
+            plate_query=plate,
+            status=status,
+            severity=severity,
+            page=page,
+            page_size=page_size,
+        )
+        state.metrics.record_request("/v1/db/query/incidents", 200, 0.1)
+        return PaginatedIncidentsQueryResponse(incidents=items, meta=meta)
 
     @router.get("/v1/plugins", response_model=PluginListResponse)
     async def list_registered_plugins() -> PluginListResponse:

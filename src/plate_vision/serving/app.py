@@ -12,7 +12,11 @@ from plate_vision import __version__
 from plate_vision.config.schema import ServingConfig
 from plate_vision.data.active_learning import ActiveLearningQueue
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
-from plate_vision.db import DatabaseEngine, MigrationRunner
+from plate_vision.db import (
+    DatabaseEngine,
+    MigrationRunner,
+    ensure_query_indexes,
+)
 from plate_vision.evaluation.monitoring import DriftDetector
 from plate_vision.evaluation.shadow import ShadowPipelineRunner
 from plate_vision.pipeline.fast_alpr_backend import FastAlprPipeline as FastAlprPipeline
@@ -607,6 +611,10 @@ def create_app(
         injected_pipeline=pipeline,
     )
     db_migrations.upgrade()
+    ensure_query_indexes(
+        domain_db_path=active_config.domain_sqlite_path,
+        audit_db_path=active_config.audit_sqlite_path,
+    )
     loyalty_plugin = state.plugins.get_plugin_instance("loyalty_vip")
     if isinstance(loyalty_plugin, LoyaltyVipPlugin):
         loyalty_plugin.bind_parking(state.parking)
