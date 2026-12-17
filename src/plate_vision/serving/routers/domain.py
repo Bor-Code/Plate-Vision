@@ -1,11 +1,12 @@
 import time
 from urllib.parse import unquote
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
 from plate_vision.data.profiles import get_country_profile
+from plate_vision.db import ParkingSite, SiteRegistryManager, SiteSummaryReport
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.serving.gate_bridge import GateBridgeConfig, GateRelayDispatchRecord
 from plate_vision.serving.schemas import (
@@ -52,6 +53,9 @@ from plate_vision.serving.schemas import (
     ShiftOpenRequest,
     ShiftPerformanceResponse,
     ShiftsListResponse,
+    SiteCreateRequest,
+    SiteDeleteResponse,
+    SitesListResponse,
     TicketCheckoutRequest,
     TicketCheckoutResponse,
     TollAccountRegisterRequest,
@@ -105,14 +109,23 @@ from plate_vision.video.toll import TollAccount, TollCollectionSummary, TollTran
 from plate_vision.video.valet import ValetStatus, ValetTicket
 
 
+def _resolve_sites(state: ServingState) -> SiteRegistryManager:
+    if state.sites is not None:
+        return state.sites
+    return SiteRegistryManager(state.db_engine)
+
+
 def build_domain_router(state: ServingState) -> APIRouter:
     router = APIRouter()
 
     @router.post("/v1/parking/entry", response_model=GateAccessDecision)
     async def parking_entry(
         payload: ParkingGateEventRequest,
+        request: Request,
     ) -> GateAccessDecision:
         start = time.perf_counter()
+        site_mgr = _resolve_sites(state)
+        site_id = site_mgr.resolve_site_id(request.headers.get("x-site-id"))
         decision = state.parking.record_entry(
             payload.plate_text,
             country_code=payload.country_code,
@@ -120,6 +133,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             zone_id=payload.zone_id,
         )
         if decision.open_barrier and decision.session is not None:
+            site_mgr.record_activity(
+                site_id=site_id,
+                event_type="entry",
+                plate_text=decision.session.plate_text,
+                amount=0.0,
+                created_epoch_ms=decision.session.entry_timestamp_ms,
+            )
             state.tickets.issue_ticket(
                 plate_text=decision.session.plate_text,
                 country_code=decision.session.country_code,
@@ -142,12 +162,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             event_type="parking_entry",
             plate_text=decision.session.plate_text if decision.session else payload.plate_text,
             country_code=payload.country_code,
-            summary=f"Parking entry ({decision.reason}): {payload.plate_text}",
+            summary=f"[{site_id}] Parking entry ({decision.reason}): {payload.plate_text}",
             severity="ok" if decision.open_barrier else "warn",
         )
         state.plugins.dispatch(
             "parking_entry",
             {
+                "site_id": site_id,
                 "plate_text": decision.session.plate_text
                 if decision.session
                 else payload.plate_text,
@@ -165,13 +186,24 @@ def build_domain_router(state: ServingState) -> APIRouter:
     @router.post("/v1/parking/exit", response_model=GateAccessDecision)
     async def parking_exit(
         payload: ParkingGateEventRequest,
+        request: Request,
     ) -> GateAccessDecision:
         start = time.perf_counter()
+        site_mgr = _resolve_sites(state)
+        site_id = site_mgr.resolve_site_id(request.headers.get("x-site-id"))
         decision = state.parking.record_exit(
             payload.plate_text,
             country_code=payload.country_code,
             timestamp_ms=payload.timestamp_ms,
         )
+        if decision.open_barrier and decision.session is not None:
+            site_mgr.record_activity(
+                site_id=site_id,
+                event_type="exit",
+                plate_text=decision.session.plate_text,
+                amount=float(decision.session.fee_amount),
+                created_epoch_ms=decision.session.exit_timestamp_ms,
+            )
         state.gate_bridge.dispatch_decision(
             decision,
             direction="exit",
@@ -181,12 +213,13 @@ def build_domain_router(state: ServingState) -> APIRouter:
             event_type="parking_exit",
             plate_text=decision.session.plate_text if decision.session else payload.plate_text,
             country_code=payload.country_code,
-            summary=f"Parking exit ({decision.reason}): {payload.plate_text}",
+            summary=f"[{site_id}] Parking exit ({decision.reason}): {payload.plate_text}",
             severity="ok" if decision.open_barrier else "warn",
         )
         state.plugins.dispatch(
             "parking_exit",
             {
+                "site_id": site_id,
                 "plate_text": decision.session.plate_text
                 if decision.session
                 else payload.plate_text,
@@ -1136,6 +1169,37 @@ def build_domain_router(state: ServingState) -> APIRouter:
         rec = state.valet.mark_delivered(valet_id)
         state.metrics.record_request("/v1/valet/{valet_id}/deliver", 200, 0.1)
         return rec
+
+    @router.get("/v1/sites", response_model=SitesListResponse)
+    async def list_parking_sites() -> SitesListResponse:
+        sites = _resolve_sites(state).list_sites()
+        state.metrics.record_request("/v1/sites", 200, 0.1)
+        return SitesListResponse(sites=sites, count=len(sites))
+
+    @router.post("/v1/sites", response_model=ParkingSite)
+    async def create_parking_site(payload: SiteCreateRequest) -> ParkingSite:
+        site = _resolve_sites(state).create_site(
+            site_id=payload.site_id,
+            name=payload.name,
+            address=payload.address,
+            capacity=payload.capacity,
+            timezone=payload.timezone,
+            currency=payload.currency,
+        )
+        state.metrics.record_request("/v1/sites", 200, 0.1)
+        return site
+
+    @router.delete("/v1/sites/{site_id}", response_model=SiteDeleteResponse)
+    async def delete_parking_site(site_id: str) -> SiteDeleteResponse:
+        deleted = _resolve_sites(state).delete_site(site_id)
+        state.metrics.record_request("/v1/sites/{site_id}", 200, 0.1)
+        return SiteDeleteResponse(site_id=site_id, deleted=deleted)
+
+    @router.get("/v1/sites/{site_id}/summary", response_model=SiteSummaryReport)
+    async def parking_site_summary(site_id: str) -> SiteSummaryReport:
+        summary = _resolve_sites(state).get_site_summary(site_id)
+        state.metrics.record_request("/v1/sites/{site_id}/summary", 200, 0.1)
+        return summary
 
     return router
 

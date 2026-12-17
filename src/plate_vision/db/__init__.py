@@ -20,9 +20,17 @@ from plate_vision.db.query import (
     query_incidents_sql,
     query_tickets_sql,
 )
+from plate_vision.db.sites import (
+    DEFAULT_SITE_ID,
+    ParkingSite,
+    SiteActivityItem,
+    SiteRegistryManager,
+    SiteSummaryReport,
+)
 
 __all__ = [
     "DEFAULT_MIGRATIONS",
+    "DEFAULT_SITE_ID",
     "AppliedMigration",
     "DatabaseDialect",
     "DatabaseEngine",
@@ -31,7 +39,11 @@ __all__ = [
     "MigrationStatusReport",
     "MigrationStep",
     "PageMeta",
+    "ParkingSite",
     "ParsedDatabaseUrl",
+    "SiteActivityItem",
+    "SiteRegistryManager",
+    "SiteSummaryReport",
     "ensure_query_indexes",
     "paginate_items",
     "parse_database_url",

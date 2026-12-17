@@ -7,7 +7,7 @@ from plate_vision.data.active_learning import (
     LabeledReviewRecord,
     ReviewDecisionStatus,
 )
-from plate_vision.db import DatabaseHealthStatus, MigrationStatusReport, PageMeta
+from plate_vision.db import DatabaseHealthStatus, MigrationStatusReport, PageMeta, ParkingSite
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
@@ -1261,6 +1261,31 @@ class ReservationCancelResponse(BaseModel):
     cancelled: bool
 
 
+class SiteCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    site_id: str = Field(min_length=1, max_length=48)
+    name: str = Field(min_length=1, max_length=120)
+    address: str = Field(default="", max_length=200)
+    capacity: int = Field(default=100, ge=1)
+    timezone: str = Field(default="Europe/Istanbul", min_length=1, max_length=64)
+    currency: str = Field(default="TRY", min_length=3, max_length=8)
+
+
+class SitesListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    sites: tuple[ParkingSite, ...]
+    count: int
+
+
+class SiteDeleteResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    site_id: str
+    deleted: bool
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1381,6 +1406,9 @@ __all__ = [
     "ShiftPerformanceResponse",
     "ShiftsListResponse",
     "SinglePredictRequest",
+    "SiteCreateRequest",
+    "SiteDeleteResponse",
+    "SitesListResponse",
     "StructuredErrorResponse",
     "TicketCheckoutRequest",
     "TicketCheckoutResponse",
