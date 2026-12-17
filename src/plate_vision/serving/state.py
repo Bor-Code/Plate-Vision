@@ -43,6 +43,7 @@ from plate_vision.serving.events import RealtimeEventHub
 from plate_vision.serving.gate_bridge import GateHardwareBridge
 from plate_vision.serving.incidents import IncidentManager
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
+from plate_vision.serving.notifications import AlertNotificationDispatcher
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
 from plate_vision.serving.shifts import ShiftManager
@@ -257,6 +258,7 @@ class ServingState:
     sites: SiteRegistryManager | None = None
     job_queue: JobQueueManager | None = None
     worker: Any = None
+    notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
@@ -373,6 +375,15 @@ class ServingState:
                     "route": route,
                 },
             )
+            if any(
+                match.entry.category.value in ("blocklist", "stolen", "denylist")
+                for match in matches
+            ):
+                self.notifications.dispatch_alert(
+                    "watchlist_alert",
+                    f"Watchlist Alert: {plate.plate_text}",
+                    f"Plate {plate.plate_text} ({cats}) detected on {route}",
+                )
             if self.webhook_dispatcher is None:
                 continue
             event = WebhookAlertEvent(

@@ -474,6 +474,17 @@ const addAnomRuleBtn = document.getElementById("addAnomRuleBtn");
 const evalAnomRulesBtn = document.getElementById("evalAnomRulesBtn");
 const anomRulesList = document.getElementById("anomRulesList");
 const anomAlertsList = document.getElementById("anomAlertsList");
+const notifTelegramTokenInput = document.getElementById("notifTelegramTokenInput");
+const notifTelegramChatInput = document.getElementById("notifTelegramChatInput");
+const notifSmtpHostInput = document.getElementById("notifSmtpHostInput");
+const notifSmtpPortInput = document.getElementById("notifSmtpPortInput");
+const notifSmtpUserInput = document.getElementById("notifSmtpUserInput");
+const notifSmtpPassInput = document.getElementById("notifSmtpPassInput");
+const notifSmtpToInput = document.getElementById("notifSmtpToInput");
+const saveNotificationsBtn = document.getElementById("saveNotificationsBtn");
+const testNotificationsBtn = document.getElementById("testNotificationsBtn");
+const notificationsStatusStrip = document.getElementById("notificationsStatusStrip");
+const notificationsHistoryList = document.getElementById("notificationsHistoryList");
 const ledDisplayPanel = document.getElementById("ledDisplayPanel");
 const ledBoardLine1 = document.getElementById("ledBoardLine1");
 const ledBoardLine2 = document.getElementById("ledBoardLine2");
@@ -703,6 +714,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadWebhookDeliveries();
       loadTamperAlerts();
       loadAnomalyRules();
+      loadNotificationChannels();
     } else if (targetView === "modelHealthView") {
       loadShadowPanel();
     } else if (targetView === "activeLearningView") {
@@ -6005,6 +6017,85 @@ if (evalAnomRulesBtn) {
       ? '<div class="meta">Anomali tespit edilmedi.</div>'
       : alerts.map((a) => `<div class="audit-item"><strong>${escapeHtml(a.plate_text)}</strong><span>${escapeHtml(a.summary)}</span></div>`).join("");
     if (alerts.length > 0) showToast("Anomali Tespiti", `${alerts.length} uyarı üretildi`, "warn");
+  });
+}
+
+async function loadNotificationChannels() {
+  if (!isAdminUser() || !notificationsStatusStrip) return;
+  try {
+    const resp = await fetch("/v1/admin/notifications/status?limit=25", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const c = data.config || {};
+    if (notifTelegramChatInput && c.telegram_chat_id) notifTelegramChatInput.value = c.telegram_chat_id;
+    if (notifSmtpHostInput && c.smtp_host) notifSmtpHostInput.value = c.smtp_host;
+    if (notifSmtpPortInput && c.smtp_port) notifSmtpPortInput.value = String(c.smtp_port);
+    if (notifSmtpUserInput && c.smtp_username) notifSmtpUserInput.value = c.smtp_username;
+    if (notifSmtpToInput && c.smtp_to) notifSmtpToInput.value = c.smtp_to;
+    notificationsStatusStrip.textContent =
+      `Telegram: ${c.telegram_enabled ? "Aktif" : "Pasif"} (Token: ${c.has_telegram_token ? "Kayıtlı" : "Yok"}) · `
+      + `SMTP E-posta: ${c.email_enabled ? "Aktif" : "Pasif"} (${c.smtp_to || "-"})`;
+    if (notificationsHistoryList) {
+      const list = data.deliveries || [];
+      notificationsHistoryList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz gönderilen bildirim yok.</div>'
+        : list.map((d) => (
+          `<div class="audit-item">`
+          + `<span><strong>[${escapeHtml(d.channel)}] ${escapeHtml(d.title)}</strong> &middot; ${escapeHtml(d.detail)}</span>`
+          + `<span class="badge">${d.success ? "İletildi" : "Hata"}</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (saveNotificationsBtn) {
+  saveNotificationsBtn.addEventListener("click", async () => {
+    const tgToken = (notifTelegramTokenInput ? notifTelegramTokenInput.value : "").trim();
+    const tgChat = (notifTelegramChatInput ? notifTelegramChatInput.value : "").trim();
+    const smtpHost = (notifSmtpHostInput ? notifSmtpHostInput.value : "").trim();
+    const smtpPort = Number(notifSmtpPortInput ? notifSmtpPortInput.value : 587) || 587;
+    const smtpUser = (notifSmtpUserInput ? notifSmtpUserInput.value : "").trim();
+    const smtpPass = (notifSmtpPassInput ? notifSmtpPassInput.value : "").trim();
+    const smtpTo = (notifSmtpToInput ? notifSmtpToInput.value : "").trim();
+    const resp = await fetch("/v1/admin/notifications/config", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        telegram_enabled: Boolean(tgChat && (tgToken || true)),
+        telegram_bot_token: tgToken || null,
+        telegram_chat_id: tgChat,
+        email_enabled: Boolean(smtpHost && smtpTo),
+        smtp_host: smtpHost,
+        smtp_port: smtpPort,
+        smtp_username: smtpUser,
+        smtp_password: smtpPass || null,
+        smtp_from: smtpUser,
+        smtp_to: smtpTo,
+        smtp_use_tls: true,
+      }),
+    });
+    if (resp.ok) {
+      if (notifTelegramTokenInput) notifTelegramTokenInput.value = "";
+      if (notifSmtpPassInput) notifSmtpPassInput.value = "";
+      showToast("Bildirim Kanalları", "Telegram & SMTP ayarları kaydedildi", "ok");
+      await loadNotificationChannels();
+    }
+  });
+}
+
+if (testNotificationsBtn) {
+  testNotificationsBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/notifications/test", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ message: "Plate-Vision panelinden test uyarısı" }),
+    });
+    if (resp.ok) {
+      const d = await resp.json();
+      showToast("Test Bildirimi", `${d.sent_count || 0} kanal üzerinden denendi`, "ok");
+      await loadNotificationChannels();
+    }
   });
 }
 
