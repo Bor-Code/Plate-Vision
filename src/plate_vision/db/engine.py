@@ -1,16 +1,72 @@
+from __future__ import annotations
+
+import importlib
 import importlib.util
 import sqlite3
 import threading
-from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.utils.exceptions import ConfigurationError
 
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator, Sequence
+
 DatabaseDialect = Literal["sqlite", "postgresql"]
+
+
+class DatabaseCursorProtocol(Protocol):
+    @property
+    def lastrowid(self) -> int | None: ...
+
+    def fetchone(self) -> Any: ...
+
+    def fetchall(self) -> Any: ...
+
+
+class DatabaseConnectionWrapper:
+    """Thin DB-API 2.0 connection adapter normalizing execute() across sqlite3 and psycopg."""
+
+    def __init__(self, raw_conn: Any) -> None:
+        self._raw = raw_conn
+
+    def execute(self, sql: str, params: Sequence[Any] = ()) -> DatabaseCursorProtocol:
+        params_tuple = tuple(params)
+        direct_exec = getattr(self._raw, "execute", None)
+        if callable(direct_exec):
+            return direct_exec(sql, params_tuple)  # type: ignore[no-any-return]
+        cursor = self._raw.cursor()
+        cursor.execute(sql, params_tuple)
+        return cursor  # type: ignore[no-any-return]
+
+    def commit(self) -> None:
+        self._raw.commit()
+
+    def rollback(self) -> None:
+        self._raw.rollback()
+
+    def close(self) -> None:
+        self._raw.close()
+
+
+def redact_database_url(url: str) -> str:
+    """Mask password credentials inside database connection URLs for logs and health checks."""
+    raw = url.strip()
+    if "://" not in raw:
+        return raw
+    parts = urlsplit(raw)
+    if parts.password is None:
+        return raw
+    user_part = parts.username or ""
+    host_part = parts.hostname or ""
+    port_part = f":{parts.port}" if parts.port is not None else ""
+    auth_prefix = f"{user_part}:***@" if user_part else "***@"
+    netloc = f"{auth_prefix}{host_part}{port_part}"
+    return parts._replace(netloc=netloc).geturl()
 
 
 class ParsedDatabaseUrl(BaseModel):
@@ -80,9 +136,16 @@ def parse_database_url(url: str | None) -> ParsedDatabaseUrl:
 class DatabaseEngine:
     """Unified database connection engine supporting SQLite WAL pooling and PostgreSQL DSNs."""
 
-    def __init__(self, database_url: str | None = None, *, pool_size: int = 4) -> None:
+    def __init__(
+        self,
+        database_url: str | None = None,
+        *,
+        pool_size: int = 4,
+        pg_connect_factory: Callable[[str], Any] | None = None,
+    ) -> None:
         self.parsed = parse_database_url(database_url)
         self.pool_size = max(1, int(pool_size))
+        self._pg_connect_factory = pg_connect_factory
         self._lock = threading.RLock()
         self._closed = False
         self._total_queries = 0
@@ -90,12 +153,15 @@ class DatabaseEngine:
         self._shared_memory_conn: sqlite3.Connection | None = None
 
         if self.parsed.dialect == "postgresql":
-            if importlib.util.find_spec("psycopg") is None:
-                raise ConfigurationError(
-                    "PostgreSQL driver 'psycopg' is not installed; install 'psycopg[binary]' "
-                    "or use a 'sqlite:///...' database URL.",
-                    details={"dialect": "postgresql"},
-                )
+            if self._pg_connect_factory is None:
+                if importlib.util.find_spec("psycopg") is None:
+                    raise ConfigurationError(
+                        "PostgreSQL driver 'psycopg' is not installed; install 'psycopg[binary]' "
+                        "or use a 'sqlite:///...' database URL.",
+                        details={"dialect": "postgresql"},
+                    )
+                psycopg_mod = importlib.import_module("psycopg")
+                self._pg_connect_factory = psycopg_mod.connect
         elif self.parsed.is_memory:
             self._shared_memory_conn = self._open_sqlite_connection(":memory:")
 
@@ -115,20 +181,39 @@ class DatabaseEngine:
             return sql.replace("?", "%s")
         return sql
 
+    def adapt_ddl(self, sql: str) -> str:
+        if self.parsed.dialect == "postgresql":
+            adapted = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
+            adapted = adapted.replace(" REAL ", " DOUBLE PRECISION ")
+            return self.adapt_sql(adapted)
+        return sql
+
     @contextmanager
-    def connection(self) -> Iterator[sqlite3.Connection]:
+    def connection(self) -> Iterator[DatabaseConnectionWrapper]:
         if self._closed:
             raise ConfigurationError("DatabaseEngine is already closed.")
-        if self.parsed.dialect != "sqlite":
-            raise ConfigurationError(
-                "Direct sqlite3 connection requested on non-sqlite DatabaseEngine.",
-                details={"dialect": self.parsed.dialect},
-            )
+        if self.parsed.dialect == "postgresql":
+            if self._pg_connect_factory is None:
+                raise ConfigurationError(
+                    "PostgreSQL connection factory is not configured.",
+                    details={"dialect": self.parsed.dialect},
+                )
+            pg_conn = self._pg_connect_factory(self.parsed.raw_url)
+            wrapped_pg = DatabaseConnectionWrapper(pg_conn)
+            with self._lock:
+                self._active_connections += 1
+            try:
+                yield wrapped_pg
+            finally:
+                wrapped_pg.close()
+                with self._lock:
+                    self._active_connections = max(0, self._active_connections - 1)
+            return
         if self._shared_memory_conn is not None:
             with self._lock:
                 self._active_connections += 1
                 try:
-                    yield self._shared_memory_conn
+                    yield DatabaseConnectionWrapper(self._shared_memory_conn)
                 finally:
                     self._active_connections = max(0, self._active_connections - 1)
             return
@@ -136,17 +221,18 @@ class DatabaseEngine:
         assert self.parsed.sqlite_path is not None
         self.parsed.sqlite_path.parent.mkdir(parents=True, exist_ok=True)
         conn = self._open_sqlite_connection(str(self.parsed.sqlite_path))
+        wrapped = DatabaseConnectionWrapper(conn)
         with self._lock:
             self._active_connections += 1
         try:
-            yield conn
+            yield wrapped
         finally:
-            conn.close()
+            wrapped.close()
             with self._lock:
                 self._active_connections = max(0, self._active_connections - 1)
 
     @contextmanager
-    def transaction(self) -> Iterator[sqlite3.Connection]:
+    def transaction(self) -> Iterator[DatabaseConnectionWrapper]:
         with self.connection() as conn:
             try:
                 yield conn
@@ -179,6 +265,21 @@ class DatabaseEngine:
             return [tuple(r) for r in rows]
 
     def health_check(self) -> DatabaseHealthStatus:
+        if self.parsed.dialect == "postgresql":
+            with self.connection() as conn:
+                check_row = conn.execute("SELECT 1;").fetchone()
+                ok = bool(check_row and int(check_row[0]) == 1)
+            with self._lock:
+                return DatabaseHealthStatus(
+                    dialect="postgresql",
+                    path_display=redact_database_url(self.parsed.raw_url),
+                    wal_mode="postgresql-wal",
+                    integrity_ok=ok,
+                    foreign_keys=True,
+                    active_connections=self._active_connections,
+                    total_queries=self._total_queries,
+                )
+
         with self.connection() as conn:
             mode_row = conn.execute("PRAGMA journal_mode;").fetchone()
             fk_row = conn.execute("PRAGMA foreign_keys;").fetchone()
@@ -186,9 +287,7 @@ class DatabaseEngine:
             wal_mode = str(mode_row[0]).lower() if mode_row else "unknown"
             fk_on = bool(int(fk_row[0])) if fk_row else False
             ok = bool(check_row and str(check_row[0]).lower() == "ok")
-        path_display = (
-            ":memory:" if self.parsed.is_memory else str(self.parsed.sqlite_path or "postgresql")
-        )
+        path_display = ":memory:" if self.parsed.is_memory else str(self.parsed.sqlite_path)
         with self._lock:
             return DatabaseHealthStatus(
                 dialect=self.parsed.dialect,
@@ -209,9 +308,12 @@ class DatabaseEngine:
 
 
 __all__ = [
+    "DatabaseConnectionWrapper",
+    "DatabaseCursorProtocol",
     "DatabaseDialect",
     "DatabaseEngine",
     "DatabaseHealthStatus",
     "ParsedDatabaseUrl",
     "parse_database_url",
+    "redact_database_url",
 ]

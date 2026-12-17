@@ -1,9 +1,12 @@
 from plate_vision.db.engine import (
+    DatabaseConnectionWrapper,
+    DatabaseCursorProtocol,
     DatabaseDialect,
     DatabaseEngine,
     DatabaseHealthStatus,
     ParsedDatabaseUrl,
     parse_database_url,
+    redact_database_url,
 )
 from plate_vision.db.jobs import (
     BackgroundJobRecord,
@@ -32,6 +35,7 @@ from plate_vision.db.sites import (
     SiteActivityItem,
     SiteRegistryManager,
     SiteSummaryReport,
+    TenantWatchlistEntry,
 )
 
 __all__ = [
@@ -39,6 +43,8 @@ __all__ = [
     "DEFAULT_SITE_ID",
     "AppliedMigration",
     "BackgroundJobRecord",
+    "DatabaseConnectionWrapper",
+    "DatabaseCursorProtocol",
     "DatabaseDialect",
     "DatabaseEngine",
     "DatabaseHealthStatus",
@@ -54,10 +60,12 @@ __all__ = [
     "SiteActivityItem",
     "SiteRegistryManager",
     "SiteSummaryReport",
+    "TenantWatchlistEntry",
     "ensure_query_indexes",
     "paginate_items",
     "parse_database_url",
     "query_audit_sql",
     "query_incidents_sql",
     "query_tickets_sql",
+    "redact_database_url",
 ]

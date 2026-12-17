@@ -60,23 +60,27 @@ class JobQueueManager:
     def _ensure_schema(self) -> None:
         with self._lock, self.engine.connection() as conn:
             conn.execute(
-                "CREATE TABLE IF NOT EXISTS background_jobs ("
-                "job_id TEXT PRIMARY KEY, "
-                "job_type TEXT NOT NULL, "
-                "payload_json TEXT NOT NULL, "
-                "status TEXT NOT NULL, "
-                "attempts INTEGER NOT NULL, "
-                "max_attempts INTEGER NOT NULL, "
-                "next_run_epoch_ms INTEGER NOT NULL, "
-                "last_error TEXT NOT NULL, "
-                "result_summary TEXT NOT NULL, "
-                "created_epoch_ms INTEGER NOT NULL, "
-                "updated_epoch_ms INTEGER NOT NULL"
-                ");"
+                self.engine.adapt_ddl(
+                    "CREATE TABLE IF NOT EXISTS background_jobs ("
+                    "job_id TEXT PRIMARY KEY, "
+                    "job_type TEXT NOT NULL, "
+                    "payload_json TEXT NOT NULL, "
+                    "status TEXT NOT NULL, "
+                    "attempts INTEGER NOT NULL, "
+                    "max_attempts INTEGER NOT NULL, "
+                    "next_run_epoch_ms INTEGER NOT NULL, "
+                    "last_error TEXT NOT NULL, "
+                    "result_summary TEXT NOT NULL, "
+                    "created_epoch_ms INTEGER NOT NULL, "
+                    "updated_epoch_ms INTEGER NOT NULL"
+                    ");"
+                )
             )
             conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_jobs_status_next_run "
-                "ON background_jobs (status, next_run_epoch_ms ASC);"
+                self.engine.adapt_ddl(
+                    "CREATE INDEX IF NOT EXISTS idx_jobs_status_next_run "
+                    "ON background_jobs (status, next_run_epoch_ms ASC);"
+                )
             )
             conn.commit()
 
@@ -147,10 +151,13 @@ class JobQueueManager:
         )
         with self._lock, self.engine.connection() as conn:
             conn.execute(
-                "INSERT INTO background_jobs ("
-                "job_id, job_type, payload_json, status, attempts, max_attempts, "
-                "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, updated_epoch_ms"
-                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                self.engine.adapt_sql(
+                    "INSERT INTO background_jobs ("
+                    "job_id, job_type, payload_json, status, attempts, max_attempts, "
+                    "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
+                    "updated_epoch_ms"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);"
+                ),
                 (
                     record.job_id,
                     record.job_type,
@@ -172,9 +179,11 @@ class JobQueueManager:
         clean_id = job_id.strip()
         with self.engine.connection() as conn:
             row = conn.execute(
-                "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
-                "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, updated_epoch_ms "
-                "FROM background_jobs WHERE job_id = ?;",
+                self.engine.adapt_sql(
+                    "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
+                    "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
+                    "updated_epoch_ms FROM background_jobs WHERE job_id = ?;"
+                ),
                 (clean_id,),
             ).fetchone()
         if row is None:
@@ -191,18 +200,22 @@ class JobQueueManager:
         with self.engine.connection() as conn:
             if status is not None:
                 rows = conn.execute(
-                    "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
-                    "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
-                    "updated_epoch_ms FROM background_jobs WHERE status = ? "
-                    "ORDER BY created_epoch_ms DESC, rowid DESC LIMIT ?;",
+                    self.engine.adapt_sql(
+                        "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
+                        "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
+                        "updated_epoch_ms FROM background_jobs WHERE status = ? "
+                        "ORDER BY created_epoch_ms DESC, job_id DESC LIMIT ?;"
+                    ),
                     (status, clamped),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
-                    "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
-                    "updated_epoch_ms FROM background_jobs "
-                    "ORDER BY created_epoch_ms DESC, rowid DESC LIMIT ?;",
+                    self.engine.adapt_sql(
+                        "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
+                        "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
+                        "updated_epoch_ms FROM background_jobs "
+                        "ORDER BY created_epoch_ms DESC, job_id DESC LIMIT ?;"
+                    ),
                     (clamped,),
                 ).fetchall()
         return tuple(self._row_to_record(tuple(row)) for row in rows)
@@ -243,15 +256,17 @@ class JobQueueManager:
         now_ms = int(time.time() * 1000) if now_epoch_ms is None else now_epoch_ms
         with self._lock, self.engine.connection() as conn:
             exists = conn.execute(
-                "SELECT job_id FROM background_jobs WHERE job_id = ?;",
+                self.engine.adapt_sql("SELECT job_id FROM background_jobs WHERE job_id = ?;"),
                 (clean_id,),
             ).fetchone()
             if exists is None:
                 raise InvalidInputError(f"Unknown job: {clean_id}", details={"job_id": clean_id})
             conn.execute(
-                "UPDATE background_jobs "
-                "SET status = 'pending', attempts = 0, next_run_epoch_ms = ?, "
-                "last_error = '', updated_epoch_ms = ? WHERE job_id = ?;",
+                self.engine.adapt_sql(
+                    "UPDATE background_jobs "
+                    "SET status = 'pending', attempts = 0, next_run_epoch_ms = ?, "
+                    "last_error = '', updated_epoch_ms = ? WHERE job_id = ?;"
+                ),
                 (now_ms, now_ms, clean_id),
             )
             conn.commit()
@@ -271,11 +286,13 @@ class JobQueueManager:
         with self._lock:
             with self.engine.connection() as conn:
                 due_rows = conn.execute(
-                    "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
-                    "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
-                    "updated_epoch_ms FROM background_jobs "
-                    "WHERE status IN ('pending', 'failed') AND next_run_epoch_ms <= ? "
-                    "ORDER BY next_run_epoch_ms ASC, created_epoch_ms ASC LIMIT ?;",
+                    self.engine.adapt_sql(
+                        "SELECT job_id, job_type, payload_json, status, attempts, max_attempts, "
+                        "next_run_epoch_ms, last_error, result_summary, created_epoch_ms, "
+                        "updated_epoch_ms FROM background_jobs "
+                        "WHERE status IN ('pending', 'failed') AND next_run_epoch_ms <= ? "
+                        "ORDER BY next_run_epoch_ms ASC, created_epoch_ms ASC LIMIT ?;"
+                    ),
                     (now_ms, clamped_limit),
                 ).fetchall()
 
@@ -284,9 +301,11 @@ class JobQueueManager:
                 next_attempt = job.attempts + 1
                 with self.engine.connection() as conn:
                     conn.execute(
-                        "UPDATE background_jobs "
-                        "SET status = 'running', attempts = ?, updated_epoch_ms = ? "
-                        "WHERE job_id = ?;",
+                        self.engine.adapt_sql(
+                            "UPDATE background_jobs "
+                            "SET status = 'running', attempts = ?, updated_epoch_ms = ? "
+                            "WHERE job_id = ?;"
+                        ),
                         (next_attempt, now_ms, job.job_id),
                     )
                     conn.commit()
@@ -316,9 +335,11 @@ class JobQueueManager:
 
                 with self.engine.connection() as conn:
                     conn.execute(
-                        "UPDATE background_jobs "
-                        "SET status = ?, last_error = ?, result_summary = ?, "
-                        "next_run_epoch_ms = ?, updated_epoch_ms = ? WHERE job_id = ?;",
+                        self.engine.adapt_sql(
+                            "UPDATE background_jobs "
+                            "SET status = ?, last_error = ?, result_summary = ?, "
+                            "next_run_epoch_ms = ?, updated_epoch_ms = ? WHERE job_id = ?;"
+                        ),
                         (
                             final_status,
                             final_error,

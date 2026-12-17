@@ -6,6 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     UV_LINK_MODE=copy
 
 ARG INSTALL_ALPR=false
+ARG INSTALL_POSTGRES=false
 
 WORKDIR /build
 
@@ -13,7 +14,8 @@ COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /uvx /bin/
 COPY pyproject.toml uv.lock .python-version LICENSE ./
 COPY src/ ./src/
 
-RUN if [ "$INSTALL_ALPR" = "true" ]; then uv sync --frozen --no-dev --no-editable --extra alpr; else uv sync --frozen --no-dev --no-editable; fi
+RUN if [ "$INSTALL_ALPR" = "true" ]; then uv sync --frozen --no-dev --no-editable --extra alpr; else uv sync --frozen --no-dev --no-editable; fi && \
+    if [ "$INSTALL_POSTGRES" = "true" ]; then uv pip install --python /build/.venv/bin/python "psycopg[binary]>=3.2.0,<4.0.0"; fi
 
 
 FROM python:3.11-slim AS runtime

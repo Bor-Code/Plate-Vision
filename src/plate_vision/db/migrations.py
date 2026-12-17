@@ -133,6 +133,38 @@ DEFAULT_MIGRATIONS: tuple[MigrationStep, ...] = (
             """,
         ),
     ),
+    MigrationStep(
+        version="V004",
+        name="tenant_parking_and_watchlist",
+        sql_statements=(
+            """
+            CREATE TABLE IF NOT EXISTS tenant_parking_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                site_id TEXT NOT NULL,
+                plate_text TEXT NOT NULL,
+                country_code TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                fee_amount REAL NOT NULL,
+                created_epoch_ms INTEGER NOT NULL
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS tenant_watchlist (
+                site_id TEXT NOT NULL,
+                plate_text TEXT NOT NULL,
+                country_code TEXT NOT NULL,
+                category TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                created_epoch_ms INTEGER NOT NULL,
+                PRIMARY KEY (site_id, plate_text)
+            )
+            """,
+            """
+            CREATE INDEX IF NOT EXISTS idx_tenant_watchlist_site
+            ON tenant_watchlist (site_id, category)
+            """,
+        ),
+    ),
 )
 
 
@@ -149,14 +181,16 @@ class MigrationRunner:
 
     def _ensure_migrations_table(self) -> None:
         self.engine.execute(
-            """
-            CREATE TABLE IF NOT EXISTS schema_migrations (
-                version TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                checksum TEXT NOT NULL,
-                applied_epoch_ms INTEGER NOT NULL
+            self.engine.adapt_ddl(
+                """
+                CREATE TABLE IF NOT EXISTS schema_migrations (
+                    version TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    checksum TEXT NOT NULL,
+                    applied_epoch_ms INTEGER NOT NULL
+                )
+                """
             )
-            """
         )
 
     def _load_applied(self) -> list[AppliedMigration]:
@@ -206,7 +240,7 @@ class MigrationRunner:
             now_ms = int(time.time() * 1000)
             with self.engine.transaction() as conn:
                 for stmt in step.sql_statements:
-                    conn.execute(self.engine.adapt_sql(stmt))
+                    conn.execute(self.engine.adapt_ddl(stmt))
                 conn.execute(
                     self.engine.adapt_sql(
                         """

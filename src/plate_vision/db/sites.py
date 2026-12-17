@@ -50,6 +50,17 @@ class SiteSummaryReport(BaseModel):
     recent_events: tuple[SiteActivityItem, ...]
 
 
+class TenantWatchlistEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    site_id: str
+    plate_text: str
+    country_code: str
+    category: str
+    reason: str
+    created_epoch_ms: int
+
+
 class SiteRegistryManager:
     """Multi-site tenant registry and per-site activity store backed by DatabaseEngine."""
 
@@ -61,41 +72,68 @@ class SiteRegistryManager:
     def _ensure_schema_and_default(self) -> None:
         with self._lock, self.engine.connection() as conn:
             conn.execute(
-                "CREATE TABLE IF NOT EXISTS sites ("
-                "site_id TEXT PRIMARY KEY, "
-                "name TEXT NOT NULL, "
-                "address TEXT NOT NULL, "
-                "capacity INTEGER NOT NULL, "
-                "timezone TEXT NOT NULL, "
-                "currency TEXT NOT NULL, "
-                "active INTEGER NOT NULL, "
-                "created_epoch_ms INTEGER NOT NULL"
-                ");"
+                self.engine.adapt_ddl(
+                    "CREATE TABLE IF NOT EXISTS sites ("
+                    "site_id TEXT PRIMARY KEY, "
+                    "name TEXT NOT NULL, "
+                    "address TEXT NOT NULL, "
+                    "capacity INTEGER NOT NULL, "
+                    "timezone TEXT NOT NULL, "
+                    "currency TEXT NOT NULL, "
+                    "active INTEGER NOT NULL, "
+                    "created_epoch_ms INTEGER NOT NULL"
+                    ");"
+                )
             )
             conn.execute(
-                "CREATE TABLE IF NOT EXISTS site_activity ("
-                "activity_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                "site_id TEXT NOT NULL, "
-                "event_type TEXT NOT NULL, "
-                "plate_text TEXT NOT NULL, "
-                "amount REAL NOT NULL, "
-                "created_epoch_ms INTEGER NOT NULL"
-                ");"
+                self.engine.adapt_ddl(
+                    "CREATE TABLE IF NOT EXISTS site_activity ("
+                    "activity_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "site_id TEXT NOT NULL, "
+                    "event_type TEXT NOT NULL, "
+                    "plate_text TEXT NOT NULL, "
+                    "amount REAL NOT NULL, "
+                    "created_epoch_ms INTEGER NOT NULL"
+                    ");"
+                )
             )
             conn.execute(
-                "CREATE INDEX IF NOT EXISTS idx_site_activity_site_ts "
-                "ON site_activity (site_id, created_epoch_ms DESC);"
+                self.engine.adapt_ddl(
+                    "CREATE INDEX IF NOT EXISTS idx_site_activity_site_ts "
+                    "ON site_activity (site_id, created_epoch_ms DESC);"
+                )
+            )
+            conn.execute(
+                self.engine.adapt_ddl(
+                    "CREATE TABLE IF NOT EXISTS tenant_watchlist ("
+                    "site_id TEXT NOT NULL, "
+                    "plate_text TEXT NOT NULL, "
+                    "country_code TEXT NOT NULL, "
+                    "category TEXT NOT NULL, "
+                    "reason TEXT NOT NULL, "
+                    "created_epoch_ms INTEGER NOT NULL, "
+                    "PRIMARY KEY (site_id, plate_text)"
+                    ");"
+                )
+            )
+            conn.execute(
+                self.engine.adapt_ddl(
+                    "CREATE INDEX IF NOT EXISTS idx_tenant_watchlist_site "
+                    "ON tenant_watchlist (site_id, category);"
+                )
             )
             existing = conn.execute(
-                "SELECT site_id FROM sites WHERE site_id = ?;",
+                self.engine.adapt_sql("SELECT site_id FROM sites WHERE site_id = ?;"),
                 (DEFAULT_SITE_ID,),
             ).fetchone()
             if existing is None:
                 now_ms = int(time.time() * 1000)
                 conn.execute(
-                    "INSERT INTO sites "
-                    "(site_id, name, address, capacity, timezone, currency, active, "
-                    "created_epoch_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+                    self.engine.adapt_sql(
+                        "INSERT INTO sites "
+                        "(site_id, name, address, capacity, timezone, currency, active, "
+                        "created_epoch_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?);"
+                    ),
                     (
                         DEFAULT_SITE_ID,
                         "Main Lot",
@@ -126,7 +164,7 @@ class SiteRegistryManager:
         clean = (site_id or "").strip().lower() or DEFAULT_SITE_ID
         with self.engine.connection() as conn:
             row = conn.execute(
-                "SELECT site_id FROM sites WHERE site_id = ?;",
+                self.engine.adapt_sql("SELECT site_id FROM sites WHERE site_id = ?;"),
                 (clean,),
             ).fetchone()
         if row is None:
@@ -148,8 +186,10 @@ class SiteRegistryManager:
         clean = site_id.strip().lower()
         with self.engine.connection() as conn:
             row = conn.execute(
-                "SELECT site_id, name, address, capacity, timezone, currency, active, "
-                "created_epoch_ms FROM sites WHERE site_id = ?;",
+                self.engine.adapt_sql(
+                    "SELECT site_id, name, address, capacity, timezone, currency, active, "
+                    "created_epoch_ms FROM sites WHERE site_id = ?;"
+                ),
                 (clean,),
             ).fetchone()
         if row is None:
@@ -188,7 +228,7 @@ class SiteRegistryManager:
         clean_currency = (currency.strip() or "TRY").upper()
         with self._lock, self.engine.connection() as conn:
             exists = conn.execute(
-                "SELECT 1 FROM sites WHERE site_id = ?;",
+                self.engine.adapt_sql("SELECT 1 FROM sites WHERE site_id = ?;"),
                 (clean_id,),
             ).fetchone()
             if exists is not None:
@@ -197,9 +237,11 @@ class SiteRegistryManager:
                     details={"site_id": clean_id},
                 )
             conn.execute(
-                "INSERT INTO sites "
-                "(site_id, name, address, capacity, timezone, currency, active, "
-                "created_epoch_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?);",
+                self.engine.adapt_sql(
+                    "INSERT INTO sites "
+                    "(site_id, name, address, capacity, timezone, currency, active, "
+                    "created_epoch_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?);"
+                ),
                 (
                     clean_id,
                     clean_name,
@@ -223,7 +265,7 @@ class SiteRegistryManager:
             )
         with self._lock, self.engine.connection() as conn:
             exists = conn.execute(
-                "SELECT 1 FROM sites WHERE site_id = ?;",
+                self.engine.adapt_sql("SELECT 1 FROM sites WHERE site_id = ?;"),
                 (clean,),
             ).fetchone()
             if exists is None:
@@ -231,8 +273,18 @@ class SiteRegistryManager:
                     f"Unknown parking site: {clean}",
                     details={"site_id": clean},
                 )
-            conn.execute("DELETE FROM site_activity WHERE site_id = ?;", (clean,))
-            conn.execute("DELETE FROM sites WHERE site_id = ?;", (clean,))
+            conn.execute(
+                self.engine.adapt_sql("DELETE FROM tenant_watchlist WHERE site_id = ?;"),
+                (clean,),
+            )
+            conn.execute(
+                self.engine.adapt_sql("DELETE FROM site_activity WHERE site_id = ?;"),
+                (clean,),
+            )
+            conn.execute(
+                self.engine.adapt_sql("DELETE FROM sites WHERE site_id = ?;"),
+                (clean,),
+            )
             conn.commit()
         return True
 
@@ -250,13 +302,25 @@ class SiteRegistryManager:
         clean_type = event_type.strip().lower() or "event"
         clean_plate = plate_text.strip().upper()
         with self._lock, self.engine.connection() as conn:
-            cursor = conn.execute(
-                "INSERT INTO site_activity "
-                "(site_id, event_type, plate_text, amount, created_epoch_ms) "
-                "VALUES (?, ?, ?, ?, ?);",
-                (resolved_site, clean_type, clean_plate, float(amount), ts_ms),
-            )
-            activity_id = int(cursor.lastrowid or 0)
+            if self.engine.parsed.dialect == "postgresql":
+                cursor = conn.execute(
+                    self.engine.adapt_sql(
+                        "INSERT INTO site_activity "
+                        "(site_id, event_type, plate_text, amount, created_epoch_ms) "
+                        "VALUES (?, ?, ?, ?, ?) RETURNING activity_id;"
+                    ),
+                    (resolved_site, clean_type, clean_plate, float(amount), ts_ms),
+                )
+                ret_row = cursor.fetchone()
+                activity_id = int(ret_row[0]) if ret_row is not None else 0
+            else:
+                cursor = conn.execute(
+                    "INSERT INTO site_activity "
+                    "(site_id, event_type, plate_text, amount, created_epoch_ms) "
+                    "VALUES (?, ?, ?, ?, ?);",
+                    (resolved_site, clean_type, clean_plate, float(amount), ts_ms),
+                )
+                activity_id = int(cursor.lastrowid or 0)
             conn.commit()
         return SiteActivityItem(
             activity_id=activity_id,
@@ -272,17 +336,21 @@ class SiteRegistryManager:
         clamped_limit = max(1, min(recent_limit, 100))
         with self.engine.connection() as conn:
             agg_row = conn.execute(
-                "SELECT "
-                "COALESCE(SUM(CASE WHEN event_type = 'entry' THEN 1 ELSE 0 END), 0), "
-                "COALESCE(SUM(CASE WHEN event_type = 'exit' THEN 1 ELSE 0 END), 0), "
-                "COALESCE(SUM(amount), 0.0) "
-                "FROM site_activity WHERE site_id = ?;",
+                self.engine.adapt_sql(
+                    "SELECT "
+                    "COALESCE(SUM(CASE WHEN event_type = 'entry' THEN 1 ELSE 0 END), 0), "
+                    "COALESCE(SUM(CASE WHEN event_type = 'exit' THEN 1 ELSE 0 END), 0), "
+                    "COALESCE(SUM(amount), 0.0) "
+                    "FROM site_activity WHERE site_id = ?;"
+                ),
                 (site.site_id,),
             ).fetchone()
             recent_rows = conn.execute(
-                "SELECT activity_id, site_id, event_type, plate_text, amount, created_epoch_ms "
-                "FROM site_activity WHERE site_id = ? "
-                "ORDER BY activity_id DESC LIMIT ?;",
+                self.engine.adapt_sql(
+                    "SELECT activity_id, site_id, event_type, plate_text, amount, "
+                    "created_epoch_ms FROM site_activity WHERE site_id = ? "
+                    "ORDER BY activity_id DESC LIMIT ?;"
+                ),
                 (site.site_id, clamped_limit),
             ).fetchall()
         entries = int(agg_row[0]) if agg_row is not None else 0
@@ -307,6 +375,119 @@ class SiteRegistryManager:
             recent_events=recent,
         )
 
+    def upsert_site_watchlist(
+        self,
+        *,
+        site_id: str,
+        plate_text: str,
+        country_code: str = "TR",
+        category: str = "allowlist",
+        reason: str = "",
+    ) -> TenantWatchlistEntry:
+        resolved_site = self.resolve_site_id(site_id)
+        clean_plate = plate_text.strip().upper().replace(" ", "")
+        if len(clean_plate) < 2:
+            raise InvalidInputError("plate_text must have at least 2 characters")
+        clean_country = (country_code.strip() or "TR").upper()
+        clean_category = category.strip().lower()
+        if clean_category not in ("allowlist", "denylist", "vip"):
+            raise InvalidInputError(
+                f"Unsupported watchlist category: {category}",
+                details={"category": category},
+            )
+        clean_reason = reason.strip()
+        now_ms = int(time.time() * 1000)
+        with self._lock, self.engine.connection() as conn:
+            conn.execute(
+                self.engine.adapt_sql(
+                    "DELETE FROM tenant_watchlist WHERE site_id = ? AND plate_text = ?;"
+                ),
+                (resolved_site, clean_plate),
+            )
+            conn.execute(
+                self.engine.adapt_sql(
+                    "INSERT INTO tenant_watchlist "
+                    "(site_id, plate_text, country_code, category, reason, created_epoch_ms) "
+                    "VALUES (?, ?, ?, ?, ?, ?);"
+                ),
+                (resolved_site, clean_plate, clean_country, clean_category, clean_reason, now_ms),
+            )
+            conn.commit()
+        return TenantWatchlistEntry(
+            site_id=resolved_site,
+            plate_text=clean_plate,
+            country_code=clean_country,
+            category=clean_category,
+            reason=clean_reason,
+            created_epoch_ms=now_ms,
+        )
+
+    def list_site_watchlist(self, site_id: str) -> tuple[TenantWatchlistEntry, ...]:
+        resolved_site = self.resolve_site_id(site_id)
+        with self.engine.connection() as conn:
+            rows = conn.execute(
+                self.engine.adapt_sql(
+                    "SELECT site_id, plate_text, country_code, category, reason, created_epoch_ms "
+                    "FROM tenant_watchlist WHERE site_id = ? "
+                    "ORDER BY created_epoch_ms DESC, plate_text ASC;"
+                ),
+                (resolved_site,),
+            ).fetchall()
+        return tuple(
+            TenantWatchlistEntry(
+                site_id=str(row[0]),
+                plate_text=str(row[1]),
+                country_code=str(row[2]),
+                category=str(row[3]),
+                reason=str(row[4]),
+                created_epoch_ms=int(row[5]),
+            )
+            for row in rows
+        )
+
+    def remove_site_watchlist(self, site_id: str, plate_text: str) -> bool:
+        resolved_site = self.resolve_site_id(site_id)
+        clean_plate = plate_text.strip().upper().replace(" ", "")
+        with self._lock, self.engine.connection() as conn:
+            existing = conn.execute(
+                self.engine.adapt_sql(
+                    "SELECT 1 FROM tenant_watchlist WHERE site_id = ? AND plate_text = ?;"
+                ),
+                (resolved_site, clean_plate),
+            ).fetchone()
+            if existing is None:
+                return False
+            conn.execute(
+                self.engine.adapt_sql(
+                    "DELETE FROM tenant_watchlist WHERE site_id = ? AND plate_text = ?;"
+                ),
+                (resolved_site, clean_plate),
+            )
+            conn.commit()
+        return True
+
+    def check_site_watchlist(self, site_id: str, plate_text: str) -> TenantWatchlistEntry | None:
+        resolved_site = self.resolve_site_id(site_id)
+        clean_plate = plate_text.strip().upper().replace(" ", "")
+        with self.engine.connection() as conn:
+            row = conn.execute(
+                self.engine.adapt_sql(
+                    "SELECT site_id, plate_text, country_code, category, reason, created_epoch_ms "
+                    "FROM tenant_watchlist WHERE site_id = ? AND plate_text = ?;"
+                ),
+                (resolved_site, clean_plate),
+            ).fetchone()
+        if row is None:
+            return None
+        return TenantWatchlistEntry(
+            site_id=str(row[0]),
+            plate_text=str(row[1]),
+            country_code=str(row[2]),
+            category=str(row[3]),
+            reason=str(row[4]),
+            created_epoch_ms=int(row[5]),
+        )
+
 
 __all__ = [
     "DEFAULT_SITE_ID",
@@ -314,4 +495,5 @@ __all__ = [
     "SiteActivityItem",
     "SiteRegistryManager",
     "SiteSummaryReport",
+    "TenantWatchlistEntry",
 ]

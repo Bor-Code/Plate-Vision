@@ -6,7 +6,12 @@ from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
 
 from plate_vision.data.profiles import get_country_profile
-from plate_vision.db import ParkingSite, SiteRegistryManager, SiteSummaryReport
+from plate_vision.db import (
+    ParkingSite,
+    SiteRegistryManager,
+    SiteSummaryReport,
+    TenantWatchlistEntry,
+)
 from plate_vision.pipeline.rectification import decode_image_to_grayscale
 from plate_vision.serving.gate_bridge import GateBridgeConfig, GateRelayDispatchRecord
 from plate_vision.serving.schemas import (
@@ -56,6 +61,9 @@ from plate_vision.serving.schemas import (
     SiteCreateRequest,
     SiteDeleteResponse,
     SitesListResponse,
+    SiteWatchlistRemoveResponse,
+    SiteWatchlistResponse,
+    SiteWatchlistUpsertRequest,
     TicketCheckoutRequest,
     TicketCheckoutResponse,
     TollAccountRegisterRequest,
@@ -1200,6 +1208,44 @@ def build_domain_router(state: ServingState) -> APIRouter:
         summary = _resolve_sites(state).get_site_summary(site_id)
         state.metrics.record_request("/v1/sites/{site_id}/summary", 200, 0.1)
         return summary
+
+    @router.get("/v1/sites/{site_id}/watchlist", response_model=SiteWatchlistResponse)
+    async def list_site_watchlist_entries(site_id: str) -> SiteWatchlistResponse:
+        entries = _resolve_sites(state).list_site_watchlist(site_id)
+        state.metrics.record_request("/v1/sites/{site_id}/watchlist", 200, 0.1)
+        return SiteWatchlistResponse(site_id=site_id, entries=entries, count=len(entries))
+
+    @router.post("/v1/sites/{site_id}/watchlist", response_model=TenantWatchlistEntry)
+    async def upsert_site_watchlist_entry(
+        site_id: str,
+        payload: SiteWatchlistUpsertRequest,
+    ) -> TenantWatchlistEntry:
+        entry = _resolve_sites(state).upsert_site_watchlist(
+            site_id=site_id,
+            plate_text=payload.plate_text,
+            country_code=payload.country_code,
+            category=payload.category,
+            reason=payload.reason,
+        )
+        state.metrics.record_request("/v1/sites/{site_id}/watchlist", 200, 0.1)
+        return entry
+
+    @router.delete(
+        "/v1/sites/{site_id}/watchlist/{plate_text}",
+        response_model=SiteWatchlistRemoveResponse,
+    )
+    async def delete_site_watchlist_entry(
+        site_id: str,
+        plate_text: str,
+    ) -> SiteWatchlistRemoveResponse:
+        clean_plate = unquote(plate_text).strip().upper()
+        removed = _resolve_sites(state).remove_site_watchlist(site_id, clean_plate)
+        state.metrics.record_request("/v1/sites/{site_id}/watchlist/{plate_text}", 200, 0.1)
+        return SiteWatchlistRemoveResponse(
+            site_id=site_id,
+            plate_text=clean_plate,
+            removed=removed,
+        )
 
     return router
 
