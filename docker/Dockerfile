@@ -8,14 +8,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 ARG INSTALL_ALPR=false
 ARG INSTALL_POSTGRES=false
 
-WORKDIR /build
+WORKDIR /app
 
 COPY --from=ghcr.io/astral-sh/uv:0.5.14 /uv /uvx /bin/
 COPY pyproject.toml uv.lock .python-version LICENSE README.md ./
 COPY src/ ./src/
 
 RUN if [ "$INSTALL_ALPR" = "true" ]; then uv sync --frozen --no-dev --no-editable --extra alpr; else uv sync --frozen --no-dev --no-editable; fi && \
-    if [ "$INSTALL_POSTGRES" = "true" ]; then uv pip install --python /build/.venv/bin/python "psycopg[binary]>=3.2.0,<4.0.0"; fi
+    if [ "$INSTALL_POSTGRES" = "true" ]; then uv pip install --python /app/.venv/bin/python "psycopg[binary]>=3.2.0,<4.0.0"; fi
 
 
 FROM python:3.11-slim AS runtime
@@ -33,7 +33,7 @@ RUN groupadd --gid 10001 appgroup && \
 
 WORKDIR /app
 
-COPY --from=builder --chown=appuser:appgroup /build/.venv /app/.venv
+COPY --from=builder --chown=appuser:appgroup /app/.venv /app/.venv
 COPY --chown=appuser:appgroup configs/ /app/configs/
 RUN mkdir -p /app/data /home/appuser/.cache && \
     chown -R appuser:appgroup /app/data /home/appuser/.cache
@@ -43,6 +43,6 @@ USER appuser
 EXPOSE 8000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/healthz', timeout=3)"]
+    CMD ["/app/.venv/bin/python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('PORT', '8000') + '/healthz', timeout=3)"]
 
-CMD ["sh", "-c", "exec uvicorn plate_vision.serving.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]
+CMD ["sh", "-c", "exec /app/.venv/bin/python -m uvicorn plate_vision.serving.app:create_app --factory --host 0.0.0.0 --port ${PORT:-8000}"]
