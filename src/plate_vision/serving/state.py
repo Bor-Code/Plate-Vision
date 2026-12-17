@@ -20,6 +20,7 @@ from plate_vision.db import (
 from plate_vision.evaluation.monitoring import DriftDetector
 from plate_vision.evaluation.shadow import ShadowPipelineRunner
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
+from plate_vision.pipeline.cloud_api_backend import CloudApiAlprPipeline, CloudApiConfig
 from plate_vision.pipeline.fast_alpr_backend import (
     DEFAULT_FAST_ALPR_OCR_MODEL,
     DEFAULT_FAST_ALPR_VIDEO_DETECTOR_MODEL,
@@ -81,6 +82,17 @@ def _resolve_fast_alpr_pipeline_cls() -> Any:
 
 
 def load_pipeline_from_config(config: ServingConfig) -> PlatePipelineProtocol:
+    if config.inference_backend == "cloud_api":
+        cloud_cfg = CloudApiConfig(
+            provider=config.cloud_ocr_provider,
+            endpoint_url=config.cloud_ocr_url,
+            api_key=config.cloud_ocr_api_key,
+            timeout_seconds=max(config.timeout_seconds, 10.0),
+        )
+        return CloudApiAlprPipeline(
+            config=cloud_cfg,
+            max_payload_bytes=config.max_payload_bytes,
+        )
     if config.inference_backend == "fast_alpr":
         alpr_config = FastAlprConfig(
             detector_model=config.fast_alpr_detector_model,
@@ -178,7 +190,7 @@ def predict_bytes_with_optional_country(
     country_code: str | None,
 ) -> tuple[PipelineInferenceResult, bool]:
     hits_before = runner.cache.hits if runner.cache is not None else 0
-    if isinstance(runner, FastAlprPipeline):
+    if isinstance(runner, FastAlprPipeline | CloudApiAlprPipeline):
         result = runner.predict_bytes(raw_bytes, country_code=country_code)
     elif country_code is None or not isinstance(runner, PlateVisionPipeline):
         result = runner.predict_bytes(raw_bytes)

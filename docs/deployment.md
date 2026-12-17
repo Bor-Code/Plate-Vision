@@ -23,6 +23,7 @@ Plate-Vision binds dynamically to `${PORT:-8000}` and trusts `X-Forwarded-Proto`
 - **Fly.io (`fly.toml`)**: Launch with `fly launch --copy-config --no-deploy`, set `fly secrets set PLATE_VISION_ADMIN_PASSWORD=... PLATE_VISION_OPERATOR_PASSWORD=...`, and run `fly deploy` (`*.fly.dev`).
 - **Resource & Database Notes**: Enabling live ONNX ALPR (`INSTALL_ALPR=true`) requires >= 1 GB RAM; set `PLATE_VISION_DATABASE_URL` (`postgresql://...`) for managed PostgreSQL (e.g., Neon or Supabase) to persist users, sessions, audit logs, sites, and background jobs across restarts.
 - **Keep-Alive on Free Tier**: Configure `HEAD /healthz` or `GET /ping` in UptimeRobot, or set the GitHub repository variable `RENDER_HEALTHCHECK_URL=https://<your-app>.onrender.com/ping` to enable `.github/workflows/keepalive.yml`.
+- **Low-RAM Cloud Plate Scanning (`cloud_api`)**: On 512 MB tiers where `INSTALL_ALPR=true` exceeds RAM limits, set `PLATE_VISION_INFERENCE_BACKEND=cloud_api`, `PLATE_VISION_CLOUD_OCR_PROVIDER=plate_recognizer` (or `ocr_space` / `generic`), and `PLATE_VISION_CLOUD_OCR_API_KEY=<token>`.
 
 ## CI Smoke Verification
 

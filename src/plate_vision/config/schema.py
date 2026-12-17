@@ -135,9 +135,14 @@ class ServingConfig(BaseModel):
     enable_metrics: bool = Field(default=True)
     rate_limit_requests_per_minute: int = Field(default=600, ge=1)
     api_keys: tuple[str, ...] = Field(default=())
-    inference_backend: Literal["onnx", "fast_alpr"] = Field(default="onnx")
+    inference_backend: Literal["onnx", "fast_alpr", "cloud_api"] = Field(default="onnx")
     fast_alpr_detector_model: str | None = Field(default="yolo-v9-s-608-license-plate-end2end")
     fast_alpr_ocr_model: str | None = Field(default="cct-s-v2-global-model")
+    cloud_ocr_provider: Literal["plate_recognizer", "ocr_space", "generic"] = Field(
+        default="plate_recognizer"
+    )
+    cloud_ocr_url: str | None = Field(default=None)
+    cloud_ocr_api_key: str | None = Field(default=None)
     audit_sqlite_path: Path | None = Field(default=None)
     watchlist_json_path: Path | None = Field(default=None)
     webhook_endpoint_url: str | None = Field(default=None)
