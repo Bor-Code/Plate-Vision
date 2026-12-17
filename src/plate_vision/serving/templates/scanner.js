@@ -485,6 +485,10 @@ const downloadBackupZipBtn = document.getElementById("downloadBackupZipBtn");
 const diagnosticsSummaryStrip = document.getElementById("diagnosticsSummaryStrip");
 const diagnosticsDetailsList = document.getElementById("diagnosticsDetailsList");
 const dbEngineStatusStrip = document.getElementById("dbEngineStatusStrip");
+const runDbIntegrityBtn = document.getElementById("runDbIntegrityBtn");
+const createDbSnapshotBtn = document.getElementById("createDbSnapshotBtn");
+const dbIntegrityStatusStrip = document.getElementById("dbIntegrityStatusStrip");
+const dbSnapshotsList = document.getElementById("dbSnapshotsList");
 const dbAuditPageInfo = document.getElementById("dbAuditPageInfo");
 const dbAuditPagePrevBtn = document.getElementById("dbAuditPagePrevBtn");
 const dbAuditPageNextBtn = document.getElementById("dbAuditPageNextBtn");
@@ -6052,7 +6056,75 @@ async function loadSystemDiagnostics() {
           + `| Şema Sürümü: ${m.current_version} (${m.applied_count} migrasyon)`;
       }
     }
+    await loadDbSnapshots();
   } catch (_err) {}
+}
+
+async function loadDbSnapshots() {
+  if (!isAdminUser() || !dbSnapshotsList) return;
+  try {
+    const resp = await fetch("/v1/admin/db/snapshots", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const snaps = await resp.json();
+    dbSnapshotsList.innerHTML = snaps.length === 0
+      ? '<div class="meta">Henüz snapshot oluşturulmadı.</div>'
+      : snaps.map((s) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(s.snapshot_name)}</strong> (${escapeHtml(s.db_name)}) · ${escapeHtml(s.size_bytes)} B</span>`
+        + `<button type="button" class="mini-action-btn" data-restore-snapshot="${escapeHtml(s.snapshot_name)}" data-restore-db="${escapeHtml(s.db_name)}">Geri Yükle</button>`
+        + `</div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (runDbIntegrityBtn) {
+  runDbIntegrityBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/db/integrity", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const report = await resp.json();
+    if (dbIntegrityStatusStrip) {
+      dbIntegrityStatusStrip.textContent =
+        `Bütünlük Sonucu: ${report.all_ok ? "TÜMÜ OK" : "BOZULMA TESPİT EDİLDİ"} (${(report.items || []).length} dosya kontrol edildi)`;
+    }
+  });
+}
+
+if (createDbSnapshotBtn) {
+  createDbSnapshotBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/db/snapshots", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ db_name: "domain", max_snapshots: 5 }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      showToast("Snapshot Hatası", data.message || String(resp.status), "warn");
+      return;
+    }
+    showToast("Snapshot Oluşturuldu", data.snapshot_name, "ok");
+    await loadDbSnapshots();
+  });
+}
+
+if (dbSnapshotsList) {
+  dbSnapshotsList.addEventListener("click", async (event) => {
+    const restoreBtn = event.target.closest("[data-restore-snapshot]");
+    if (!restoreBtn) return;
+    const snapshotName = restoreBtn.dataset.restoreSnapshot || "";
+    const dbName = restoreBtn.dataset.restoreDb || "domain";
+    const resp = await fetch("/v1/admin/db/restore", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ db_name: dbName, snapshot_name: snapshotName }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      showToast("Geri Yükleme Hatası", data.message || String(resp.status), "warn");
+      return;
+    }
+    showToast("Geri Yükleme Tamamlandı", `${snapshotName} (${data.restored_bytes} B)`, "ok");
+    await loadSystemDiagnostics();
+  });
 }
 
 if (refreshDiagnosticsBtn) refreshDiagnosticsBtn.addEventListener("click", loadSystemDiagnostics);
