@@ -173,6 +173,7 @@ __STYLES__
         </div>
         <div class="topbar-right">
           <span id="liveDateBadge" class="header-chip">--</span>
+          <select id="activeSiteSelect" title="Aktif Tesis / Şube" style="height: 30px; font-size: 0.78rem; padding: 0 8px; border-radius: 8px; background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.18);"><option value="default">Main Lot (default)</option></select>
           <span id="liveStreamStatusPill" class="header-chip">Canlı Akış: Bekliyor</span>
           <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
           <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
@@ -1649,6 +1650,29 @@ __STYLES__
                   </div>
                   <div id="authAuditLogsList" class="meta scroll-list" style="max-height: 220px;">Henüz kimlik doğrulama kaydı yok.</div>
                 </div>
+              </div>
+            </div>
+
+            <div id="siteManagementCard" class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <div>
+                  <h3>Çoklu Tesis / Şube Yönetimi (Multi-Site)</h3>
+                  <div class="meta">Farklı otopark şubelerini izole edin ve üst menüden aktif şubeyi seçin</div>
+                </div>
+                <button id="refreshSitesBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="newSiteIdInput" type="text" placeholder="Şube ID (örn. ist-kadikoy)">
+                  <input id="newSiteNameInput" type="text" placeholder="Şube Adı (örn. Kadıköy Otopark)">
+                  <input id="newSiteAddressInput" type="text" placeholder="Adres (opsiyonel)">
+                  <input id="newSiteCapacityInput" type="number" min="1" value="150" style="max-width: 110px;">
+                  <button id="createSiteBtn" type="button" class="primary">Şube Ekle</button>
+                </div>
+                <div id="siteSummaryPanel" class="status-bar">
+                  Aktif şube özeti yükleniyor...
+                </div>
+                <div id="sitesList" class="meta scroll-list" style="max-height: 240px;">Yükleniyor...</div>
               </div>
             </div>
 

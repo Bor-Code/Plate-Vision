@@ -21,8 +21,16 @@ function getApiHeaders(extra) {
       if (apiKey) {
         headers["X-API-Key"] = apiKey;
       }
+      const savedSite = window.sessionStorage.getItem("pv_active_site_id");
+      if (savedSite) {
+        headers["X-Site-ID"] = savedSite;
+      }
     }
   } catch (_err) {}
+  const siteEl = document.getElementById("activeSiteSelect");
+  if (siteEl && siteEl.value) {
+    headers["X-Site-ID"] = siteEl.value;
+  }
   return headers;
 }
 const runtimeInfoBadge = document.getElementById("runtimeInfoBadge");
@@ -263,6 +271,15 @@ const usersList = document.getElementById("usersList");
 const refreshUsersBtn = document.getElementById("refreshUsersBtn");
 const authAuditLogsList = document.getElementById("authAuditLogsList");
 const refreshAuthAuditBtn = document.getElementById("refreshAuthAuditBtn");
+const activeSiteSelect = document.getElementById("activeSiteSelect");
+const refreshSitesBtn = document.getElementById("refreshSitesBtn");
+const newSiteIdInput = document.getElementById("newSiteIdInput");
+const newSiteNameInput = document.getElementById("newSiteNameInput");
+const newSiteAddressInput = document.getElementById("newSiteAddressInput");
+const newSiteCapacityInput = document.getElementById("newSiteCapacityInput");
+const createSiteBtn = document.getElementById("createSiteBtn");
+const siteSummaryPanel = document.getElementById("siteSummaryPanel");
+const sitesList = document.getElementById("sitesList");
 const newUserUsername = document.getElementById("newUserUsername");
 const newUserDisplayName = document.getElementById("newUserDisplayName");
 const newUserPassword = document.getElementById("newUserPassword");
@@ -682,6 +699,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     } else if (targetView === "toolsView") {
       loadRuntimeTelemetry();
       loadUsersList();
+      loadSitesList();
       loadSystemDiagnostics();
     } else if (targetView === "pluginsView") {
       loadPluginsManager();
@@ -3347,6 +3365,7 @@ function applyAuthenticatedUser(user) {
 
   checkReadiness();
   loadParkingStatus();
+  loadSitesList();
   startRealtimeEventStream();
   if (adminFlag) {
     switchWorkspaceView("dashboard", "scannerView", null, "Otopark Yönetim Paneli");
@@ -3627,6 +3646,141 @@ if (usersList) {
           : `Hata: ${data.message || resp.status}`;
       }
       await loadUsersList();
+    }
+  });
+}
+
+async function loadActiveSiteSummary(siteIdOverride) {
+  if (!siteSummaryPanel) return;
+  const selectedId =
+    siteIdOverride || (activeSiteSelect && activeSiteSelect.value) || "default";
+  try {
+    const resp = await fetch(
+      `/v1/sites/${encodeURIComponent(selectedId)}/summary`,
+      { headers: getApiHeaders() },
+    );
+    if (!resp.ok) {
+      siteSummaryPanel.textContent = "Şube özeti yüklenemedi.";
+      return;
+    }
+    const summary = await resp.json();
+    const s = summary.site || {};
+    siteSummaryPanel.textContent =
+      `Aktif Şube: ${s.name || selectedId} (${s.site_id || selectedId}) · `
+      + `Kapasite: ${s.capacity || 0} · Giriş: ${summary.total_entries || 0} · `
+      + `Çıkış: ${summary.total_exits || 0} · Gelir: ${Number(summary.total_revenue || 0).toFixed(2)} ${s.currency || "TRY"}`;
+  } catch (_err) {
+    siteSummaryPanel.textContent = "Şube özeti alınırken hata oluştu.";
+  }
+}
+
+async function loadSitesList() {
+  try {
+    const resp = await fetch("/v1/sites", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const sites = data.sites || [];
+    if (activeSiteSelect) {
+      let current = activeSiteSelect.value || "default";
+      try {
+        const saved = window.sessionStorage && window.sessionStorage.getItem("pv_active_site_id");
+        if (saved) current = saved;
+      } catch (_err) {}
+      activeSiteSelect.innerHTML = sites
+        .map((s) => `<option value="${escapeHtml(s.site_id)}">${escapeHtml(s.name)} (${escapeHtml(s.site_id)})</option>`)
+        .join("");
+      if (sites.some((s) => s.site_id === current)) {
+        activeSiteSelect.value = current;
+      }
+    }
+    if (sitesList && isAdminUser()) {
+      sitesList.innerHTML = sites.length === 0
+        ? "Kayıtlı şube yok."
+        : sites
+          .map((s) => {
+            const safeId = escapeHtml(s.site_id);
+            const delBtn = s.site_id === "default"
+              ? '<span class="badge">Varsayılan</span>'
+              : `<button type="button" class="mini-action-btn" data-delete-site="${safeId}">Sil</button>`;
+            return (
+              `<div class="audit-item">`
+              + `<span><strong>${escapeHtml(s.name)}</strong> (${safeId}) · Kapasite: ${s.capacity} · ${escapeHtml(s.address || "-")}</span>`
+              + `<div class="movement-actions">`
+              + `<button type="button" class="mini-action-btn" data-select-site="${safeId}">Seç</button>`
+              + delBtn
+              + `</div></div>`
+            );
+          })
+          .join("");
+    }
+    await loadActiveSiteSummary();
+  } catch (_err) {}
+}
+
+if (activeSiteSelect) {
+  activeSiteSelect.addEventListener("change", async () => {
+    try {
+      if (window.sessionStorage) {
+        window.sessionStorage.setItem("pv_active_site_id", activeSiteSelect.value || "default");
+      }
+    } catch (_err) {}
+    await loadActiveSiteSummary(activeSiteSelect.value);
+  });
+}
+
+if (refreshSitesBtn) {
+  refreshSitesBtn.addEventListener("click", loadSitesList);
+}
+
+if (createSiteBtn) {
+  createSiteBtn.addEventListener("click", async () => {
+    const siteId = (newSiteIdInput ? newSiteIdInput.value : "").trim();
+    const name = (newSiteNameInput ? newSiteNameInput.value : "").trim();
+    const address = (newSiteAddressInput ? newSiteAddressInput.value : "").trim();
+    const capacity = Number(newSiteCapacityInput ? newSiteCapacityInput.value : 100) || 100;
+    const resp = await fetch("/v1/sites", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ site_id: siteId, name, address, capacity }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      if (siteSummaryPanel) siteSummaryPanel.textContent = `Hata: ${data.message || resp.status}`;
+      return;
+    }
+    if (newSiteIdInput) newSiteIdInput.value = "";
+    if (newSiteNameInput) newSiteNameInput.value = "";
+    if (newSiteAddressInput) newSiteAddressInput.value = "";
+    await loadSitesList();
+  });
+}
+
+if (sitesList) {
+  sitesList.addEventListener("click", async (event) => {
+    const selectBtn = event.target.closest("[data-select-site]");
+    if (selectBtn && activeSiteSelect) {
+      const targetSite = selectBtn.dataset.selectSite || "default";
+      activeSiteSelect.value = targetSite;
+      try {
+        if (window.sessionStorage) {
+          window.sessionStorage.setItem("pv_active_site_id", targetSite);
+        }
+      } catch (_err) {}
+      await loadActiveSiteSummary(targetSite);
+      return;
+    }
+    const deleteBtn = event.target.closest("[data-delete-site]");
+    if (deleteBtn) {
+      const targetSite = deleteBtn.dataset.deleteSite || "";
+      const resp = await fetch(`/v1/sites/${encodeURIComponent(targetSite)}`, {
+        method: "DELETE",
+        headers: getApiHeaders(),
+      });
+      if (!resp.ok && siteSummaryPanel) {
+        const data = await resp.json();
+        siteSummaryPanel.textContent = `Hata: ${data.message || resp.status}`;
+      }
+      await loadSitesList();
     }
   });
 }
