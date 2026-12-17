@@ -5,6 +5,7 @@ import secrets
 import sqlite3
 import threading
 import time
+from collections import deque
 from collections.abc import Mapping
 from contextlib import closing
 from dataclasses import dataclass
@@ -42,6 +43,10 @@ OPERATOR_PERMISSIONS: tuple[str, ...] = (
 _PBKDF2_ITERATIONS = 120_000
 
 
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def _hash_password(password: str, *, salt_hex: str | None = None) -> tuple[str, str]:
     salt = salt_hex if salt_hex is not None else secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac(
@@ -69,6 +74,16 @@ class AuthUser(BaseModel):
     role: AuthRole
     display_name: str
     permissions: tuple[str, ...]
+
+
+class AuthAuditEvent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    timestamp_epoch_ms: int
+    username: str
+    event_type: str
+    success: bool
+    detail: str
 
 
 class AuthUserRecord(BaseModel):
@@ -128,6 +143,8 @@ class SessionManager:
         ttl_seconds: float = 43200.0,
         max_sessions: int = 1024,
         db_path: Path | None = None,
+        max_failed_attempts: int = 5,
+        lockout_seconds: float = 300.0,
     ) -> None:
         if ttl_seconds <= 0.0:
             msg = "ttl_seconds must be > 0.0"
@@ -135,11 +152,21 @@ class SessionManager:
         if max_sessions < 1:
             msg = "max_sessions must be >= 1"
             raise ValueError(msg)
+        if max_failed_attempts < 1:
+            msg = "max_failed_attempts must be >= 1"
+            raise ValueError(msg)
+        if lockout_seconds <= 0.0:
+            msg = "lockout_seconds must be > 0.0"
+            raise ValueError(msg)
         self.ttl_seconds = ttl_seconds
         self.max_sessions = max_sessions
         self.db_path = db_path
+        self.max_failed_attempts = max_failed_attempts
+        self.lockout_seconds = lockout_seconds
         self._users: dict[str, _StoredUser] = {}
         self._sessions: dict[str, _SessionRecord] = {}
+        self._lockouts: dict[str, tuple[int, float]] = {}
+        self._audit_logs: deque[AuthAuditEvent] = deque(maxlen=500)
         self._lock = threading.Lock()
 
         now_ms = int(time.time() * 1000)
@@ -186,6 +213,27 @@ class SessionManager:
                     "expires_at REAL NOT NULL"
                     ");"
                 )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS auth_lockouts ("
+                    "username TEXT PRIMARY KEY, "
+                    "failed_count INTEGER NOT NULL, "
+                    "locked_until REAL NOT NULL"
+                    ");"
+                )
+                conn.execute(
+                    "CREATE TABLE IF NOT EXISTS auth_audit_logs ("
+                    "log_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                    "timestamp_epoch_ms INTEGER NOT NULL, "
+                    "username TEXT NOT NULL, "
+                    "event_type TEXT NOT NULL, "
+                    "success INTEGER NOT NULL, "
+                    "detail TEXT NOT NULL"
+                    ");"
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_auth_audit_ts "
+                    "ON auth_audit_logs (timestamp_epoch_ms DESC);"
+                )
                 for row in conn.execute(
                     "SELECT username, role, display_name, salt_hex, password_hash, "
                     "is_active, created_at_ms FROM auth_users;"
@@ -210,6 +258,26 @@ class SessionManager:
                     self._sessions[str(row[0])] = _SessionRecord(
                         user=user,
                         expires_at=float(row[2]),
+                    )
+                for row in conn.execute(
+                    "SELECT username, failed_count, locked_until FROM auth_lockouts;"
+                ).fetchall():
+                    locked_until = float(row[2])
+                    if locked_until == 0.0 or locked_until > now_sec:
+                        self._lockouts[str(row[0])] = (int(row[1]), locked_until)
+                audit_rows = conn.execute(
+                    "SELECT timestamp_epoch_ms, username, event_type, success, detail "
+                    "FROM auth_audit_logs ORDER BY log_id DESC LIMIT 500;"
+                ).fetchall()
+                for row in reversed(audit_rows):
+                    self._audit_logs.append(
+                        AuthAuditEvent(
+                            timestamp_epoch_ms=int(row[0]),
+                            username=str(row[1]),
+                            event_type=str(row[2]),
+                            success=bool(row[3]),
+                            detail=str(row[4]),
+                        )
                     )
                 conn.commit()
         except (OSError, ValueError, sqlite3.Error) as exc:
@@ -308,21 +376,134 @@ class SessionManager:
         self._users[clean] = stored
         self._persist_user(stored)
 
-    def _match_user(self, username: str, password: str) -> AuthUser | None:
-        clean = username.strip()
+    def _match_user_unlocked(self, clean: str, password: str) -> AuthUser | None:
         if not clean:
             return None
+        stored = self._users.get(clean)
+        if stored is None or not stored.is_active:
+            return None
+        if not _verify_password(
+            password,
+            salt_hex=stored.salt_hex,
+            password_hash=stored.password_hash,
+        ):
+            return None
+        return stored.to_auth_user()
+
+    def _persist_lockout(self, username: str, failed_count: int, locked_until: float) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT OR REPLACE INTO auth_lockouts "
+                    "(username, failed_count, locked_until) VALUES (?, ?, ?);",
+                    (username, failed_count, locked_until),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist auth lockout to {self.db_path}",
+                details={"username": username, "reason": str(exc)},
+            ) from exc
+
+    def _delete_lockout(self, username: str) -> None:
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute("DELETE FROM auth_lockouts WHERE username = ?;", (username,))
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to delete auth lockout in {self.db_path}",
+                details={"username": username, "reason": str(exc)},
+            ) from exc
+
+    def _record_auth_event(
+        self,
+        username: str,
+        event_type: str,
+        success: bool,
+        detail: str,
+        *,
+        now: float | None = None,
+    ) -> None:
+        ts_ms = int((time.time() if now is None else now) * 1000)
+        event = AuthAuditEvent(
+            timestamp_epoch_ms=ts_ms,
+            username=username,
+            event_type=event_type,
+            success=success,
+            detail=detail,
+        )
+        self._audit_logs.append(event)
+        if self.db_path is None:
+            return
+        try:
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                conn.execute(
+                    "INSERT INTO auth_audit_logs "
+                    "(timestamp_epoch_ms, username, event_type, success, detail) "
+                    "VALUES (?, ?, ?, ?, ?);",
+                    (ts_ms, username, event_type, 1 if success else 0, detail),
+                )
+                conn.commit()
+        except sqlite3.Error as exc:
+            raise DataIOError(
+                f"Failed to persist auth audit log to {self.db_path}",
+                details={"username": username, "reason": str(exc)},
+            ) from exc
+
+    def is_locked_out(self, username: str, *, now: float | None = None) -> tuple[bool, float]:
+        clean = username.strip()
+        if not clean:
+            return False, 0.0
+        current_time = time.time() if now is None else now
         with self._lock:
-            stored = self._users.get(clean)
-            if stored is None or not stored.is_active:
-                return None
-            if not _verify_password(
-                password,
-                salt_hex=stored.salt_hex,
-                password_hash=stored.password_hash,
-            ):
-                return None
-            return stored.to_auth_user()
+            entry = self._lockouts.get(clean)
+            if entry is None:
+                return False, 0.0
+            _, locked_until = entry
+            if locked_until <= 0.0:
+                return False, 0.0
+            if locked_until <= current_time:
+                del self._lockouts[clean]
+                self._delete_lockout(clean)
+                return False, 0.0
+            return True, max(0.0, locked_until - current_time)
+
+    def unlock_user(self, username: str) -> bool:
+        clean = username.strip()
+        with self._lock:
+            if clean not in self._users and clean not in self._lockouts:
+                raise InvalidInputError(
+                    f"Unknown user: {clean}",
+                    details={"username": clean},
+                )
+            had_lock = self._lockouts.pop(clean, None) is not None
+            self._delete_lockout(clean)
+            self._record_auth_event(
+                clean,
+                "user_unlocked",
+                True,
+                "Admin cleared login lockout" if had_lock else "Admin reset lock counters",
+            )
+            return had_lock
+
+    def list_auth_audit(
+        self,
+        *,
+        limit: int = 50,
+        username: str | None = None,
+    ) -> list[AuthAuditEvent]:
+        clamped = max(1, min(limit, 500))
+        clean_filter = username.strip() if username else ""
+        with self._lock:
+            items = list(reversed(self._audit_logs))
+        if clean_filter:
+            items = [item for item in items if item.username == clean_filter]
+        return items[:clamped]
 
     def _evict_expired_or_oldest(self, now: float) -> list[str]:
         removed: list[str] = []
@@ -343,20 +524,75 @@ class SessionManager:
         *,
         now: float | None = None,
     ) -> tuple[str, AuthUser] | None:
-        user = self._match_user(username, password)
-        if user is None:
-            return None
+        clean = username.strip()
         current_time = time.time() if now is None else now
-        token = secrets.token_urlsafe(32)
-        record = _SessionRecord(
-            user=user,
-            expires_at=current_time + self.ttl_seconds,
-        )
         with self._lock:
+            if clean:
+                prev_count, locked_until = self._lockouts.get(clean, (0, 0.0))
+                if locked_until > current_time:
+                    self._record_auth_event(
+                        clean,
+                        "login_locked",
+                        False,
+                        "Account temporarily locked",
+                        now=current_time,
+                    )
+                    return None
+                if locked_until > 0.0 and locked_until <= current_time:
+                    del self._lockouts[clean]
+                    self._delete_lockout(clean)
+                    prev_count = 0
+            else:
+                prev_count = 0
+
+            user = self._match_user_unlocked(clean, password)
+            if user is None:
+                if clean:
+                    new_count = prev_count + 1
+                    if new_count >= self.max_failed_attempts:
+                        locked_until_ts = current_time + self.lockout_seconds
+                        self._lockouts[clean] = (new_count, locked_until_ts)
+                        self._persist_lockout(clean, new_count, locked_until_ts)
+                        self._record_auth_event(
+                            clean,
+                            "login_locked",
+                            False,
+                            f"Locked after {new_count} failed attempts",
+                            now=current_time,
+                        )
+                    else:
+                        self._lockouts[clean] = (new_count, 0.0)
+                        self._persist_lockout(clean, new_count, 0.0)
+                        self._record_auth_event(
+                            clean,
+                            "login_failed",
+                            False,
+                            f"Invalid credentials ({new_count}/{self.max_failed_attempts})",
+                            now=current_time,
+                        )
+                return None
+
+            if clean in self._lockouts:
+                del self._lockouts[clean]
+                self._delete_lockout(clean)
+
+            token = secrets.token_urlsafe(32)
+            token_hash = _hash_token(token)
+            record = _SessionRecord(
+                user=user,
+                expires_at=current_time + self.ttl_seconds,
+            )
             evicted = self._evict_expired_or_oldest(current_time)
-            self._sessions[token] = record
+            self._sessions[token_hash] = record
             self._delete_sessions_from_db(evicted)
-            self._persist_session(token, record)
+            self._persist_session(token_hash, record)
+            self._record_auth_event(
+                user.username,
+                "login_success",
+                True,
+                f"Role={user.role}",
+                now=current_time,
+            )
         return token, user
 
     def get_session(
@@ -367,30 +603,39 @@ class SessionManager:
     ) -> AuthUser | None:
         if not token or not token.strip():
             return None
+        token_hash = _hash_token(token.strip())
         current_time = time.time() if now is None else now
         with self._lock:
-            record = self._sessions.get(token)
+            record = self._sessions.get(token_hash)
             if record is None:
                 return None
             if record.expires_at <= current_time:
-                del self._sessions[token]
-                self._delete_sessions_from_db([token])
+                del self._sessions[token_hash]
+                self._delete_sessions_from_db([token_hash])
                 return None
             stored = self._users.get(record.user.username)
             if stored is None or not stored.is_active:
-                del self._sessions[token]
-                self._delete_sessions_from_db([token])
+                del self._sessions[token_hash]
+                self._delete_sessions_from_db([token_hash])
                 return None
             return stored.to_auth_user()
 
     def revoke(self, token: str | None) -> bool:
         if not token or not token.strip():
             return False
+        token_hash = _hash_token(token.strip())
         with self._lock:
-            existed = self._sessions.pop(token, None) is not None
-            if existed:
-                self._delete_sessions_from_db([token])
-            return existed
+            record = self._sessions.pop(token_hash, None)
+            if record is None:
+                return False
+            self._delete_sessions_from_db([token_hash])
+            self._record_auth_event(
+                record.user.username,
+                "logout",
+                True,
+                "Session revoked",
+            )
+            return True
 
     def _revoke_user_sessions(self, username: str) -> None:
         to_remove = [tok for tok, rec in self._sessions.items() if rec.user.username == username]
@@ -582,6 +827,7 @@ def is_admin_only_path(path: str, method: str) -> bool:
     admin_prefixes = (
         "/v1/admin",
         "/v1/alerts",
+        "/v1/auth/audit",
         "/v1/auth/users",
         "/v1/info",
         "/v1/audit",
@@ -606,6 +852,7 @@ def is_admin_only_path(path: str, method: str) -> bool:
 __all__ = [
     "ADMIN_PERMISSIONS",
     "OPERATOR_PERMISSIONS",
+    "AuthAuditEvent",
     "AuthRole",
     "AuthUser",
     "AuthUserRecord",

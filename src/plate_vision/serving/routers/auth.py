@@ -3,6 +3,8 @@ from fastapi.responses import JSONResponse
 
 from plate_vision.serving.auth import SessionManager, extract_session_token
 from plate_vision.serving.schemas import (
+    AuthAuditLogItem,
+    AuthAuditLogsResponse,
     AuthLoginRequest,
     AuthLoginResponse,
     AuthLogoutResponse,
@@ -14,6 +16,7 @@ from plate_vision.serving.schemas import (
     AuthUsersListResponse,
     AuthUserStatusRequest,
     AuthUserSummary,
+    AuthUserUnlockResponse,
     StructuredErrorResponse,
 )
 from plate_vision.serving.state import ServingState
@@ -40,6 +43,21 @@ def build_auth_router(state: ServingState) -> APIRouter:
         manager = _resolve_session_manager(state)
         auth_result = manager.authenticate(payload.username, payload.password)
         if auth_result is None:
+            locked, retry_after = manager.is_locked_out(payload.username)
+            if locked:
+                retry_sec = max(1, int(retry_after))
+                state.metrics.record_error("RATE_LIMITED")
+                state.metrics.record_request("/v1/auth/login", 429, 0.1)
+                err = StructuredErrorResponse(
+                    error_code="RATE_LIMITED",
+                    message="Too many failed login attempts. Account temporarily locked.",
+                    details={"retry_after_seconds": retry_sec},
+                )
+                return JSONResponse(
+                    status_code=429,
+                    content=err.model_dump(),
+                    headers={"Retry-After": str(retry_sec)},
+                )
             state.metrics.record_error("UNAUTHORIZED")
             state.metrics.record_request("/v1/auth/login", 401, 0.1)
             err = StructuredErrorResponse(
@@ -192,6 +210,33 @@ def build_auth_router(state: ServingState) -> APIRouter:
             is_active=rec.is_active,
             created_at_ms=rec.created_at_ms,
         )
+
+    @router.post("/v1/auth/users/{username}/unlock", response_model=AuthUserUnlockResponse)
+    async def auth_unlock_user(username: str) -> AuthUserUnlockResponse:
+        manager = _resolve_session_manager(state)
+        unlocked = manager.unlock_user(username)
+        state.metrics.record_request("/v1/auth/users/{username}/unlock", 200, 0.1)
+        return AuthUserUnlockResponse(username=username, unlocked=unlocked)
+
+    @router.get("/v1/auth/audit", response_model=AuthAuditLogsResponse)
+    async def auth_audit_logs(
+        limit: int = 50,
+        username: str | None = None,
+    ) -> AuthAuditLogsResponse:
+        manager = _resolve_session_manager(state)
+        items = manager.list_auth_audit(limit=limit, username=username)
+        events = tuple(
+            AuthAuditLogItem(
+                timestamp_epoch_ms=ev.timestamp_epoch_ms,
+                username=ev.username,
+                event_type=ev.event_type,
+                success=ev.success,
+                detail=ev.detail,
+            )
+            for ev in items
+        )
+        state.metrics.record_request("/v1/auth/audit", 200, 0.1)
+        return AuthAuditLogsResponse(events=events, count=len(events))
 
     @router.delete("/v1/auth/users/{username}", response_model=AuthUserDeleteResponse)
     async def auth_delete_user(username: str) -> AuthUserDeleteResponse:

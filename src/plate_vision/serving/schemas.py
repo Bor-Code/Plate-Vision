@@ -727,6 +727,30 @@ class AuthUserDeleteResponse(BaseModel):
     deleted: bool
 
 
+class AuthAuditLogItem(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    timestamp_epoch_ms: int
+    username: str
+    event_type: str
+    success: bool
+    detail: str
+
+
+class AuthAuditLogsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    events: tuple[AuthAuditLogItem, ...]
+    count: int
+
+
+class AuthUserUnlockResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    username: str
+    unlocked: bool
+
+
 class CameraRegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1254,6 +1278,8 @@ __all__ = [
     "AnomalyRulesResponse",
     "AuditLogResponse",
     "AuditPruneResponse",
+    "AuthAuditLogItem",
+    "AuthAuditLogsResponse",
     "AuthLoginRequest",
     "AuthLoginResponse",
     "AuthLogoutResponse",
@@ -1264,6 +1290,7 @@ __all__ = [
     "AuthUserResponse",
     "AuthUserStatusRequest",
     "AuthUserSummary",
+    "AuthUserUnlockResponse",
     "AuthUsersListResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
