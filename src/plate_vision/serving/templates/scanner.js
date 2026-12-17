@@ -461,6 +461,7 @@ const refreshDiagnosticsBtn = document.getElementById("refreshDiagnosticsBtn");
 const downloadBackupZipBtn = document.getElementById("downloadBackupZipBtn");
 const diagnosticsSummaryStrip = document.getElementById("diagnosticsSummaryStrip");
 const diagnosticsDetailsList = document.getElementById("diagnosticsDetailsList");
+const dbEngineStatusStrip = document.getElementById("dbEngineStatusStrip");
 let lastBatchRows = [];
 let desktopNotifyEnabled = false;
 let sseAbortController = null;
@@ -5697,6 +5698,17 @@ async function loadSystemDiagnostics() {
           + `</div>`
         );
       }).join("");
+    if (dbEngineStatusStrip) {
+      const dbResp = await fetch("/v1/admin/db/status", { headers: getApiHeaders() });
+      if (dbResp.ok) {
+        const dbSt = await dbResp.json();
+        const h = dbSt.health || {};
+        const m = dbSt.migrations || {};
+        dbEngineStatusStrip.textContent =
+          `DB Motoru: ${h.dialect} | Mod: ${h.wal_mode} | Bütünlük: ${h.integrity_ok ? "OK" : "HATA"} `
+          + `| Şema Sürümü: ${m.current_version} (${m.applied_count} migrasyon)`;
+      }
+    }
   } catch (_err) {}
 }
 

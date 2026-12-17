@@ -219,6 +219,8 @@ def test_render_scanner_html_exposes_erp_sidebar_hero_kpis_and_parking_controls(
         'id="downloadBackupZipBtn"',
         'id="diagnosticsDetailsList"',
         "/v1/admin/diagnostics",
+        'id="dbEngineStatusStrip"',
+        "/v1/admin/db/status",
         "/v1/admin/backup.zip",
         "/v1/fleet/check-in",
         "/v1/fleet/check-out",

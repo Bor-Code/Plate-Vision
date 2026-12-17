@@ -7,6 +7,7 @@ from plate_vision.data.active_learning import (
     LabeledReviewRecord,
     ReviewDecisionStatus,
 )
+from plate_vision.db import DatabaseHealthStatus, MigrationStatusReport
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
@@ -1201,6 +1202,13 @@ class IncidentsListResponse(BaseModel):
     count: int = Field(ge=0)
 
 
+class DatabaseEngineStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    health: DatabaseHealthStatus
+    migrations: MigrationStatusReport
+
+
 class ReservationCancelResponse(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1259,6 +1267,7 @@ __all__ = [
     "CustomGateRuleEvaluateResponse",
     "CustomGateRuleRemoveResponse",
     "CustomGateRulesListResponse",
+    "DatabaseEngineStatusResponse",
     "DriftEvaluationRequest",
     "EnforcementEvaluateRequest",
     "EnforcementEvaluateResponse",
