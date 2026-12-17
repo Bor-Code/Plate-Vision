@@ -11,6 +11,9 @@ from plate_vision import __version__
 from plate_vision.data.active_learning import LabeledReviewRecord
 from plate_vision.data.profiles import DEFAULT_PROFILE_REGISTRY
 from plate_vision.db import (
+    BackgroundJobRecord,
+    JobQueueManager,
+    JobStatus,
     MigrationRunner,
     MigrationStatusReport,
     query_audit_sql,
@@ -84,6 +87,10 @@ from plate_vision.serving.schemas import (
     IncidentCreateRequest,
     IncidentResolveRequest,
     IncidentsListResponse,
+    JobEnqueueRequest,
+    JobListResponse,
+    JobProcessRequest,
+    JobProcessResponse,
     MaintenanceHistoryResponse,
     OperatorNoteCreateRequest,
     OperatorNoteRemoveResponse,
@@ -1089,6 +1096,52 @@ def build_operations_router(state: ServingState) -> APIRouter:
             resolution_note=payload.resolution_note,
         )
         state.metrics.record_request("/v1/incidents/{incident_id}/resolve", 200, 0.1)
+        return rec
+
+    @router.get("/v1/admin/jobs", response_model=JobListResponse)
+    async def admin_list_background_jobs(
+        status: JobStatus | None = None,
+        limit: int = 50,
+    ) -> JobListResponse:
+        queue = state.job_queue or JobQueueManager(state.db_engine)
+        jobs = queue.list_jobs(status=status, limit=limit)
+        stats = queue.stats()
+        state.metrics.record_request("/v1/admin/jobs", 200, 0.1)
+        return JobListResponse(jobs=jobs, stats=stats, count=len(jobs))
+
+    @router.post("/v1/admin/jobs", response_model=BackgroundJobRecord)
+    async def admin_enqueue_background_job(
+        payload: JobEnqueueRequest,
+    ) -> BackgroundJobRecord:
+        queue = state.job_queue or JobQueueManager(state.db_engine)
+        job = queue.enqueue(
+            payload.job_type,
+            payload.payload,
+            max_attempts=payload.max_attempts,
+            delay_ms=payload.delay_ms,
+        )
+        state.metrics.record_request("/v1/admin/jobs", 200, 0.1)
+        return job
+
+    @router.post("/v1/admin/jobs/process", response_model=JobProcessResponse)
+    async def admin_process_background_jobs(
+        payload: JobProcessRequest,
+    ) -> JobProcessResponse:
+        queue = state.job_queue or JobQueueManager(state.db_engine)
+        processed = queue.process_due_jobs(
+            state.execute_background_job,
+            now_epoch_ms=payload.now_epoch_ms,
+            limit=payload.limit,
+        )
+        stats = queue.stats()
+        state.metrics.record_request("/v1/admin/jobs/process", 200, 0.1)
+        return JobProcessResponse(processed=processed, count=len(processed), stats=stats)
+
+    @router.post("/v1/admin/jobs/{job_id}/retry", response_model=BackgroundJobRecord)
+    async def admin_retry_background_job(job_id: str) -> BackgroundJobRecord:
+        queue = state.job_queue or JobQueueManager(state.db_engine)
+        rec = queue.retry_job(job_id)
+        state.metrics.record_request("/v1/admin/jobs/{job_id}/retry", 200, 0.1)
         return rec
 
     return router

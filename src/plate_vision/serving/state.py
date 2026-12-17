@@ -10,7 +10,13 @@ from typing import Any
 from plate_vision.config.schema import ServingConfig
 from plate_vision.data.active_learning import ActiveLearningQueue
 from plate_vision.data.profiles import get_country_profile
-from plate_vision.db import DatabaseEngine, MigrationRunner, SiteRegistryManager
+from plate_vision.db import (
+    BackgroundJobRecord,
+    DatabaseEngine,
+    JobQueueManager,
+    MigrationRunner,
+    SiteRegistryManager,
+)
 from plate_vision.evaluation.monitoring import DriftDetector
 from plate_vision.evaluation.shadow import ShadowPipelineRunner
 from plate_vision.export.runtime import OnnxDetectorRuntime, OnnxRecognizerRuntime
@@ -237,6 +243,7 @@ class ServingState:
     db_engine: DatabaseEngine = field(default_factory=DatabaseEngine)
     db_migrations: MigrationRunner | None = None
     sites: SiteRegistryManager | None = None
+    job_queue: JobQueueManager | None = None
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None
@@ -249,6 +256,24 @@ class ServingState:
             self.db_migrations = MigrationRunner(self.db_engine)
         if self.sites is None:
             self.sites = SiteRegistryManager(self.db_engine)
+        if self.job_queue is None:
+            self.job_queue = JobQueueManager(self.db_engine)
+
+    def execute_background_job(self, job: BackgroundJobRecord) -> str:
+        if job.job_type == "audit_digest":
+            total_records = len(self.storage.list_records(limit=1000))
+            return (
+                f"audit_digest: {total_records} records, occupancy={self.parking.occupancy_count}"
+            )
+        if job.job_type == "site_summary_sync":
+            site_count = len(self.sites.list_sites()) if self.sites is not None else 0
+            return f"site_summary_sync: synced {site_count} sites"
+        if job.job_type == "db_checkpoint":
+            health = self.db_engine.health_check()
+            return f"db_checkpoint: dialect={health.dialect} wal={health.wal_mode}"
+        if job.job_type == "fail_test":
+            raise RuntimeError(str(job.payload.get("error", "simulated worker failure")))
+        raise ValueError(f"Unsupported background job type: {job.job_type}")
 
     def resolve_pipeline(self) -> PlatePipelineProtocol:
         if self.active_pipeline is not None:
