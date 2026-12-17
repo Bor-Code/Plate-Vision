@@ -21,7 +21,8 @@ Plate-Vision binds dynamically to `${PORT:-8000}` and trusts `X-Forwarded-Proto`
 - **Render (`render.yaml`)**: Deploy via Blueprint (`https://render.com/deploy?repo=https://github.com/Bor-Code/Plate-Vision`) with auto-generated `PLATE_VISION_ADMIN_PASSWORD` / `PLATE_VISION_OPERATOR_PASSWORD` and automatic HTTPS (`*.onrender.com`).
 - **Railway (`railway.toml`)**: Create a new project from the GitHub repository; Railway builds `docker/Dockerfile` and exposes `/healthz` over HTTPS (`*.up.railway.app`).
 - **Fly.io (`fly.toml`)**: Launch with `fly launch --copy-config --no-deploy`, set `fly secrets set PLATE_VISION_ADMIN_PASSWORD=... PLATE_VISION_OPERATOR_PASSWORD=...`, and run `fly deploy` (`*.fly.dev`).
-- **Resource & Database Notes**: Enabling live ONNX ALPR (`INSTALL_ALPR=true`) requires >= 1 GB RAM; set `PLATE_VISION_DATABASE_URL` (`postgresql://...`) and `INSTALL_POSTGRES=true` when pairing with a managed PostgreSQL instance.
+- **Resource & Database Notes**: Enabling live ONNX ALPR (`INSTALL_ALPR=true`) requires >= 1 GB RAM; set `PLATE_VISION_DATABASE_URL` (`postgresql://...`) for managed PostgreSQL (e.g., Neon or Supabase) to persist users, sessions, audit logs, sites, and background jobs across restarts.
+- **Keep-Alive on Free Tier**: Configure `HEAD /healthz` or `GET /ping` in UptimeRobot, or set the GitHub repository variable `RENDER_HEALTHCHECK_URL=https://<your-app>.onrender.com/ping` to enable `.github/workflows/keepalive.yml`.
 
 ## CI Smoke Verification
 
