@@ -261,6 +261,8 @@ const videoDropSub = document.getElementById("videoDropSub");
 const selectVideoTriggerBtn = document.getElementById("selectVideoTriggerBtn");
 const usersList = document.getElementById("usersList");
 const refreshUsersBtn = document.getElementById("refreshUsersBtn");
+const authAuditLogsList = document.getElementById("authAuditLogsList");
+const refreshAuthAuditBtn = document.getElementById("refreshAuthAuditBtn");
 const newUserUsername = document.getElementById("newUserUsername");
 const newUserDisplayName = document.getElementById("newUserDisplayName");
 const newUserPassword = document.getElementById("newUserPassword");
@@ -3486,6 +3488,7 @@ async function loadUsersList() {
           + ` &middot; ${activeText}</span>`
           + `<div class="movement-actions">`
           + `<button type="button" class="mini-action-btn" data-toggle-user="${safeUser}" data-next-active="${nextFlag}">${toggleText}</button>`
+          + `<button type="button" class="mini-action-btn" data-unlock-user="${safeUser}">Kilidi Aç</button>`
           + `<button type="button" class="mini-action-btn" data-delete-user="${safeUser}">Sil</button>`
           + `</div></div>`
         );
@@ -3494,10 +3497,49 @@ async function loadUsersList() {
   } catch (_err) {
     usersList.textContent = "Kullanıcılar yüklenirken hata oluştu.";
   }
+  await loadAuthAuditLogs();
+}
+
+async function loadAuthAuditLogs() {
+  if (!isAdminUser() || !authAuditLogsList) return;
+  try {
+    const resp = await fetch("/v1/auth/audit?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) {
+      authAuditLogsList.textContent = "Auth denetim kayıtları alınamadı.";
+      return;
+    }
+    const data = await resp.json();
+    const events = data.events || [];
+    if (events.length === 0) {
+      authAuditLogsList.textContent = "Henüz kimlik doğrulama kaydı yok.";
+      return;
+    }
+    authAuditLogsList.innerHTML = events
+      .map((ev) => {
+        const badgeCls = ev.success ? "cat-allowlist" : "cat-denylist";
+        const tsText = ev.timestamp_epoch_ms
+          ? new Date(ev.timestamp_epoch_ms).toLocaleTimeString("tr-TR")
+          : "";
+        return (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(ev.username || "-")}</strong>`
+          + ` <span class="cat-pill ${badgeCls}">${escapeHtml(ev.event_type)}</span>`
+          + ` · ${escapeHtml(ev.detail || "")}</span>`
+          + `<span class="meta">${escapeHtml(tsText)}</span>`
+          + `</div>`
+        );
+      })
+      .join("");
+  } catch (_err) {
+    authAuditLogsList.textContent = "Auth kayıtları yüklenirken hata oluştu.";
+  }
 }
 
 if (refreshUsersBtn) {
   refreshUsersBtn.addEventListener("click", loadUsersList);
+}
+if (refreshAuthAuditBtn) {
+  refreshAuthAuditBtn.addEventListener("click", loadAuthAuditLogs);
 }
 
 if (createUserBtn) {
@@ -3550,6 +3592,22 @@ if (usersList) {
       if (userMgmtMsg) {
         userMgmtMsg.textContent = resp.ok
           ? `${data.username} durumu güncellendi: ${data.is_active ? "Aktif" : "Pasif"}`
+          : `Hata: ${data.message || resp.status}`;
+      }
+      await loadUsersList();
+      return;
+    }
+    const unlockBtn = event.target.closest("[data-unlock-user]");
+    if (unlockBtn) {
+      const targetUser = unlockBtn.dataset.unlockUser || "";
+      const resp = await fetch(`/v1/auth/users/${encodeURIComponent(targetUser)}/unlock`, {
+        method: "POST",
+        headers: getApiHeaders(),
+      });
+      const data = await resp.json();
+      if (userMgmtMsg) {
+        userMgmtMsg.textContent = resp.ok
+          ? `${data.username} kilidi kaldırıldı.`
           : `Hata: ${data.message || resp.status}`;
       }
       await loadUsersList();

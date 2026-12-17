@@ -1641,7 +1641,14 @@ __STYLES__
                   <input id="adminResetPwdInput" type="password" placeholder="Yeni şifre (en az 4)">
                   <button id="adminResetPwdBtn" type="button" class="secondary">Şifre Sıfırla</button>
                 </div>
-                <div id="usersList" class="meta scroll-list" style="max-height: 320px;">Yükleniyor...</div>
+                <div id="usersList" class="meta scroll-list" style="max-height: 260px;">Yükleniyor...</div>
+                <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border);">
+                  <div class="controls-row" style="justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                    <strong style="font-size: 0.9rem;">Kimlik Doğrulama &amp; Oturum Denetim Kayıtları</strong>
+                    <button id="refreshAuthAuditBtn" type="button" class="secondary">Auth Günlüğünü Yenile</button>
+                  </div>
+                  <div id="authAuditLogsList" class="meta scroll-list" style="max-height: 220px;">Henüz kimlik doğrulama kaydı yok.</div>
+                </div>
               </div>
             </div>
 
