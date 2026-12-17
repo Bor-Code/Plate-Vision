@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hashlib
 import hmac
 import json
@@ -6,15 +8,19 @@ import sqlite3
 import threading
 import time
 from collections import deque
-from collections.abc import Mapping
-from contextlib import closing
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from plate_vision.utils.exceptions import DataIOError, InvalidInputError
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator, Mapping
+    from pathlib import Path
+
+    from plate_vision.db.engine import DatabaseEngine
 
 AuthRole = Literal["admin", "operator"]
 
@@ -145,6 +151,7 @@ class SessionManager:
         db_path: Path | None = None,
         max_failed_attempts: int = 5,
         lockout_seconds: float = 300.0,
+        engine: DatabaseEngine | None = None,
     ) -> None:
         if ttl_seconds <= 0.0:
             msg = "ttl_seconds must be > 0.0"
@@ -161,6 +168,7 @@ class SessionManager:
         self.ttl_seconds = ttl_seconds
         self.max_sessions = max_sessions
         self.db_path = db_path
+        self.engine = engine
         self.max_failed_attempts = max_failed_attempts
         self.lockout_seconds = lockout_seconds
         self._users: dict[str, _StoredUser] = {}
@@ -170,8 +178,8 @@ class SessionManager:
         self._lock = threading.Lock()
 
         now_ms = int(time.time() * 1000)
-        if self.db_path is not None:
-            self._init_and_load_db(self.db_path)
+        if self.engine is not None or self.db_path is not None:
+            self._init_and_load_db()
 
         self._ensure_seed_user(
             username=admin_username,
@@ -189,50 +197,82 @@ class SessionManager:
                 created_at_ms=now_ms,
             )
 
-    def _init_and_load_db(self, db_path: Path) -> None:
+    @property
+    def _has_persistence(self) -> bool:
+        return self.engine is not None or self.db_path is not None
+
+    def _adapt_ddl(self, sql: str) -> str:
+        return self.engine.adapt_ddl(sql) if self.engine is not None else sql
+
+    def _adapt_sql(self, sql: str) -> str:
+        return self.engine.adapt_sql(sql) if self.engine is not None else sql
+
+    @contextmanager
+    def _db_connection(self) -> Iterator[Any]:
+        if self.engine is not None:
+            with self.engine.connection() as conn:
+                yield conn
+            return
+        if self.db_path is None:
+            raise DataIOError("No persistence backend configured for SessionManager")
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            yield conn
+
+    def _init_and_load_db(self) -> None:
         try:
-            db_path.parent.mkdir(parents=True, exist_ok=True)
-            with closing(sqlite3.connect(db_path)) as conn:
-                conn.execute("PRAGMA journal_mode=WAL;")
+            with self._db_connection() as conn:
+                if self.engine is None:
+                    conn.execute("PRAGMA journal_mode=WAL;")
                 conn.execute(
-                    "CREATE TABLE IF NOT EXISTS auth_users ("
-                    "username TEXT PRIMARY KEY, "
-                    "role TEXT NOT NULL, "
-                    "display_name TEXT NOT NULL, "
-                    "salt_hex TEXT NOT NULL, "
-                    "password_hash TEXT NOT NULL, "
-                    "is_active INTEGER NOT NULL, "
-                    "created_at_ms INTEGER NOT NULL"
-                    ");"
+                    self._adapt_ddl(
+                        "CREATE TABLE IF NOT EXISTS auth_users ("
+                        "username TEXT PRIMARY KEY, "
+                        "role TEXT NOT NULL, "
+                        "display_name TEXT NOT NULL, "
+                        "salt_hex TEXT NOT NULL, "
+                        "password_hash TEXT NOT NULL, "
+                        "is_active INTEGER NOT NULL, "
+                        "created_at_ms INTEGER NOT NULL"
+                        ");"
+                    )
                 )
                 conn.execute(
-                    "CREATE TABLE IF NOT EXISTS auth_sessions ("
-                    "token TEXT PRIMARY KEY, "
-                    "username TEXT NOT NULL, "
-                    "user_json TEXT NOT NULL, "
-                    "expires_at REAL NOT NULL"
-                    ");"
+                    self._adapt_ddl(
+                        "CREATE TABLE IF NOT EXISTS auth_sessions ("
+                        "token TEXT PRIMARY KEY, "
+                        "username TEXT NOT NULL, "
+                        "user_json TEXT NOT NULL, "
+                        "expires_at REAL NOT NULL"
+                        ");"
+                    )
                 )
                 conn.execute(
-                    "CREATE TABLE IF NOT EXISTS auth_lockouts ("
-                    "username TEXT PRIMARY KEY, "
-                    "failed_count INTEGER NOT NULL, "
-                    "locked_until REAL NOT NULL"
-                    ");"
+                    self._adapt_ddl(
+                        "CREATE TABLE IF NOT EXISTS auth_lockouts ("
+                        "username TEXT PRIMARY KEY, "
+                        "failed_count INTEGER NOT NULL, "
+                        "locked_until REAL NOT NULL"
+                        ");"
+                    )
                 )
                 conn.execute(
-                    "CREATE TABLE IF NOT EXISTS auth_audit_logs ("
-                    "log_id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                    "timestamp_epoch_ms INTEGER NOT NULL, "
-                    "username TEXT NOT NULL, "
-                    "event_type TEXT NOT NULL, "
-                    "success INTEGER NOT NULL, "
-                    "detail TEXT NOT NULL"
-                    ");"
+                    self._adapt_ddl(
+                        "CREATE TABLE IF NOT EXISTS auth_audit_logs ("
+                        "log_id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "timestamp_epoch_ms INTEGER NOT NULL, "
+                        "username TEXT NOT NULL, "
+                        "event_type TEXT NOT NULL, "
+                        "success INTEGER NOT NULL, "
+                        "detail TEXT NOT NULL"
+                        ");"
+                    )
                 )
                 conn.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_auth_audit_ts "
-                    "ON auth_audit_logs (timestamp_epoch_ms DESC);"
+                    self._adapt_ddl(
+                        "CREATE INDEX IF NOT EXISTS idx_auth_audit_ts "
+                        "ON auth_audit_logs (timestamp_epoch_ms DESC);"
+                    )
                 )
                 for row in conn.execute(
                     "SELECT username, role, display_name, salt_hex, password_hash, "
@@ -250,7 +290,10 @@ class SessionManager:
                     )
                     self._users[stored.username] = stored
                 now_sec = time.time()
-                conn.execute("DELETE FROM auth_sessions WHERE expires_at <= ?;", (now_sec,))
+                conn.execute(
+                    self._adapt_sql("DELETE FROM auth_sessions WHERE expires_at <= ?;"),
+                    (now_sec,),
+                )
                 for row in conn.execute(
                     "SELECT token, user_json, expires_at FROM auth_sessions;"
                 ).fetchall():
@@ -282,20 +325,26 @@ class SessionManager:
                 conn.commit()
         except (OSError, ValueError, sqlite3.Error) as exc:
             raise DataIOError(
-                f"Failed to initialize auth SQLite store at {db_path}",
-                details={"path": str(db_path), "reason": str(exc)},
+                "Failed to initialize auth persistence store",
+                details={"path": str(self.db_path or "engine"), "reason": str(exc)},
             ) from exc
 
     def _persist_user(self, user: _StoredUser) -> None:
-        if self.db_path is None:
+        if not self._has_persistence:
             return
         try:
-            with closing(sqlite3.connect(self.db_path)) as conn:
+            with self._db_connection() as conn:
                 conn.execute(
-                    "INSERT OR REPLACE INTO auth_users "
-                    "(username, role, display_name, salt_hex, password_hash, "
-                    "is_active, created_at_ms) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?);",
+                    self._adapt_sql("DELETE FROM auth_users WHERE username = ?;"),
+                    (user.username,),
+                )
+                conn.execute(
+                    self._adapt_sql(
+                        "INSERT INTO auth_users "
+                        "(username, role, display_name, salt_hex, password_hash, "
+                        "is_active, created_at_ms) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?);"
+                    ),
                     (
                         user.username,
                         user.role,
@@ -309,18 +358,24 @@ class SessionManager:
                 conn.commit()
         except sqlite3.Error as exc:
             raise DataIOError(
-                f"Failed to persist auth user to {self.db_path}",
+                "Failed to persist auth user",
                 details={"username": user.username, "reason": str(exc)},
             ) from exc
 
     def _persist_session(self, token: str, record: _SessionRecord) -> None:
-        if self.db_path is None:
+        if not self._has_persistence:
             return
         try:
-            with closing(sqlite3.connect(self.db_path)) as conn:
+            with self._db_connection() as conn:
                 conn.execute(
-                    "INSERT OR REPLACE INTO auth_sessions "
-                    "(token, username, user_json, expires_at) VALUES (?, ?, ?, ?);",
+                    self._adapt_sql("DELETE FROM auth_sessions WHERE token = ?;"),
+                    (token,),
+                )
+                conn.execute(
+                    self._adapt_sql(
+                        "INSERT INTO auth_sessions "
+                        "(token, username, user_json, expires_at) VALUES (?, ?, ?, ?);"
+                    ),
                     (
                         token,
                         record.user.username,
@@ -331,23 +386,22 @@ class SessionManager:
                 conn.commit()
         except sqlite3.Error as exc:
             raise DataIOError(
-                f"Failed to persist auth session to {self.db_path}",
+                "Failed to persist auth session",
                 details={"reason": str(exc)},
             ) from exc
 
     def _delete_sessions_from_db(self, tokens: list[str]) -> None:
-        if self.db_path is None or not tokens:
+        if not self._has_persistence or not tokens:
             return
         try:
-            with closing(sqlite3.connect(self.db_path)) as conn:
-                conn.executemany(
-                    "DELETE FROM auth_sessions WHERE token = ?;",
-                    [(tok,) for tok in tokens],
-                )
+            with self._db_connection() as conn:
+                sql = self._adapt_sql("DELETE FROM auth_sessions WHERE token = ?;")
+                for tok in tokens:
+                    conn.execute(sql, (tok,))
                 conn.commit()
         except sqlite3.Error as exc:
             raise DataIOError(
-                f"Failed to prune auth sessions in {self.db_path}",
+                "Failed to prune auth sessions",
                 details={"reason": str(exc)},
             ) from exc
 
@@ -391,32 +445,41 @@ class SessionManager:
         return stored.to_auth_user()
 
     def _persist_lockout(self, username: str, failed_count: int, locked_until: float) -> None:
-        if self.db_path is None:
+        if not self._has_persistence:
             return
         try:
-            with closing(sqlite3.connect(self.db_path)) as conn:
+            with self._db_connection() as conn:
                 conn.execute(
-                    "INSERT OR REPLACE INTO auth_lockouts "
-                    "(username, failed_count, locked_until) VALUES (?, ?, ?);",
+                    self._adapt_sql("DELETE FROM auth_lockouts WHERE username = ?;"),
+                    (username,),
+                )
+                conn.execute(
+                    self._adapt_sql(
+                        "INSERT INTO auth_lockouts "
+                        "(username, failed_count, locked_until) VALUES (?, ?, ?);"
+                    ),
                     (username, failed_count, locked_until),
                 )
                 conn.commit()
         except sqlite3.Error as exc:
             raise DataIOError(
-                f"Failed to persist auth lockout to {self.db_path}",
+                "Failed to persist auth lockout",
                 details={"username": username, "reason": str(exc)},
             ) from exc
 
     def _delete_lockout(self, username: str) -> None:
-        if self.db_path is None:
+        if not self._has_persistence:
             return
         try:
-            with closing(sqlite3.connect(self.db_path)) as conn:
-                conn.execute("DELETE FROM auth_lockouts WHERE username = ?;", (username,))
+            with self._db_connection() as conn:
+                conn.execute(
+                    self._adapt_sql("DELETE FROM auth_lockouts WHERE username = ?;"),
+                    (username,),
+                )
                 conn.commit()
         except sqlite3.Error as exc:
             raise DataIOError(
-                f"Failed to delete auth lockout in {self.db_path}",
+                "Failed to delete auth lockout",
                 details={"username": username, "reason": str(exc)},
             ) from exc
 
@@ -438,20 +501,22 @@ class SessionManager:
             detail=detail,
         )
         self._audit_logs.append(event)
-        if self.db_path is None:
+        if not self._has_persistence:
             return
         try:
-            with closing(sqlite3.connect(self.db_path)) as conn:
+            with self._db_connection() as conn:
                 conn.execute(
-                    "INSERT INTO auth_audit_logs "
-                    "(timestamp_epoch_ms, username, event_type, success, detail) "
-                    "VALUES (?, ?, ?, ?, ?);",
+                    self._adapt_sql(
+                        "INSERT INTO auth_audit_logs "
+                        "(timestamp_epoch_ms, username, event_type, success, detail) "
+                        "VALUES (?, ?, ?, ?, ?);"
+                    ),
                     (ts_ms, username, event_type, 1 if success else 0, detail),
                 )
                 conn.commit()
         except sqlite3.Error as exc:
             raise DataIOError(
-                f"Failed to persist auth audit log to {self.db_path}",
+                "Failed to persist auth audit log",
                 details={"username": username, "reason": str(exc)},
             ) from exc
 
@@ -781,14 +846,17 @@ class SessionManager:
                 )
             del self._users[clean]
             self._revoke_user_sessions(clean)
-            if self.db_path is not None:
+            if self._has_persistence:
                 try:
-                    with closing(sqlite3.connect(self.db_path)) as conn:
-                        conn.execute("DELETE FROM auth_users WHERE username = ?;", (clean,))
+                    with self._db_connection() as conn:
+                        conn.execute(
+                            self._adapt_sql("DELETE FROM auth_users WHERE username = ?;"),
+                            (clean,),
+                        )
                         conn.commit()
                 except sqlite3.Error as exc:
                     raise DataIOError(
-                        f"Failed to delete auth user from {self.db_path}",
+                        "Failed to delete auth user",
                         details={"username": clean, "reason": str(exc)},
                     ) from exc
             return True

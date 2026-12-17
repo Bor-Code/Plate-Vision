@@ -75,6 +75,7 @@ from plate_vision.utils.exceptions import (
     PlateVisionError,
 )
 from plate_vision.utils.storage import (
+    DatabasePredictionStore,
     InMemoryPredictionStore,
     PredictionStorageProtocol,
     SqlitePredictionStore,
@@ -292,7 +293,7 @@ class SecurityAndAuditMiddleware:
             )
             return
 
-        if path not in ("/healthz", "/readyz"):
+        if path not in ("/healthz", "/ping", "/readyz"):
             if not verify_client_ip(client_host, self.config.allowed_client_ips):
                 self.metrics.record_error("FORBIDDEN")
                 self.metrics.record_request(route="__middleware__", status_code=403, latency_ms=0.0)
@@ -367,6 +368,7 @@ class SecurityAndAuditMiddleware:
                 "/",
                 "/manifest.webmanifest",
                 "/healthz",
+                "/ping",
                 "/readyz",
                 "/v1/auth/login",
                 "/v1/auth/logout",
@@ -540,11 +542,21 @@ def create_app(
             window_seconds=60.0,
         )
     )
+    db_engine = DatabaseEngine(
+        os.environ.get("PLATE_VISION_DATABASE_URL")
+        or (
+            f"sqlite:///{active_config.domain_sqlite_path}"
+            if active_config.domain_sqlite_path is not None
+            else "sqlite:///:memory:"
+        )
+    )
     active_storage: PredictionStorageProtocol
     if storage is not None:
         active_storage = storage
     elif pipeline is not None and pipeline.storage is not None:
         active_storage = pipeline.storage
+    elif db_engine.parsed.dialect == "postgresql":
+        active_storage = DatabasePredictionStore(db_engine)
     elif active_config.audit_sqlite_path is not None:
         active_storage = SqlitePredictionStore(active_config.audit_sqlite_path)
     else:
@@ -587,6 +599,7 @@ def create_app(
         operator_password=active_config.operator_password,
         ttl_seconds=active_config.session_ttl_seconds,
         db_path=active_config.auth_sqlite_path,
+        engine=db_engine if db_engine.parsed.dialect == "postgresql" else None,
     )
 
     state = ServingState(
@@ -628,16 +641,7 @@ def create_app(
         tickets=ParkingTicketManager(db_path=active_config.domain_sqlite_path),
         reservations=ReservationManager(db_path=active_config.domain_sqlite_path),
         valet=ValetManager(db_path=active_config.domain_sqlite_path),
-        db_engine=(
-            db_engine := DatabaseEngine(
-                os.environ.get("PLATE_VISION_DATABASE_URL")
-                or (
-                    f"sqlite:///{active_config.domain_sqlite_path}"
-                    if active_config.domain_sqlite_path is not None
-                    else "sqlite:///:memory:"
-                )
-            )
-        ),
+        db_engine=db_engine,
         db_migrations=(db_migrations := MigrationRunner(db_engine)),
         injected_pipeline=pipeline,
     )
@@ -745,9 +749,26 @@ def create_app(
             },
         )
 
-    @app.get("/healthz", response_model=HealthStatusResponse)
+    @app.api_route(
+        "/healthz",
+        methods=["GET", "HEAD"],
+        response_model=HealthStatusResponse,
+    )
     async def healthz() -> HealthStatusResponse:
         active_metrics.record_request("/healthz", 200, 0.1)
+        return HealthStatusResponse(
+            status="ok",
+            service="plate-vision",
+            version=__version__,
+        )
+
+    @app.api_route(
+        "/ping",
+        methods=["GET", "HEAD"],
+        response_model=HealthStatusResponse,
+    )
+    async def ping() -> HealthStatusResponse:
+        active_metrics.record_request("/ping", 200, 0.1)
         return HealthStatusResponse(
             status="ok",
             service="plate-vision",

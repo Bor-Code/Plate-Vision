@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import csv
 import hashlib
 import io
@@ -6,14 +8,18 @@ import sqlite3
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Sequence
 from contextlib import closing
-from pathlib import Path
-from typing import Generic, Protocol, TypeVar, runtime_checkable
+from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from plate_vision.utils.exceptions import ConfigurationError, DataIOError, InvalidInputError
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
+    from pathlib import Path
+
+    from plate_vision.db.engine import DatabaseEngine
 
 T = TypeVar("T")
 
@@ -495,6 +501,131 @@ class SqlitePredictionStore:
             ) from exc
 
 
+class DatabasePredictionStore:
+    """Dual-dialect (PostgreSQL + SQLite) prediction audit store backed by DatabaseEngine."""
+
+    def __init__(self, engine: DatabaseEngine, max_records: int = 100_000) -> None:
+        if max_records < 1:
+            raise ConfigurationError(
+                "max_records must be >= 1",
+                details={"max_records": max_records},
+            )
+        self.engine = engine
+        self.max_records = max_records
+        self._lock = threading.Lock()
+        try:
+            with self.engine.connection() as conn:
+                conn.execute(
+                    self.engine.adapt_ddl(
+                        "CREATE TABLE IF NOT EXISTS audit_predictions ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "payload_sha256 TEXT NOT NULL, "
+                        "country_code TEXT NOT NULL, "
+                        "plate_texts_json TEXT NOT NULL, "
+                        "confidences_json TEXT NOT NULL, "
+                        "latency_ms REAL NOT NULL, "
+                        "cached INTEGER NOT NULL, "
+                        "timestamp_epoch_ms INTEGER NOT NULL"
+                        ");"
+                    )
+                )
+                conn.execute(
+                    self.engine.adapt_ddl(
+                        "CREATE INDEX IF NOT EXISTS idx_audit_pred_country "
+                        "ON audit_predictions (country_code, id);"
+                    )
+                )
+                conn.commit()
+        except (OSError, sqlite3.Error) as exc:
+            raise DataIOError(
+                "Failed to initialize DatabasePredictionStore",
+                details={"reason": str(exc)},
+            ) from exc
+
+    def save(self, record: PredictionAuditRecord) -> None:
+        with self._lock, self.engine.connection() as conn:
+            conn.execute(
+                self.engine.adapt_sql(
+                    "INSERT INTO audit_predictions ("
+                    "payload_sha256, country_code, plate_texts_json, confidences_json, "
+                    "latency_ms, cached, timestamp_epoch_ms"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?);"
+                ),
+                (
+                    record.payload_sha256,
+                    record.country_code,
+                    json.dumps(list(record.plate_texts)),
+                    json.dumps(list(record.confidences)),
+                    record.latency_ms,
+                    int(record.cached),
+                    record.timestamp_epoch_ms,
+                ),
+            )
+            conn.commit()
+
+    def list_records(self, limit: int | None = None) -> tuple[PredictionAuditRecord, ...]:
+        if limit is not None and limit <= 0:
+            return ()
+        cols = (
+            "payload_sha256, country_code, plate_texts_json, confidences_json, "
+            "latency_ms, cached, timestamp_epoch_ms"
+        )
+        with self.engine.connection() as conn:
+            if limit is None:
+                rows = conn.execute(
+                    f"SELECT {cols} FROM audit_predictions ORDER BY id ASC;"
+                ).fetchall()
+            else:
+                rows = list(
+                    reversed(
+                        conn.execute(
+                            self.engine.adapt_sql(
+                                f"SELECT {cols} FROM audit_predictions ORDER BY id DESC LIMIT ?;"
+                            ),
+                            (limit,),
+                        ).fetchall()
+                    )
+                )
+        return tuple(SqlitePredictionStore._row_to_record(tuple(row)) for row in rows)
+
+    def search_by_plate(
+        self,
+        plate_query: str,
+        *,
+        country_code: str | None = None,
+        limit: int = 50,
+    ) -> tuple[PredictionAuditRecord, ...]:
+        return search_audit_records(
+            self.list_records(limit=self.max_records),
+            plate_query,
+            country_code=country_code,
+            limit=limit,
+        )
+
+    def summarize(self) -> AuditStorageSummary:
+        return summarize_audit_records(self.list_records(limit=self.max_records))
+
+    def prune_older_than(self, cutoff_epoch_ms: int) -> int:
+        if cutoff_epoch_ms < 0:
+            raise InvalidInputError(
+                "cutoff_epoch_ms must be non-negative",
+                details={"cutoff_epoch_ms": cutoff_epoch_ms},
+            )
+        with self._lock, self.engine.connection() as conn:
+            before_row = conn.execute("SELECT COUNT(*) FROM audit_predictions;").fetchone()
+            before_count = int(before_row[0]) if before_row is not None else 0
+            conn.execute(
+                self.engine.adapt_sql(
+                    "DELETE FROM audit_predictions WHERE timestamp_epoch_ms < ?;"
+                ),
+                (cutoff_epoch_ms,),
+            )
+            after_row = conn.execute("SELECT COUNT(*) FROM audit_predictions;").fetchone()
+            after_count = int(after_row[0]) if after_row is not None else 0
+            conn.commit()
+        return max(0, before_count - after_count)
+
+
 class PredictionCache(Generic[T]):
     def __init__(self, max_entries: int = 256) -> None:
         if max_entries < 1:
@@ -559,6 +690,7 @@ def build_audit_record(
 
 __all__ = [
     "AuditStorageSummary",
+    "DatabasePredictionStore",
     "InMemoryPredictionStore",
     "LocalJsonlPredictionStore",
     "PredictionAuditRecord",
