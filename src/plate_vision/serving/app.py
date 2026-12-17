@@ -143,11 +143,24 @@ def _build_serving_config_from_env() -> ServingConfig:
         else:
             cfg_kwargs[field_name] = env_val.strip()
 
+    cloud_provider_env = os.environ.get("PLATE_VISION_CLOUD_OCR_PROVIDER", "").strip().lower()
+    if cloud_provider_env in ("plate_recognizer", "ocr_space", "generic"):
+        cfg_kwargs["cloud_ocr_provider"] = cloud_provider_env
+    cloud_url_env = os.environ.get("PLATE_VISION_CLOUD_OCR_URL", "").strip()
+    if cloud_url_env:
+        cfg_kwargs["cloud_ocr_url"] = cloud_url_env
+    cloud_key_env = os.environ.get("PLATE_VISION_CLOUD_OCR_API_KEY", "").strip()
+    if cloud_key_env:
+        cfg_kwargs["cloud_ocr_api_key"] = cloud_key_env
+
     backend_env = os.environ.get("PLATE_VISION_INFERENCE_BACKEND", "").strip().lower()
-    if backend_env in ("onnx", "fast_alpr"):
+    if backend_env in ("onnx", "fast_alpr", "cloud_api"):
         cfg_kwargs["inference_backend"] = backend_env
-    elif "inference_backend" not in cfg_kwargs and is_fast_alpr_available():
-        cfg_kwargs["inference_backend"] = "fast_alpr"
+    elif "inference_backend" not in cfg_kwargs:
+        if cloud_key_env or cloud_url_env:
+            cfg_kwargs["inference_backend"] = "cloud_api"
+        elif is_fast_alpr_available():
+            cfg_kwargs["inference_backend"] = "fast_alpr"
     if cfg_kwargs.get("inference_backend") == "fast_alpr":
         det_env = os.environ.get("PLATE_VISION_FAST_ALPR_DETECTOR_MODEL", "").strip()
         ocr_env = os.environ.get("PLATE_VISION_FAST_ALPR_OCR_MODEL", "").strip()
@@ -783,6 +796,19 @@ def create_app(
                 ready=True,
                 detector_loaded=True,
                 recognizer_loaded=True,
+            )
+        if active_config.inference_backend == "cloud_api":
+            ready = bool(
+                active_config.cloud_ocr_api_key
+                or (active_config.cloud_ocr_provider == "generic" and active_config.cloud_ocr_url)
+            )
+            status_code = 200 if ready else 503
+            response.status_code = status_code
+            active_metrics.record_request("/readyz", status_code, 0.1)
+            return ReadinessStatusResponse(
+                ready=ready,
+                detector_loaded=ready,
+                recognizer_loaded=ready,
             )
         if active_config.inference_backend == "fast_alpr":
             available = is_fast_alpr_available()
