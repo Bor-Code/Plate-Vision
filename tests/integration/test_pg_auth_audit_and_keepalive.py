@@ -23,6 +23,8 @@ class _StrictPgCursor:
         assert "?" not in sql, f"SQLite placeholder in PG query: {sql}"
         assert "AUTOINCREMENT" not in sql, f"SQLite AUTOINCREMENT in PG DDL: {sql}"
         assert "INSERT OR REPLACE" not in sql.upper(), f"SQLite INSERT OR REPLACE in PG: {sql}"
+        if "CREATE TABLE" in sql.upper():
+            assert " INTEGER " not in sql, f"32-bit INTEGER in PG DDL overflows epoch ms: {sql}"
         translated = (
             sql.replace("BIGSERIAL PRIMARY KEY", "INTEGER PRIMARY KEY AUTOINCREMENT")
             .replace(" DOUBLE PRECISION ", " REAL ")
@@ -122,6 +124,20 @@ def test_postgres_session_manager_and_audit_store_persistence(tmp_path: Path) ->
     assert store.summarize().total_records == 1
     assert store.prune_older_than(2_000_001) == 1
     assert store.list_records() == ()
+
+    sample_ddl = (
+        "CREATE TABLE t "
+        "(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, val REAL NOT NULL);"
+    )
+    pg_ddl = engine.adapt_ddl(sample_ddl)
+    assert "BIGSERIAL PRIMARY KEY" in pg_ddl
+    assert " BIGINT " in pg_ddl
+    assert " DOUBLE PRECISION " in pg_ddl
+    assert " INTEGER " not in pg_ddl
+    sqlite_engine = DatabaseEngine("sqlite:///:memory:")
+    assert sqlite_engine.adapt_ddl(sample_ddl) == sample_ddl
+    sqlite_engine.close()
+
     engine.close()
 
 

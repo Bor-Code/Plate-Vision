@@ -161,7 +161,11 @@ class DatabaseEngine:
                         details={"dialect": "postgresql"},
                     )
                 psycopg_mod = importlib.import_module("psycopg")
-                self._pg_connect_factory = psycopg_mod.connect
+
+                def _connect_pg(dsn: str) -> Any:
+                    return psycopg_mod.connect(dsn, prepare_threshold=None)
+
+                self._pg_connect_factory = _connect_pg
         elif self.parsed.is_memory:
             self._shared_memory_conn = self._open_sqlite_connection(":memory:")
 
@@ -184,6 +188,7 @@ class DatabaseEngine:
     def adapt_ddl(self, sql: str) -> str:
         if self.parsed.dialect == "postgresql":
             adapted = sql.replace("INTEGER PRIMARY KEY AUTOINCREMENT", "BIGSERIAL PRIMARY KEY")
+            adapted = adapted.replace(" INTEGER ", " BIGINT ")
             adapted = adapted.replace(" REAL ", " DOUBLE PRECISION ")
             return self.adapt_sql(adapted)
         return sql
