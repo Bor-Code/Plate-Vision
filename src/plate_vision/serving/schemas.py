@@ -65,6 +65,7 @@ from plate_vision.serving.notifications import (
     NotificationConfigPublic,
     NotificationDeliveryRecord,
 )
+from plate_vision.serving.pos_ledger import PaymentMethod
 from plate_vision.serving.retrieval import RetrievalStatus
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.slot_map import ParkingSlot, SlotStatus
@@ -1658,6 +1659,25 @@ class SurgeQuoteRequest(BaseModel):
     event_tag: str = Field(default="", max_length=40)
 
 
+class PosPaymentCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    amount: float = Field(gt=0.0)
+    method: PaymentMethod = "cash"
+    category: str = Field(default="parking", max_length=40)
+    operator_name: str = Field(default="operator", max_length=60)
+    reference: str = Field(default="", max_length=60)
+
+
+class CashReconcileRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    operator_name: str = Field(default="operator", max_length=60)
+    counted_cash: float = Field(ge=0.0)
+    note: str = Field(default="", max_length=240)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1732,6 +1752,7 @@ __all__ = [
     "CameraWallTile",
     "CarWashOrderCreateRequest",
     "CarWashStatusUpdateRequest",
+    "CashReconcileRequest",
     "ClearanceEvaluateRequest",
     "ClearancePolicyUpdateRequest",
     "CloudOcrConfigUpdateRequest",
@@ -1819,6 +1840,7 @@ __all__ = [
     "PluginLogsResponse",
     "PluginTestRequest",
     "PluginToggleRequest",
+    "PosPaymentCreateRequest",
     "PrivacyRedactRequest",
     "PrivacyRedactResponse",
     "ReadinessStatusResponse",
