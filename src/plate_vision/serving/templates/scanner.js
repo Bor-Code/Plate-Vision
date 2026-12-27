@@ -745,6 +745,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadDisputes();
   } else if (targetView === "environmentView") {
     loadEnvironment();
+  } else if (targetView === "abandonedView") {
+    loadAbandonedCases();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8762,6 +8764,85 @@ if (envRecordBtn) {
       const r = await resp.json();
       showToast("Hava Kalitesi", `${r.floor}: ${r.quality_level} (Fan: ${r.fan_mode_applied})`, r.quality_level === "good" ? "ok" : "warn");
       loadEnvironment();
+    }
+  });
+}
+
+const abdRefreshBtn = document.getElementById("abdRefreshBtn");
+const abdSummaryStrip = document.getElementById("abdSummaryStrip");
+const abdPlateInput = document.getElementById("abdPlateInput");
+const abdSlotInput = document.getElementById("abdSlotInput");
+const abdDaysInput = document.getElementById("abdDaysInput");
+const abdNotesInput = document.getElementById("abdNotesInput");
+const createAbandonedBtn = document.getElementById("createAbandonedBtn");
+const abandonedList = document.getElementById("abandonedList");
+
+function nextAbandonedStage(stage) {
+  if (stage === "flagged") return { next: "notice_placed", label: "Uyarı Bırakıldı" };
+  if (stage === "notice_placed") return { next: "police_notified", label: "Emniyete Bildir" };
+  if (stage === "police_notified") return { next: "towed", label: "Çekildi" };
+  return null;
+}
+
+async function loadAbandonedCases() {
+  if (!abdSummaryStrip || !abandonedList) return;
+  try {
+    const resp = await fetch("/v1/campus/abandoned?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    abdSummaryStrip.textContent =
+      `Tespit: ${d.flagged_count} | Uyarı: ${d.notice_count} | Emniyet: ${d.police_count} | Çekilen: ${d.towed_count}`;
+    const list = d.cases || [];
+    abandonedList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz vaka yok.</div>'
+      : list.map((c) => {
+        const nxt = nextAbandonedStage(c.stage);
+        return `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(c.plate_text)}</strong> · ${escapeHtml(c.location_slot)} (${c.days_parked} gün)</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+          + `<span class="badge">${escapeHtml(c.stage)}</span>`
+          + (nxt ? `<button type="button" class="secondary" data-abd-id="${escapeHtml(c.case_id)}" data-abd-next="${nxt.next}">${nxt.label}</button>` : "")
+          + `</span></div>`;
+      }).join("");
+  } catch (_err) {}
+}
+
+if (abdRefreshBtn) abdRefreshBtn.addEventListener("click", () => loadAbandonedCases());
+if (createAbandonedBtn) {
+  createAbandonedBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/campus/abandoned", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (abdPlateInput ? abdPlateInput.value : "").trim(),
+        location_slot: (abdSlotInput ? abdSlotInput.value : "").trim(),
+        days_parked: Number(abdDaysInput ? abdDaysInput.value : 1) || 1,
+        notes: (abdNotesInput ? abdNotesInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Terk Edilmiş Araç", "Vaka oluşturuldu", "ok");
+      if (abdPlateInput) abdPlateInput.value = "";
+      if (abdSlotInput) abdSlotInput.value = "";
+      loadAbandonedCases();
+    }
+  });
+}
+if (abandonedList) {
+  abandonedList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-abd-id]");
+    if (!btn) return;
+    const cid = btn.getAttribute("data-abd-id");
+    const nxt = btn.getAttribute("data-abd-next");
+    if (!cid || !nxt) return;
+    const resp = await fetch(`/v1/campus/abandoned/${encodeURIComponent(cid)}/stage`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ stage: nxt }),
+    });
+    if (resp.ok) {
+      showToast("Terk Edilmiş Araç", `Aşama: ${nxt}`, "ok");
+      loadAbandonedCases();
     }
   });
 }

@@ -1,5 +1,10 @@
 from fastapi import APIRouter
 
+from plate_vision.serving.abandoned import (
+    AbandonedSummary,
+    AbandonedVehicleCase,
+    AbandonedVehicleTracker,
+)
 from plate_vision.serving.bay_sharing import (
     BayScheduleAllocation,
     BaySharingSummary,
@@ -22,6 +27,8 @@ from plate_vision.serving.environment import (
     GarageEnvironmentSummary,
 )
 from plate_vision.serving.schemas import (
+    AbandonedCaseCreateRequest,
+    AbandonedStageUpdateRequest,
     AirReadingCreateRequest,
     BayAllocationCreateRequest,
     BayAllocationDeleteResponse,
@@ -55,6 +62,12 @@ def _resolve_environment(state: ServingState) -> GarageEnvironmentMonitor:
     if state.environment is None:
         state.environment = GarageEnvironmentMonitor(state.db_engine)
     return state.environment
+
+
+def _resolve_abandoned(state: ServingState) -> AbandonedVehicleTracker:
+    if state.abandoned is None:
+        state.abandoned = AbandonedVehicleTracker(state.db_engine)
+    return state.abandoned
 
 
 def build_campus_router(state: ServingState) -> APIRouter:
@@ -190,6 +203,44 @@ def build_campus_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/admin/campus/environment/ventilation", 200, 0.1)
         return status
+
+    @router.get("/v1/campus/abandoned", response_model=AbandonedSummary)
+    async def list_abandoned_cases(
+        stage: str | None = None,
+        limit: int = 50,
+    ) -> AbandonedSummary:
+        result = _resolve_abandoned(state).summary(stage=stage, limit=limit)
+        state.metrics.record_request("/v1/campus/abandoned", 200, 0.1)
+        return result
+
+    @router.post("/v1/campus/abandoned", response_model=AbandonedVehicleCase)
+    async def flag_abandoned_vehicle(
+        payload: AbandonedCaseCreateRequest,
+    ) -> AbandonedVehicleCase:
+        rec = _resolve_abandoned(state).flag_vehicle(
+            plate_text=payload.plate_text,
+            location_slot=payload.location_slot,
+            days_parked=payload.days_parked,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/campus/abandoned", 200, 0.1)
+        return rec
+
+    @router.post(
+        "/v1/campus/abandoned/{case_id}/stage",
+        response_model=AbandonedVehicleCase,
+    )
+    async def advance_abandoned_case(
+        case_id: str,
+        payload: AbandonedStageUpdateRequest,
+    ) -> AbandonedVehicleCase:
+        rec = _resolve_abandoned(state).advance_case(
+            case_id,
+            stage=payload.stage,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/campus/abandoned/stage", 200, 0.1)
+        return rec
 
     return router
 
