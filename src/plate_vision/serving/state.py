@@ -47,6 +47,7 @@ from plate_vision.serving.notifications import AlertNotificationDispatcher
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
 from plate_vision.serving.shifts import ShiftManager
+from plate_vision.serving.slot_map import ParkingSlotMapManager
 from plate_vision.serving.tickets import ParkingTicketManager
 from plate_vision.serving.uptime import UptimeMonitor
 from plate_vision.serving.webhooks import (
@@ -258,6 +259,7 @@ class ServingState:
     db_migrations: MigrationRunner | None = None
     sites: SiteRegistryManager | None = None
     job_queue: JobQueueManager | None = None
+    slot_map: ParkingSlotMapManager | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -275,6 +277,8 @@ class ServingState:
             self.sites = SiteRegistryManager(self.db_engine)
         if self.job_queue is None:
             self.job_queue = JobQueueManager(self.db_engine)
+        if self.slot_map is None:
+            self.slot_map = ParkingSlotMapManager(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

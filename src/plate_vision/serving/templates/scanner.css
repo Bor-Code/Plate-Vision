@@ -2910,3 +2910,38 @@ html[data-theme="dark"] .receipt-pre {
   .canvas-frame { min-height: 240px; }
   canvas { max-height: 260px; }
 }
+
+.slot-map-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.slot-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.slot-tile:hover { transform: translateY(-1px); }
+.slot-tile .slot-id { font-weight: 800; font-size: 0.95rem; }
+.slot-tile .slot-meta { font-size: 0.72rem; opacity: 0.85; }
+.slot-tile .slot-plate { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; font-weight: 700; }
+
+.slot-available { border-color: #22c55e; background: rgba(34, 197, 94, 0.14); }
+.slot-occupied { border-color: #ef4444; background: rgba(239, 68, 68, 0.14); }
+.slot-reserved { border-color: #f59e0b; background: rgba(245, 158, 11, 0.16); }
+.slot-ev_charging { border-color: #3b82f6; background: rgba(59, 130, 246, 0.16); }
+.slot-maintenance { border-color: #64748b; background: rgba(100, 116, 139, 0.2); opacity: 0.8; }
+.slot-selected { box-shadow: 0 0 0 3px var(--accent); }
+.slot-highlighted { box-shadow: 0 0 0 3px #facc15; transform: scale(1.03); }

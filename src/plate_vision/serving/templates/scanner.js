@@ -713,6 +713,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadLezSummary();
   } else if (targetView === "operatorHubView") {
     loadOperatorHub();
+  } else if (targetView === "slotMapView") {
+    loadSlotMap();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -7436,3 +7438,121 @@ if (closeShortcutsHelpBtn && shortcutsHelpModal) {
 
 checkReadiness();
 bootstrapAuthSession();
+
+const slotMapFloorFilter = document.getElementById("slotMapFloorFilter");
+const slotMapFindInput = document.getElementById("slotMapFindInput");
+const slotMapFindBtn = document.getElementById("slotMapFindBtn");
+const slotMapRefreshBtn = document.getElementById("slotMapRefreshBtn");
+const slotMapSummaryStrip = document.getElementById("slotMapSummaryStrip");
+const slotMapGrid = document.getElementById("slotMapGrid");
+const slotMapSelectedLabel = document.getElementById("slotMapSelectedLabel");
+const slotMapPlateInput = document.getElementById("slotMapPlateInput");
+const slotMapAssignStatusSelect = document.getElementById("slotMapAssignStatusSelect");
+const slotMapAssignBtn = document.getElementById("slotMapAssignBtn");
+const slotMapReleaseBtn = document.getElementById("slotMapReleaseBtn");
+const slotMapMaintenanceBtn = document.getElementById("slotMapMaintenanceBtn");
+let selectedSlotId = "";
+let highlightedSlotIds = new Set();
+
+async function loadSlotMap() {
+  if (!slotMapGrid || !slotMapSummaryStrip) return;
+  try {
+    const floor = slotMapFloorFilter ? slotMapFloorFilter.value : "";
+    const qs = floor ? `?floor=${encodeURIComponent(floor)}` : "";
+    const resp = await fetch(`/v1/facility/slots${qs}`, { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    const pct = Math.round((d.occupancy_rate || 0) * 100);
+    slotMapSummaryStrip.textContent =
+      `Toplam: ${d.total_slots} | Boş: ${d.available_count} | Dolu: ${d.occupied_count} `
+      + `| Rezerve: ${d.reserved_count} | EV: ${d.ev_charging_count} `
+      + `| Bakım: ${d.maintenance_count} | Doluluk: %${pct}`;
+    const slots = d.slots || [];
+    slotMapGrid.innerHTML = slots.map((s) => {
+      const selClass = s.slot_id === selectedSlotId ? " slot-selected" : "";
+      const hiClass = highlightedSlotIds.has(s.slot_id) ? " slot-highlighted" : "";
+      return `<button type="button" class="slot-tile slot-${escapeHtml(s.status)}${selClass}${hiClass}" data-slot-id="${escapeHtml(s.slot_id)}">`
+        + `<span class="slot-id">${escapeHtml(s.slot_id)}</span>`
+        + `<span class="slot-meta">${escapeHtml(s.floor)} · ${escapeHtml(s.category.toUpperCase())}</span>`
+        + `<span class="slot-plate">${escapeHtml(s.plate_text || "-")}</span>`
+        + `</button>`;
+    }).join("");
+  } catch (_err) {}
+}
+
+if (slotMapGrid) {
+  slotMapGrid.addEventListener("click", (ev) => {
+    const tile = ev.target.closest("button[data-slot-id]");
+    if (!tile) return;
+    selectedSlotId = tile.getAttribute("data-slot-id") || "";
+    if (slotMapSelectedLabel) slotMapSelectedLabel.textContent = `Seçili: ${selectedSlotId || "-"}`;
+    loadSlotMap();
+  });
+}
+if (slotMapFloorFilter) slotMapFloorFilter.addEventListener("change", () => loadSlotMap());
+if (slotMapRefreshBtn) slotMapRefreshBtn.addEventListener("click", () => {
+  highlightedSlotIds = new Set();
+  loadSlotMap();
+});
+if (slotMapFindBtn) {
+  slotMapFindBtn.addEventListener("click", async () => {
+    const q = (slotMapFindInput ? slotMapFindInput.value : "").trim();
+    if (!q) {
+      highlightedSlotIds = new Set();
+      loadSlotMap();
+      return;
+    }
+    const resp = await fetch(`/v1/facility/slots/find?plate=${encodeURIComponent(q)}`, { headers: getApiHeaders() });
+    if (resp.ok) {
+      const d = await resp.json();
+      highlightedSlotIds = new Set((d.matches || []).map((m) => m.slot_id));
+      showToast("Araç Arama", `${d.count || 0} park yeri bulundu`, d.count > 0 ? "ok" : "warn");
+      loadSlotMap();
+    }
+  });
+}
+if (slotMapAssignBtn) {
+  slotMapAssignBtn.addEventListener("click", async () => {
+    if (!selectedSlotId) { showToast("Park Haritası", "Önce bir park cebi seçin", "warn"); return; }
+    const plate = (slotMapPlateInput ? slotMapPlateInput.value : "").trim();
+    const status = slotMapAssignStatusSelect ? slotMapAssignStatusSelect.value : "occupied";
+    const resp = await fetch(`/v1/facility/slots/${encodeURIComponent(selectedSlotId)}/assign`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ plate_text: plate, status }),
+    });
+    if (resp.ok) {
+      showToast("Park Haritası", `${selectedSlotId} güncellendi`, "ok");
+      loadSlotMap();
+    } else {
+      showToast("Park Haritası", "Atama başarısız (plaka/bakım kontrol edin)", "err");
+    }
+  });
+}
+if (slotMapReleaseBtn) {
+  slotMapReleaseBtn.addEventListener("click", async () => {
+    if (!selectedSlotId) return;
+    const resp = await fetch(`/v1/facility/slots/${encodeURIComponent(selectedSlotId)}/release`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+    });
+    if (resp.ok) {
+      showToast("Park Haritası", `${selectedSlotId} boşaltıldı`, "ok");
+      loadSlotMap();
+    }
+  });
+}
+if (slotMapMaintenanceBtn) {
+  slotMapMaintenanceBtn.addEventListener("click", async () => {
+    if (!selectedSlotId) return;
+    const resp = await fetch(`/v1/admin/facility/slots/${encodeURIComponent(selectedSlotId)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: "maintenance", plate_text: "" }),
+    });
+    if (resp.ok) {
+      showToast("Park Haritası", `${selectedSlotId} bakıma alındı`, "ok");
+      loadSlotMap();
+    }
+  });
+}
