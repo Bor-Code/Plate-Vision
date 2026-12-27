@@ -1706,6 +1706,20 @@ __STYLES__
 
             <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
               <div class="card-header">
+                <h3>Canlı Uptime &amp; Keep-Alive İzleme</h3>
+                <div class="controls-row" style="margin: 0;">
+                  <button id="refreshUptimeBtn" type="button" class="secondary">Yenile</button>
+                  <button id="probeUptimeBtn" type="button" class="primary">Anlık Sağlık Probu</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="uptimeStatusStrip" class="status-bar">Uptime ve veritabanı gecikmesi yükleniyor...</div>
+                <div id="uptimeHeartbeatsList" class="scroll-list meta" style="max-height: 160px; margin-top: 8px;">Henüz heartbeat kaydı yok.</div>
+              </div>
+            </div>
+
+            <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header">
                 <h3>Bulut OCR (Cloud API) Yönetim &amp; Bağlantı Testi</h3>
                 <div class="controls-row" style="margin: 0;">
                   <button id="saveCloudOcrBtn" type="button" class="primary">Kaydet &amp; Aktifleştir</button>
