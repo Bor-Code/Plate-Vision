@@ -148,6 +148,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
           <span>Kurumsal Hesaplar &amp; Fatura</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="clearance" data-view="clearanceView" data-title="Yükseklik &amp; LPG Kontrolü">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Yükseklik &amp; LPG Kontrolü</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1552,6 +1556,42 @@ __STYLES__
             <div class="card">
               <div class="card-header"><h3>Faturalar</h3></div>
               <div class="card-body"><div id="corpInvoicesList" class="scroll-list meta" style="max-height: 240px;">Henüz fatura yok.</div></div>
+            </div>
+          </section>
+        </div>
+
+        <div id="clearanceView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Araç Sınıfı, Yükseklik Limiti &amp; LPG Kapalı Otopark Kuralı</h2>
+              <p class="page-subtitle">Tavan yüksekliği ve LPG uyumluluğunu kontrol edip araçları güvenli alana yönlendirin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Giriş Uygunluk Kontrolü</h3>
+                <button id="clrRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="clrSummaryStrip" class="status-bar">Uygunluk kuralları yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="clrPlateInput" type="text" placeholder="Plaka" style="max-width: 170px;">
+                  <select id="clrClassSelect" style="max-width: 170px;">
+                    <option value="sedan">Otomobil (sedan)</option>
+                    <option value="suv">SUV</option>
+                    <option value="van">Panelvan</option>
+                    <option value="motorcycle">Motosiklet</option>
+                    <option value="truck">Kamyon</option>
+                    <option value="lpg_vehicle">LPG Araç</option>
+                  </select>
+                  <input id="clrHeightInput" type="number" min="50" value="165" placeholder="Yükseklik (cm)" style="max-width: 130px;">
+                  <label style="display: inline-flex; gap: 6px; align-items: center;"><input id="clrLpgCheck" type="checkbox"> LPG&apos;li</label>
+                  <button id="clrEvaluateBtn" type="button" class="primary">Kontrol Et</button>
+                </div>
+                <div id="clrChecksList" class="scroll-list meta" style="max-height: 250px; margin-top: 10px;">Henüz kontrol kaydı yok.</div>
+              </div>
             </div>
           </section>
         </div>

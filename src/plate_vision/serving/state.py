@@ -40,6 +40,7 @@ from plate_vision.plugins.registry import PluginManager, create_default_plugin_m
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import SessionManager
 from plate_vision.serving.car_wash import CarWashManager
+from plate_vision.serving.clearance import VehicleClearanceGuard
 from plate_vision.serving.corporate import CorporateAccountManager
 from plate_vision.serving.emergency import EmergencyEvacuationManager
 from plate_vision.serving.ev_charging import EvChargingManager
@@ -274,6 +275,7 @@ class ServingState:
     inspections: InspectionAndLostFoundManager | None = None
     retrieval: VehicleRetrievalManager | None = None
     corporate: CorporateAccountManager | None = None
+    clearance: VehicleClearanceGuard | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -307,6 +309,8 @@ class ServingState:
             self.retrieval = VehicleRetrievalManager(self.db_engine)
         if self.corporate is None:
             self.corporate = CorporateAccountManager(self.db_engine)
+        if self.clearance is None:
+            self.clearance = VehicleClearanceGuard(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":
