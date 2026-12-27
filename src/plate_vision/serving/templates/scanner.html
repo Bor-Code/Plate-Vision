@@ -139,6 +139,12 @@ __STYLES__
           <span>Hasar Tutanağı &amp; Kayıp Eşya</span>
         </button>
 
+        <div class="sidebar-section-label">İşletme &amp; Finans</div>
+        <button type="button" class="sidebar-link" data-nav="retrieval" data-view="retrievalView" data-title="Aracımı Çağır (Vale)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <span>Aracımı Çağır (Vale)</span>
+        </button>
+
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -1477,6 +1483,35 @@ __STYLES__
                   <button id="reportLostItemBtn" type="button" class="primary">Kayıt Aç</button>
                 </div>
                 <div id="lostItemsList" class="scroll-list meta" style="max-height: 220px; margin-top: 8px;">Henüz kayıp eşya yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="retrievalView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Vale &ldquo;Aracımı Kapıya Çağır&rdquo; &amp; Canlı Bekleme Panosu</h2>
+              <p class="page-subtitle">Plaka veya fiş koduyla araç çağırma talebi açın ve teslim aşamalarını canlı yönetin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Çağrı Panosu</h3>
+                <button id="retRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="retSummaryStrip" class="status-bar">Çağrı panosu yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="retPlateInput" type="text" placeholder="Plaka (örn. 34VAL10)" style="max-width: 190px;">
+                  <input id="retTicketInput" type="text" placeholder="Fiş Kodu (ops.)" style="max-width: 150px;">
+                  <input id="retGateInput" type="text" value="Ana Kapı" placeholder="Teslim Kapısı" style="max-width: 170px;">
+                  <input id="retEtaInput" type="number" min="0" value="5" placeholder="ETA (dk)" style="max-width: 100px;">
+                  <button id="createRetrievalBtn" type="button" class="primary">Aracımı Getir</button>
+                </div>
+                <div id="retrievalList" class="scroll-list meta" style="max-height: 290px; margin-top: 10px;">Henüz araç çağırma talebi yok.</div>
               </div>
             </div>
           </section>

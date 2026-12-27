@@ -725,6 +725,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadEmergencyStatus();
   } else if (targetView === "inspectionsView") {
     loadInspectionsSummary();
+  } else if (targetView === "retrievalView") {
+    loadRetrievalBoard();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8006,6 +8008,89 @@ if (lostItemsList) {
     if (resp.ok) {
       showToast("Kayıp Eşya", "Teslim edildi olarak işaretlendi", "ok");
       loadInspectionsSummary();
+    }
+  });
+}
+
+const retRefreshBtn = document.getElementById("retRefreshBtn");
+const retSummaryStrip = document.getElementById("retSummaryStrip");
+const retPlateInput = document.getElementById("retPlateInput");
+const retTicketInput = document.getElementById("retTicketInput");
+const retGateInput = document.getElementById("retGateInput");
+const retEtaInput = document.getElementById("retEtaInput");
+const createRetrievalBtn = document.getElementById("createRetrievalBtn");
+const retrievalList = document.getElementById("retrievalList");
+
+function nextRetrievalStage(status) {
+  if (status === "requested") return { next: "assigned", label: "Vale Ata" };
+  if (status === "assigned") return { next: "preparing", label: "Hazırlanıyor" };
+  if (status === "preparing") return { next: "at_gate", label: "Kapıda" };
+  if (status === "at_gate") return { next: "handed_over", label: "Teslim Et" };
+  return null;
+}
+
+async function loadRetrievalBoard() {
+  if (!retSummaryStrip || !retrievalList) return;
+  try {
+    const resp = await fetch("/v1/commerce/retrieval?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    retSummaryStrip.textContent =
+      `Talep: ${d.requested_count} | Yolda/Hazırlık: ${d.active_count} `
+      + `| Kapıda: ${d.at_gate_count} | Teslim: ${d.handed_over_count}`;
+    const list = d.requests || [];
+    retrievalList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz araç çağırma talebi yok.</div>'
+      : list.map((r) => {
+        const nxt = nextRetrievalStage(r.status);
+        return `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(r.plate_text)}</strong> · ${escapeHtml(r.pickup_gate)} (${r.eta_minutes} dk)</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+          + `<span class="badge">${escapeHtml(r.status)}</span>`
+          + (nxt ? `<button type="button" class="secondary" data-ret-id="${escapeHtml(r.request_id)}" data-ret-next="${nxt.next}">${nxt.label}</button>` : "")
+          + `</span></div>`;
+      }).join("");
+  } catch (_err) {}
+}
+
+if (retRefreshBtn) retRefreshBtn.addEventListener("click", () => loadRetrievalBoard());
+if (createRetrievalBtn) {
+  createRetrievalBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/commerce/retrieval", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (retPlateInput ? retPlateInput.value : "").trim(),
+        ticket_code: (retTicketInput ? retTicketInput.value : "").trim(),
+        pickup_gate: (retGateInput ? retGateInput.value : "Ana Kapı").trim() || "Ana Kapı",
+        eta_minutes: Number(retEtaInput ? retEtaInput.value : 5) || 5,
+      }),
+    });
+    if (resp.ok) {
+      showToast("Vale Çağrı", "Araç çağırma talebi açıldı", "ok");
+      if (retPlateInput) retPlateInput.value = "";
+      if (retTicketInput) retTicketInput.value = "";
+      loadRetrievalBoard();
+    } else {
+      showToast("Vale Çağrı", "Talep açılamadı", "err");
+    }
+  });
+}
+if (retrievalList) {
+  retrievalList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-ret-id]");
+    if (!btn) return;
+    const rid = btn.getAttribute("data-ret-id");
+    const nxt = btn.getAttribute("data-ret-next");
+    if (!rid || !nxt) return;
+    const resp = await fetch(`/v1/commerce/retrieval/${encodeURIComponent(rid)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: nxt, valet_runner: "valet1" }),
+    });
+    if (resp.ok) {
+      showToast("Vale Çağrı", `Durum güncellendi: ${nxt}`, "ok");
+      loadRetrievalBoard();
     }
   });
 }

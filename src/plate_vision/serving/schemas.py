@@ -63,6 +63,7 @@ from plate_vision.serving.notifications import (
     NotificationConfigPublic,
     NotificationDeliveryRecord,
 )
+from plate_vision.serving.retrieval import RetrievalStatus
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.slot_map import ParkingSlot, SlotStatus
 from plate_vision.serving.tickets import ParkingTicketRecord
@@ -1568,6 +1569,23 @@ class LostFoundStatusUpdateRequest(BaseModel):
     notes: str = Field(default="", max_length=300)
 
 
+class RetrievalCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    ticket_code: str = Field(default="", max_length=40)
+    pickup_gate: str = Field(default="Ana Kapi", max_length=60)
+    eta_minutes: int = Field(default=5, ge=0, le=180)
+
+
+class RetrievalUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: RetrievalStatus
+    valet_runner: str = Field(default="", max_length=60)
+    eta_minutes: int | None = Field(default=None, ge=0, le=180)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1730,6 +1748,8 @@ __all__ = [
     "ReservationCancelResponse",
     "ReservationCreateRequest",
     "ReservationsListResponse",
+    "RetrievalCreateRequest",
+    "RetrievalUpdateRequest",
     "ServiceInfoResponse",
     "ShadowClearResponse",
     "ShadowRecordsResponse",
