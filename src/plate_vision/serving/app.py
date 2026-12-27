@@ -657,7 +657,7 @@ def create_app(
         valet=ValetManager(db_path=active_config.domain_sqlite_path),
         db_engine=db_engine,
         db_migrations=(db_migrations := MigrationRunner(db_engine)),
-        notifications=AlertNotificationDispatcher.from_env(),
+        notifications=AlertNotificationDispatcher.from_env(engine=db_engine),
         injected_pipeline=pipeline,
     )
     db_migrations.upgrade()
