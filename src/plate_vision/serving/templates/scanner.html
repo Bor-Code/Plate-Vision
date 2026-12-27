@@ -165,6 +165,12 @@ __STYLES__
           <span>Donanım Arıza &amp; Bakım</span>
         </button>
 
+        <div class="sidebar-section-label">Akıllı Kampüs &amp; Destek</div>
+        <button type="button" class="sidebar-link" data-nav="deliveries" data-view="deliveriesView" data-title="Kargo &amp; Kurye Kapısı">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+          <span>Kargo &amp; Kurye Kapısı</span>
+        </button>
+
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -1718,6 +1724,45 @@ __STYLES__
                   <button id="createAssetTicketBtn" type="button" class="primary">Bilet Aç</button>
                 </div>
                 <div id="assetTicketsList" class="scroll-list meta" style="max-height: 270px; margin-top: 10px;">Henüz bakım bileti yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="deliveriesView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Kargo, Kurye &amp; Teknik Servis Hızlı Geçiş Kapısı</h2>
+              <p class="page-subtitle">Süreli ücretsiz geçiş tanımlayın ve teslimat süresini aşan araçları anlık yakalayın</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Hızlı Geçiş İzni</h3>
+                <button id="dlvRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="dlvSummaryStrip" class="status-bar">Teslimat kayıtları yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="dlvPlateInput" type="text" placeholder="Plaka" style="max-width: 160px;">
+                  <input id="dlvCompanyInput" type="text" placeholder="Firma / Kurye" style="max-width: 190px;">
+                  <select id="dlvTypeSelect" style="max-width: 160px;">
+                    <option value="courier">Kurye</option>
+                    <option value="cargo">Kargo</option>
+                    <option value="food_delivery">Yemek Kuryesi</option>
+                    <option value="maintenance_vendor">Teknik Servis</option>
+                  </select>
+                  <input id="dlvBlockInput" type="text" value="A Blok" placeholder="Blok" style="max-width: 120px;">
+                  <select id="dlvMinutesSelect" style="max-width: 110px;">
+                    <option value="15">15 dk</option>
+                    <option value="30" selected>30 dk</option>
+                    <option value="60">60 dk</option>
+                  </select>
+                  <button id="issueDeliveryBtn" type="button" class="primary">İzin Ver</button>
+                </div>
+                <div id="deliveriesList" class="scroll-list meta" style="max-height: 270px; margin-top: 10px;">Henüz teslimat izni yok.</div>
               </div>
             </div>
           </section>

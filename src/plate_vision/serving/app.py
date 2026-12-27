@@ -43,6 +43,7 @@ from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.notifications import AlertNotificationDispatcher
 from plate_vision.serving.routers import (
     build_auth_router,
+    build_campus_router,
     build_commerce_router,
     build_domain_router,
     build_facility_router,
@@ -855,6 +856,7 @@ def create_app(
     app.include_router(build_domain_router(state))
     app.include_router(build_facility_router(state))
     app.include_router(build_commerce_router(state))
+    app.include_router(build_campus_router(state))
 
     return app
 
