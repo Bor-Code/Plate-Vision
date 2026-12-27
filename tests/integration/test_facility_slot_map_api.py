@@ -84,7 +84,8 @@ def test_slot_map_postgres_persistence_and_rules(tmp_path: Path) -> None:
     assert restarted.find_plate("") == ()
     assert len(restarted.list_slots(floor="K2").slots) == 12
     assert restarted.set_slot_status("A05", "reserved", plate_text="06RES01").status == "reserved"
-    assert restarted.set_slot_status("B10", "ev_charging", plate_text="34EV10").status == "ev_charging"
+    ev_slot = restarted.set_slot_status("B10", "ev_charging", plate_text="34EV10")
+    assert ev_slot.status == "ev_charging"
     with pytest.raises(InvalidInputError):
         restarted.assign_slot("Z99", "34BAD99")
     assert restarted.release_slot("A01").status == "available"
