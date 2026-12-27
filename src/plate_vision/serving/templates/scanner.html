@@ -156,6 +156,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
           <span>Dinamik Fiyatlandırma</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="pos-ledger" data-view="posLedgerView" data-title="Kasa &amp; Ödeme Mutabakatı">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>
+          <span>Kasa &amp; Ödeme Mutabakatı</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1625,6 +1629,51 @@ __STYLES__
                 <div id="surgeQuoteStrip" class="status-bar" style="margin-top: 8px;">Simülasyon için Hesapla butonuna basın.</div>
                 <div id="surgeRulesList" class="scroll-list meta" style="max-height: 240px; margin-top: 10px;">Kurallar yükleniyor...</div>
               </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="posLedgerView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Ödeme Yöntemi Defteri &amp; Kasa Sayım Mutabakatı</h2>
+              <p class="page-subtitle">Nakit, kart, HGS ve kurumsal tahsilatları ayrı izleyip vardiya sonu kasa farkını raporlayın</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Tahsilat Kaydı &amp; Kasa Mutabakatı</h3>
+                <button id="posRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="posSummaryStrip" class="status-bar">Kasa verileri yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="posPlateInput" type="text" placeholder="Plaka" style="max-width: 170px;">
+                  <input id="posAmountInput" type="number" min="1" value="100" placeholder="Tutar (TRY)" style="max-width: 130px;">
+                  <select id="posMethodSelect" style="max-width: 160px;">
+                    <option value="cash">Nakit</option>
+                    <option value="card">Kredi Kartı</option>
+                    <option value="hgs">HGS</option>
+                    <option value="corporate">Kurumsal Cari</option>
+                  </select>
+                  <button id="posRecordBtn" type="button" class="primary">Ödeme Kaydet</button>
+                </div>
+                <div class="controls-row" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border);">
+                  <input id="posCountedCashInput" type="number" min="0" value="0" placeholder="Sayılan Nakit (TRY)" style="max-width: 180px;">
+                  <input id="posReconNoteInput" type="text" placeholder="Mutabakat notu" style="flex: 1;">
+                  <button id="posReconcileBtn" type="button" class="secondary">Kasa Mutabakatı Al</button>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Son Tahsilatlar</h3></div>
+              <div class="card-body"><div id="posPaymentsList" class="scroll-list meta" style="max-height: 220px;">Henüz tahsilat yok.</div></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Kasa Mutabakat Geçmişi</h3></div>
+              <div class="card-body"><div id="posReconsList" class="scroll-list meta" style="max-height: 220px;">Henüz mutabakat yok.</div></div>
             </div>
           </section>
         </div>

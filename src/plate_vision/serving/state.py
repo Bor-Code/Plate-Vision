@@ -50,6 +50,7 @@ from plate_vision.serving.incidents import IncidentManager
 from plate_vision.serving.inspections import InspectionAndLostFoundManager
 from plate_vision.serving.metrics import PrometheusMetricsRegistry
 from plate_vision.serving.notifications import AlertNotificationDispatcher
+from plate_vision.serving.pos_ledger import PosLedgerManager
 from plate_vision.serving.retrieval import VehicleRetrievalManager
 from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
@@ -278,6 +279,7 @@ class ServingState:
     corporate: CorporateAccountManager | None = None
     clearance: VehicleClearanceGuard | None = None
     surge_pricing: DynamicSurgePricingEngine | None = None
+    pos_ledger: PosLedgerManager | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -315,6 +317,8 @@ class ServingState:
             self.clearance = VehicleClearanceGuard(self.db_engine)
         if self.surge_pricing is None:
             self.surge_pricing = DynamicSurgePricingEngine(self.db_engine)
+        if self.pos_ledger is None:
+            self.pos_ledger = PosLedgerManager(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

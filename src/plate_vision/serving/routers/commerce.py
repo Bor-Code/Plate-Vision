@@ -12,18 +12,26 @@ from plate_vision.serving.corporate import (
     CorporateBillingSummary,
     CorporateInvoice,
 )
+from plate_vision.serving.pos_ledger import (
+    CashReconciliationReport,
+    PosLedgerManager,
+    PosLedgerSummary,
+    PosPaymentEntry,
+)
 from plate_vision.serving.retrieval import (
     RetrievalBoardSummary,
     VehicleRetrievalManager,
     VehicleRetrievalRequestRecord,
 )
 from plate_vision.serving.schemas import (
+    CashReconcileRequest,
     ClearanceEvaluateRequest,
     ClearancePolicyUpdateRequest,
     CorporateAccountCreateRequest,
     CorporateInvoiceCreateRequest,
     CorporateInvoiceStatusRequest,
     CorporatePlateAddRequest,
+    PosPaymentCreateRequest,
     RetrievalCreateRequest,
     RetrievalUpdateRequest,
     SurgeQuoteRequest,
@@ -61,6 +69,12 @@ def _resolve_surge(state: ServingState) -> DynamicSurgePricingEngine:
     if state.surge_pricing is None:
         state.surge_pricing = DynamicSurgePricingEngine(state.db_engine)
     return state.surge_pricing
+
+
+def _resolve_pos_ledger(state: ServingState) -> PosLedgerManager:
+    if state.pos_ledger is None:
+        state.pos_ledger = PosLedgerManager(state.db_engine)
+    return state.pos_ledger
 
 
 def build_commerce_router(state: ServingState) -> APIRouter:
@@ -230,6 +244,35 @@ def build_commerce_router(state: ServingState) -> APIRouter:
         rule = _resolve_surge(state).toggle_rule(rule_id, active=payload.active)
         state.metrics.record_request("/v1/admin/commerce/pricing/rules/toggle", 200, 0.1)
         return rule
+
+    @router.get("/v1/commerce/pos/summary", response_model=PosLedgerSummary)
+    async def get_pos_ledger_summary(limit: int = 50) -> PosLedgerSummary:
+        result = _resolve_pos_ledger(state).summary(limit=limit)
+        state.metrics.record_request("/v1/commerce/pos/summary", 200, 0.1)
+        return result
+
+    @router.post("/v1/commerce/pos/payments", response_model=PosPaymentEntry)
+    async def record_pos_payment(payload: PosPaymentCreateRequest) -> PosPaymentEntry:
+        entry = _resolve_pos_ledger(state).record_payment(
+            plate_text=payload.plate_text,
+            amount=payload.amount,
+            method=payload.method,
+            category=payload.category,
+            operator_name=payload.operator_name,
+            reference=payload.reference,
+        )
+        state.metrics.record_request("/v1/commerce/pos/payments", 200, 0.1)
+        return entry
+
+    @router.post("/v1/commerce/pos/reconcile", response_model=CashReconciliationReport)
+    async def reconcile_pos_cash(payload: CashReconcileRequest) -> CashReconciliationReport:
+        report = _resolve_pos_ledger(state).reconcile_cash(
+            operator_name=payload.operator_name,
+            counted_cash=payload.counted_cash,
+            note=payload.note,
+        )
+        state.metrics.record_request("/v1/commerce/pos/reconcile", 200, 0.1)
+        return report
 
     return router
 

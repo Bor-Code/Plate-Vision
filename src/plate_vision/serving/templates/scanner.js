@@ -733,6 +733,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadClearanceSummary();
   } else if (targetView === "surgePricingView") {
     loadSurgeRules();
+  } else if (targetView === "posLedgerView") {
+    loadPosLedger();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8307,6 +8309,94 @@ if (surgeRulesList) {
     if (resp.ok) {
       showToast("Dinamik Fiyat", "Kural durumu güncellendi", "ok");
       loadSurgeRules();
+    }
+  });
+}
+
+const posRefreshBtn = document.getElementById("posRefreshBtn");
+const posSummaryStrip = document.getElementById("posSummaryStrip");
+const posPlateInput = document.getElementById("posPlateInput");
+const posAmountInput = document.getElementById("posAmountInput");
+const posMethodSelect = document.getElementById("posMethodSelect");
+const posRecordBtn = document.getElementById("posRecordBtn");
+const posCountedCashInput = document.getElementById("posCountedCashInput");
+const posReconNoteInput = document.getElementById("posReconNoteInput");
+const posReconcileBtn = document.getElementById("posReconcileBtn");
+const posPaymentsList = document.getElementById("posPaymentsList");
+const posReconsList = document.getElementById("posReconsList");
+
+async function loadPosLedger() {
+  if (!posSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/commerce/pos/summary?limit=40", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    posSummaryStrip.textContent =
+      `Toplam: ${d.total_collected} TRY | Nakit: ${d.cash_total} | Kart: ${d.card_total} `
+      + `| HGS: ${d.hgs_total} | Kurumsal: ${d.corporate_total}`;
+    if (posPaymentsList) {
+      const list = d.payments || [];
+      posPaymentsList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz tahsilat yok.</div>'
+        : list.map((p) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(p.plate_text)}</strong> · ${p.amount} TRY</span>`
+          + `<span class="badge">${escapeHtml(p.method)}</span>`
+          + `</div>`
+        )).join("");
+    }
+    if (posReconsList) {
+      const rlist = d.reconciliations || [];
+      posReconsList.innerHTML = rlist.length === 0
+        ? '<div class="meta">Henüz mutabakat yok.</div>'
+        : rlist.map((r) => (
+          `<div class="audit-item">`
+          + `<span><strong>Beklenen: ${r.expected_cash} / Sayılan: ${r.counted_cash} TRY</strong></span>`
+          + `<span class="badge">Fark: ${r.variance}</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (posRefreshBtn) posRefreshBtn.addEventListener("click", () => loadPosLedger());
+if (posRecordBtn) {
+  posRecordBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/commerce/pos/payments", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (posPlateInput ? posPlateInput.value : "").trim(),
+        amount: Number(posAmountInput ? posAmountInput.value : 0) || 0,
+        method: posMethodSelect ? posMethodSelect.value : "cash",
+        operator_name: (currentAuthUser && currentAuthUser.username) ? currentAuthUser.username : "operator",
+      }),
+    });
+    if (resp.ok) {
+      showToast("Kasa", "Tahsilat kaydedildi", "ok");
+      if (posPlateInput) posPlateInput.value = "";
+      loadPosLedger();
+    } else {
+      showToast("Kasa", "Tahsilat kaydedilemedi", "err");
+    }
+  });
+}
+if (posReconcileBtn) {
+  posReconcileBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/commerce/pos/reconcile", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        operator_name: (currentAuthUser && currentAuthUser.username) ? currentAuthUser.username : "operator",
+        counted_cash: Number(posCountedCashInput ? posCountedCashInput.value : 0) || 0,
+        note: (posReconNoteInput ? posReconNoteInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      const r = await resp.json();
+      showToast("Kasa Mutabakatı", `Fark: ${r.variance} TRY`, r.variance === 0 ? "ok" : "warn");
+      if (posReconNoteInput) posReconNoteInput.value = "";
+      loadPosLedger();
     }
   });
 }
