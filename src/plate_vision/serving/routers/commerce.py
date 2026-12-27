@@ -26,8 +26,17 @@ from plate_vision.serving.schemas import (
     CorporatePlateAddRequest,
     RetrievalCreateRequest,
     RetrievalUpdateRequest,
+    SurgeQuoteRequest,
+    SurgeRuleCreateRequest,
+    SurgeRuleToggleRequest,
 )
 from plate_vision.serving.state import ServingState
+from plate_vision.serving.surge_pricing import (
+    DynamicSurgePricingEngine,
+    SurgePricingRule,
+    SurgePricingSummary,
+    SurgeQuoteResult,
+)
 
 
 def _resolve_retrieval(state: ServingState) -> VehicleRetrievalManager:
@@ -46,6 +55,12 @@ def _resolve_clearance(state: ServingState) -> VehicleClearanceGuard:
     if state.clearance is None:
         state.clearance = VehicleClearanceGuard(state.db_engine)
     return state.clearance
+
+
+def _resolve_surge(state: ServingState) -> DynamicSurgePricingEngine:
+    if state.surge_pricing is None:
+        state.surge_pricing = DynamicSurgePricingEngine(state.db_engine)
+    return state.surge_pricing
 
 
 def build_commerce_router(state: ServingState) -> APIRouter:
@@ -175,6 +190,46 @@ def build_commerce_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/admin/commerce/clearance/policy", 200, 0.1)
         return cfg
+
+    @router.get("/v1/commerce/pricing/surge", response_model=SurgePricingSummary)
+    async def get_surge_pricing_summary() -> SurgePricingSummary:
+        result = _resolve_surge(state).summary()
+        state.metrics.record_request("/v1/commerce/pricing/surge", 200, 0.1)
+        return result
+
+    @router.post("/v1/commerce/pricing/quote", response_model=SurgeQuoteResult)
+    async def quote_surge_price(payload: SurgeQuoteRequest) -> SurgeQuoteResult:
+        res = _resolve_surge(state).quote_price(
+            base_hourly_rate=payload.base_hourly_rate,
+            hours=payload.hours,
+            occupancy_pct=payload.occupancy_pct,
+            event_tag=payload.event_tag,
+        )
+        state.metrics.record_request("/v1/commerce/pricing/quote", 200, 0.1)
+        return res
+
+    @router.post("/v1/admin/commerce/pricing/rules", response_model=SurgePricingRule)
+    async def admin_create_surge_rule(payload: SurgeRuleCreateRequest) -> SurgePricingRule:
+        rule = _resolve_surge(state).create_rule(
+            name=payload.name,
+            min_occupancy_pct=payload.min_occupancy_pct,
+            multiplier=payload.multiplier,
+            event_tag=payload.event_tag,
+        )
+        state.metrics.record_request("/v1/admin/commerce/pricing/rules", 200, 0.1)
+        return rule
+
+    @router.post(
+        "/v1/admin/commerce/pricing/rules/{rule_id}/toggle",
+        response_model=SurgePricingRule,
+    )
+    async def admin_toggle_surge_rule(
+        rule_id: str,
+        payload: SurgeRuleToggleRequest,
+    ) -> SurgePricingRule:
+        rule = _resolve_surge(state).toggle_rule(rule_id, active=payload.active)
+        state.metrics.record_request("/v1/admin/commerce/pricing/rules/toggle", 200, 0.1)
+        return rule
 
     return router
 

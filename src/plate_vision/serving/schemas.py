@@ -1634,6 +1634,30 @@ class ClearancePolicyUpdateRequest(BaseModel):
     outdoor_zone_label: str = Field(default="Acik Otopark", max_length=60)
 
 
+class SurgeRuleCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    min_occupancy_pct: float = Field(default=80.0, ge=0.0, le=100.0)
+    multiplier: float = Field(default=1.25, ge=1.0, le=5.0)
+    event_tag: str = Field(default="", max_length=40)
+
+
+class SurgeRuleToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    active: bool
+
+
+class SurgeQuoteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    base_hourly_rate: float = Field(default=50.0, gt=0.0)
+    hours: float = Field(default=2.0, gt=0.0)
+    occupancy_pct: float = Field(default=85.0, ge=0.0, le=100.0)
+    event_tag: str = Field(default="", max_length=40)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1822,6 +1846,9 @@ __all__ = [
     "SlotSearchResponse",
     "SlotStatusUpdateRequest",
     "StructuredErrorResponse",
+    "SurgeQuoteRequest",
+    "SurgeRuleCreateRequest",
+    "SurgeRuleToggleRequest",
     "TicketCheckoutRequest",
     "TicketCheckoutResponse",
     "TollAccountRegisterRequest",
