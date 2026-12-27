@@ -741,6 +741,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadDeliveries();
   } else if (targetView === "baySharingView") {
     loadBaySharing();
+  } else if (targetView === "disputesView") {
+    loadDisputes();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8628,6 +8630,87 @@ if (bayAllocationsList) {
     if (resp.ok) {
       showToast("Park Paylaşımı", "Plan silindi", "ok");
       loadBaySharing();
+    }
+  });
+}
+
+const dspRefreshBtn = document.getElementById("dspRefreshBtn");
+const dspSummaryStrip = document.getElementById("dspSummaryStrip");
+const dspPlateInput = document.getElementById("dspPlateInput");
+const dspReasonSelect = document.getElementById("dspReasonSelect");
+const dspChargedInput = document.getElementById("dspChargedInput");
+const dspRefundInput = document.getElementById("dspRefundInput");
+const createDisputeBtn = document.getElementById("createDisputeBtn");
+const disputesList = document.getElementById("disputesList");
+
+async function loadDisputes() {
+  if (!dspSummaryStrip || !disputesList) return;
+  try {
+    const resp = await fetch("/v1/campus/disputes?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    dspSummaryStrip.textContent =
+      `Açık: ${d.open_count} | İade Onaylı: ${d.approved_count} `
+      + `| Red: ${d.rejected_count} | Toplam İade: ${d.total_refunded} TRY`;
+    const list = d.disputes || [];
+    disputesList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz itiraz kaydı yok.</div>'
+      : list.map((x) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(x.plate_text)}</strong> · ${escapeHtml(x.reason)} (${x.requested_refund}/${x.charged_amount} TRY)</span>`
+        + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+        + `<span class="badge">${escapeHtml(x.status)}</span>`
+        + (x.status === "open" && isAdminUser()
+          ? `<button type="button" class="secondary" data-dsp-id="${escapeHtml(x.dispute_id)}" data-dsp-act="approved_refund" data-dsp-amt="${x.requested_refund}">Onayla</button>`
+            + `<button type="button" class="secondary" data-dsp-id="${escapeHtml(x.dispute_id)}" data-dsp-act="rejected" data-dsp-amt="0">Reddet</button>`
+          : "")
+        + `</span></div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (dspRefreshBtn) dspRefreshBtn.addEventListener("click", () => loadDisputes());
+if (createDisputeBtn) {
+  createDisputeBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/campus/disputes", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (dspPlateInput ? dspPlateInput.value : "").trim(),
+        reason: dspReasonSelect ? dspReasonSelect.value : "plate_misread",
+        charged_amount: Number(dspChargedInput ? dspChargedInput.value : 0) || 0,
+        requested_refund: Number(dspRefundInput ? dspRefundInput.value : 0) || 0,
+      }),
+    });
+    if (resp.ok) {
+      showToast("İtiraz Masası", "İtiraz kaydı açıldı", "ok");
+      if (dspPlateInput) dspPlateInput.value = "";
+      loadDisputes();
+    } else {
+      showToast("İtiraz Masası", "Geçersiz tutar veya plaka", "err");
+    }
+  });
+}
+if (disputesList) {
+  disputesList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-dsp-id]");
+    if (!btn) return;
+    const did = btn.getAttribute("data-dsp-id");
+    const act = btn.getAttribute("data-dsp-act");
+    const amt = Number(btn.getAttribute("data-dsp-amt") || 0);
+    if (!did || !act) return;
+    const resp = await fetch(`/v1/admin/campus/disputes/${encodeURIComponent(did)}/resolve`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        status: act,
+        approved_refund: amt,
+        reviewer: (currentAuthUser && currentAuthUser.username) ? currentAuthUser.username : "admin",
+      }),
+    });
+    if (resp.ok) {
+      showToast("İtiraz Masası", act === "approved_refund" ? "İade onaylandı" : "İtiraz reddedildi", "ok");
+      loadDisputes();
     }
   });
 }
