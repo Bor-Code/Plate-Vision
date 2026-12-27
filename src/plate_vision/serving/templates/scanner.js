@@ -743,6 +743,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadBaySharing();
   } else if (targetView === "disputesView") {
     loadDisputes();
+  } else if (targetView === "environmentView") {
+    loadEnvironment();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8711,6 +8713,55 @@ if (disputesList) {
     if (resp.ok) {
       showToast("İtiraz Masası", act === "approved_refund" ? "İade onaylandı" : "İtiraz reddedildi", "ok");
       loadDisputes();
+    }
+  });
+}
+
+const envRefreshBtn = document.getElementById("envRefreshBtn");
+const envSummaryStrip = document.getElementById("envSummaryStrip");
+const envFloorsGrid = document.getElementById("envFloorsGrid");
+const envFloorSelect = document.getElementById("envFloorSelect");
+const envCoInput = document.getElementById("envCoInput");
+const envTempInput = document.getElementById("envTempInput");
+const envHumInput = document.getElementById("envHumInput");
+const envRecordBtn = document.getElementById("envRecordBtn");
+
+async function loadEnvironment() {
+  if (!envSummaryStrip || !envFloorsGrid) return;
+  try {
+    const resp = await fetch("/v1/campus/environment?limit=20", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    envSummaryStrip.textContent =
+      `Kat Sayısı: ${(d.floors || []).length} | Uyarılı Kat: ${d.warning_floors_count}`;
+    envFloorsGrid.innerHTML = (d.floors || []).map((f) => {
+      const cls = f.last_level === "good" ? "slot-available" : (f.last_level === "moderate" ? "slot-reserved" : "slot-occupied");
+      return `<div class="slot-tile ${cls}">`
+        + `<span class="slot-id">${escapeHtml(f.floor)}</span>`
+        + `<span class="slot-meta">CO: ${f.last_co_ppm} ppm · ${escapeHtml(f.last_level)}</span>`
+        + `<span class="slot-plate">Fan: ${escapeHtml(f.fan_mode)}</span>`
+        + `</div>`;
+    }).join("");
+  } catch (_err) {}
+}
+
+if (envRefreshBtn) envRefreshBtn.addEventListener("click", () => loadEnvironment());
+if (envRecordBtn) {
+  envRecordBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/campus/environment/readings", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        floor: envFloorSelect ? envFloorSelect.value : "K1",
+        co_ppm: Number(envCoInput ? envCoInput.value : 0) || 0,
+        temperature_c: Number(envTempInput ? envTempInput.value : 22) || 22,
+        humidity_pct: Number(envHumInput ? envHumInput.value : 45) || 45,
+      }),
+    });
+    if (resp.ok) {
+      const r = await resp.json();
+      showToast("Hava Kalitesi", `${r.floor}: ${r.quality_level} (Fan: ${r.fan_mode_applied})`, r.quality_level === "good" ? "ok" : "warn");
+      loadEnvironment();
     }
   });
 }
