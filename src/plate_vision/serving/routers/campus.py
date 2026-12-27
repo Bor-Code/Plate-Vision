@@ -15,12 +15,20 @@ from plate_vision.serving.disputes import (
     FeeDisputeRecord,
     FeeDisputeSummary,
 )
+from plate_vision.serving.environment import (
+    FloorEnvironmentReading,
+    FloorEnvironmentStatus,
+    GarageEnvironmentMonitor,
+    GarageEnvironmentSummary,
+)
 from plate_vision.serving.schemas import (
+    AirReadingCreateRequest,
     BayAllocationCreateRequest,
     BayAllocationDeleteResponse,
     DeliveryPassCreateRequest,
     FeeDisputeCreateRequest,
     FeeDisputeResolveRequest,
+    VentilationModeUpdateRequest,
 )
 from plate_vision.serving.state import ServingState
 
@@ -41,6 +49,12 @@ def _resolve_disputes(state: ServingState) -> FeeDisputeManager:
     if state.disputes is None:
         state.disputes = FeeDisputeManager(state.db_engine)
     return state.disputes
+
+
+def _resolve_environment(state: ServingState) -> GarageEnvironmentMonitor:
+    if state.environment is None:
+        state.environment = GarageEnvironmentMonitor(state.db_engine)
+    return state.environment
 
 
 def build_campus_router(state: ServingState) -> APIRouter:
@@ -141,6 +155,41 @@ def build_campus_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/admin/campus/disputes/resolve", 200, 0.1)
         return rec
+
+    @router.get("/v1/campus/environment", response_model=GarageEnvironmentSummary)
+    async def get_garage_environment(limit: int = 40) -> GarageEnvironmentSummary:
+        result = _resolve_environment(state).summary(limit=limit)
+        state.metrics.record_request("/v1/campus/environment", 200, 0.1)
+        return result
+
+    @router.post("/v1/campus/environment/readings", response_model=FloorEnvironmentReading)
+    async def record_air_quality_reading(
+        payload: AirReadingCreateRequest,
+    ) -> FloorEnvironmentReading:
+        reading = _resolve_environment(state).record_reading(
+            floor=payload.floor,
+            co_ppm=payload.co_ppm,
+            temperature_c=payload.temperature_c,
+            humidity_pct=payload.humidity_pct,
+        )
+        state.metrics.record_request("/v1/campus/environment/readings", 200, 0.1)
+        return reading
+
+    @router.post(
+        "/v1/admin/campus/environment/{floor}/ventilation",
+        response_model=FloorEnvironmentStatus,
+    )
+    async def admin_set_ventilation_mode(
+        floor: str,
+        payload: VentilationModeUpdateRequest,
+    ) -> FloorEnvironmentStatus:
+        status = _resolve_environment(state).set_ventilation_mode(
+            floor,
+            mode=payload.mode,
+            lighting_pct=payload.lighting_pct,
+        )
+        state.metrics.record_request("/v1/admin/campus/environment/ventilation", 200, 0.1)
+        return status
 
     return router
 

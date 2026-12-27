@@ -53,6 +53,7 @@ from plate_vision.serving.corporate import InvoiceStatus
 from plate_vision.serving.deliveries import DeliveryType
 from plate_vision.serving.disputes import DisputeReason
 from plate_vision.serving.emergency import EmergencyReason
+from plate_vision.serving.environment import VentilationMode
 from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.gate_bridge import (
@@ -1747,6 +1748,22 @@ class FeeDisputeResolveRequest(BaseModel):
     resolution_note: str = Field(default="", max_length=240)
 
 
+class AirReadingCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    floor: str = Field(min_length=1, max_length=16)
+    co_ppm: float = Field(ge=0.0, le=1000.0)
+    temperature_c: float = Field(default=22.0, ge=-40.0, le=80.0)
+    humidity_pct: float = Field(default=45.0, ge=0.0, le=100.0)
+
+
+class VentilationModeUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    mode: VentilationMode
+    lighting_pct: int = Field(default=100, ge=0, le=100)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1781,6 +1798,7 @@ __all__ = [
     "ActiveLearningReviewRequest",
     "ActiveLearningReviewedExportRequest",
     "ActiveLearningReviewedResponse",
+    "AirReadingCreateRequest",
     "AnnotatedPredictRequest",
     "AnnotatedPredictResponse",
     "AnomalyEvaluateRequest",
@@ -1956,6 +1974,7 @@ __all__ = [
     "ValetTicketsListResponse",
     "VehicleInspectionCreateRequest",
     "VehicleProfileResponse",
+    "VentilationModeUpdateRequest",
     "VideoAnalyticsPredictRequest",
     "VideoAnalyticsPredictResponse",
     "VideoPredictRequest",

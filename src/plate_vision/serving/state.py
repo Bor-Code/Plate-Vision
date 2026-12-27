@@ -47,6 +47,7 @@ from plate_vision.serving.corporate import CorporateAccountManager
 from plate_vision.serving.deliveries import DeliveryFastPassManager
 from plate_vision.serving.disputes import FeeDisputeManager
 from plate_vision.serving.emergency import EmergencyEvacuationManager
+from plate_vision.serving.environment import GarageEnvironmentMonitor
 from plate_vision.serving.ev_charging import EvChargingManager
 from plate_vision.serving.events import RealtimeEventHub
 from plate_vision.serving.gate_bridge import GateHardwareBridge
@@ -288,6 +289,7 @@ class ServingState:
     deliveries: DeliveryFastPassManager | None = None
     bay_sharing: SharedBayScheduler | None = None
     disputes: FeeDisputeManager | None = None
+    environment: GarageEnvironmentMonitor | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -335,6 +337,8 @@ class ServingState:
             self.bay_sharing = SharedBayScheduler(self.db_engine)
         if self.disputes is None:
             self.disputes = FeeDisputeManager(self.db_engine)
+        if self.environment is None:
+            self.environment = GarageEnvironmentMonitor(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":
