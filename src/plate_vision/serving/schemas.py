@@ -51,6 +51,7 @@ from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
 from plate_vision.serving.clearance import VehicleClass
 from plate_vision.serving.corporate import InvoiceStatus
 from plate_vision.serving.deliveries import DeliveryType
+from plate_vision.serving.disputes import DisputeReason
 from plate_vision.serving.emergency import EmergencyReason
 from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
@@ -1727,6 +1728,25 @@ class BayAllocationDeleteResponse(BaseModel):
     deleted: bool
 
 
+class FeeDisputeCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    reason: DisputeReason = "plate_misread"
+    charged_amount: float = Field(gt=0.0)
+    requested_refund: float = Field(gt=0.0)
+    description: str = Field(default="", max_length=300)
+
+
+class FeeDisputeResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: Literal["approved_refund", "rejected"]
+    approved_refund: float = Field(default=0.0, ge=0.0)
+    reviewer: str = Field(default="admin", max_length=60)
+    resolution_note: str = Field(default="", max_length=240)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1844,6 +1864,8 @@ __all__ = [
     "FavoritePlateCreateRequest",
     "FavoritePlateRemoveResponse",
     "FavoritePlatesListResponse",
+    "FeeDisputeCreateRequest",
+    "FeeDisputeResolveRequest",
     "FleetCheckInRequest",
     "FleetCheckOutRequest",
     "GateHardwareConfigRequest",

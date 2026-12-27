@@ -10,10 +10,17 @@ from plate_vision.serving.deliveries import (
     DeliveryFastPass,
     DeliveryFastPassManager,
 )
+from plate_vision.serving.disputes import (
+    FeeDisputeManager,
+    FeeDisputeRecord,
+    FeeDisputeSummary,
+)
 from plate_vision.serving.schemas import (
     BayAllocationCreateRequest,
     BayAllocationDeleteResponse,
     DeliveryPassCreateRequest,
+    FeeDisputeCreateRequest,
+    FeeDisputeResolveRequest,
 )
 from plate_vision.serving.state import ServingState
 
@@ -28,6 +35,12 @@ def _resolve_bay_sharing(state: ServingState) -> SharedBayScheduler:
     if state.bay_sharing is None:
         state.bay_sharing = SharedBayScheduler(state.db_engine)
     return state.bay_sharing
+
+
+def _resolve_disputes(state: ServingState) -> FeeDisputeManager:
+    if state.disputes is None:
+        state.disputes = FeeDisputeManager(state.db_engine)
+    return state.disputes
 
 
 def build_campus_router(state: ServingState) -> APIRouter:
@@ -89,6 +102,45 @@ def build_campus_router(state: ServingState) -> APIRouter:
         deleted = _resolve_bay_sharing(state).delete_allocation(allocation_id)
         state.metrics.record_request("/v1/campus/bay-sharing", 200, 0.1)
         return BayAllocationDeleteResponse(allocation_id=allocation_id, deleted=deleted)
+
+    @router.get("/v1/campus/disputes", response_model=FeeDisputeSummary)
+    async def list_fee_disputes(
+        status: str | None = None,
+        limit: int = 50,
+    ) -> FeeDisputeSummary:
+        result = _resolve_disputes(state).summary(status=status, limit=limit)
+        state.metrics.record_request("/v1/campus/disputes", 200, 0.1)
+        return result
+
+    @router.post("/v1/campus/disputes", response_model=FeeDisputeRecord)
+    async def open_fee_dispute(payload: FeeDisputeCreateRequest) -> FeeDisputeRecord:
+        rec = _resolve_disputes(state).open_dispute(
+            plate_text=payload.plate_text,
+            reason=payload.reason,
+            charged_amount=payload.charged_amount,
+            requested_refund=payload.requested_refund,
+            description=payload.description,
+        )
+        state.metrics.record_request("/v1/campus/disputes", 200, 0.1)
+        return rec
+
+    @router.post(
+        "/v1/admin/campus/disputes/{dispute_id}/resolve",
+        response_model=FeeDisputeRecord,
+    )
+    async def admin_resolve_fee_dispute(
+        dispute_id: str,
+        payload: FeeDisputeResolveRequest,
+    ) -> FeeDisputeRecord:
+        rec = _resolve_disputes(state).resolve_dispute(
+            dispute_id,
+            status=payload.status,
+            approved_refund=payload.approved_refund,
+            reviewer=payload.reviewer,
+            resolution_note=payload.resolution_note,
+        )
+        state.metrics.record_request("/v1/admin/campus/disputes/resolve", 200, 0.1)
+        return rec
 
     return router
 
