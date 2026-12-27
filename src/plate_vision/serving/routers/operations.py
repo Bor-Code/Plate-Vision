@@ -111,6 +111,7 @@ from plate_vision.serving.schemas import (
     MaintenanceHistoryResponse,
     NotificationConfigUpdateRequest,
     NotificationDispatchResponse,
+    NotificationRetryResponse,
     NotificationStatusResponse,
     NotificationTestRequest,
     OperatorNoteCreateRequest,
@@ -1270,8 +1271,11 @@ def build_operations_router(state: ServingState) -> APIRouter:
         return snap
 
     @router.get("/v1/admin/notifications/status", response_model=NotificationStatusResponse)
-    async def admin_notifications_status(limit: int = 30) -> NotificationStatusResponse:
-        deliveries = state.notifications.recent_deliveries(limit=limit)
+    async def admin_notifications_status(
+        limit: int = 30,
+        failed_only: bool = False,
+    ) -> NotificationStatusResponse:
+        deliveries = state.notifications.recent_deliveries(limit=limit, failed_only=failed_only)
         state.metrics.record_request("/v1/admin/notifications/status", 200, 0.1)
         return NotificationStatusResponse(
             config=state.notifications.public_config(),
@@ -1295,6 +1299,7 @@ def build_operations_router(state: ServingState) -> APIRouter:
             smtp_from=payload.smtp_from,
             smtp_to=payload.smtp_to,
             smtp_use_tls=payload.smtp_use_tls,
+            message_template=payload.message_template,
         )
         deliveries = state.notifications.recent_deliveries(limit=30)
         state.metrics.record_request("/v1/admin/notifications/config", 200, 0.1)
@@ -1311,6 +1316,18 @@ def build_operations_router(state: ServingState) -> APIRouter:
         deliveries = await run_in_threadpool(state.notifications.send_test, payload.message)
         state.metrics.record_request("/v1/admin/notifications/test", 200, 0.1)
         return NotificationDispatchResponse(deliveries=deliveries, sent_count=len(deliveries))
+
+    @router.post(
+        "/v1/admin/notifications/retry/{delivery_id}",
+        response_model=NotificationRetryResponse,
+    )
+    async def admin_retry_notification(delivery_id: str) -> NotificationRetryResponse:
+        delivery = await run_in_threadpool(state.notifications.retry_delivery, delivery_id)
+        state.metrics.record_request("/v1/admin/notifications/retry", 200, 0.1)
+        return NotificationRetryResponse(
+            original_delivery_id=delivery_id,
+            delivery=delivery,
+        )
 
     def _resolve_cloud_pipeline() -> CloudApiAlprPipeline:
         if isinstance(state.active_pipeline, CloudApiAlprPipeline):

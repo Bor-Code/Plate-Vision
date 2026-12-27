@@ -1403,6 +1403,7 @@ class NotificationConfigUpdateRequest(BaseModel):
     smtp_from: str = ""
     smtp_to: str = ""
     smtp_use_tls: bool = True
+    message_template: str | None = None
 
 
 class NotificationTestRequest(BaseModel):
@@ -1424,6 +1425,13 @@ class NotificationDispatchResponse(BaseModel):
 
     deliveries: tuple[NotificationDeliveryRecord, ...]
     sent_count: int
+
+
+class NotificationRetryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    original_delivery_id: str
+    delivery: NotificationDeliveryRecord
 
 
 class CloudOcrConfigUpdateRequest(BaseModel):
@@ -1543,6 +1551,7 @@ __all__ = [
     "MaintenanceHistoryResponse",
     "NotificationConfigUpdateRequest",
     "NotificationDispatchResponse",
+    "NotificationRetryResponse",
     "NotificationStatusResponse",
     "NotificationTestRequest",
     "OperatorNoteCreateRequest",

@@ -485,6 +485,8 @@ const saveNotificationsBtn = document.getElementById("saveNotificationsBtn");
 const testNotificationsBtn = document.getElementById("testNotificationsBtn");
 const notificationsStatusStrip = document.getElementById("notificationsStatusStrip");
 const notificationsHistoryList = document.getElementById("notificationsHistoryList");
+const notifTemplateInput = document.getElementById("notifTemplateInput");
+const notifFailedOnlyCheck = document.getElementById("notifFailedOnlyCheck");
 const ledDisplayPanel = document.getElementById("ledDisplayPanel");
 const ledBoardLine1 = document.getElementById("ledBoardLine1");
 const ledBoardLine2 = document.getElementById("ledBoardLine2");
@@ -6036,7 +6038,11 @@ if (evalAnomRulesBtn) {
 async function loadNotificationChannels() {
   if (!isAdminUser() || !notificationsStatusStrip) return;
   try {
-    const resp = await fetch("/v1/admin/notifications/status?limit=25", { headers: getApiHeaders() });
+    const failedOnly = Boolean(notifFailedOnlyCheck && notifFailedOnlyCheck.checked);
+    const resp = await fetch(
+      `/v1/admin/notifications/status?limit=25&failed_only=${failedOnly ? "true" : "false"}`,
+      { headers: getApiHeaders() }
+    );
     if (!resp.ok) return;
     const data = await resp.json();
     const c = data.config || {};
@@ -6045,6 +6051,7 @@ async function loadNotificationChannels() {
     if (notifSmtpPortInput && c.smtp_port) notifSmtpPortInput.value = String(c.smtp_port);
     if (notifSmtpUserInput && c.smtp_username) notifSmtpUserInput.value = c.smtp_username;
     if (notifSmtpToInput && c.smtp_to) notifSmtpToInput.value = c.smtp_to;
+    if (notifTemplateInput && c.message_template) notifTemplateInput.value = c.message_template;
     notificationsStatusStrip.textContent =
       `Telegram: ${c.telegram_enabled ? "Aktif" : "Pasif"} (Token: ${c.has_telegram_token ? "Kayıtlı" : "Yok"}) · `
       + `SMTP E-posta: ${c.email_enabled ? "Aktif" : "Pasif"} (${c.smtp_to || "-"})`;
@@ -6055,11 +6062,43 @@ async function loadNotificationChannels() {
         : list.map((d) => (
           `<div class="audit-item">`
           + `<span><strong>[${escapeHtml(d.channel)}] ${escapeHtml(d.title)}</strong> &middot; ${escapeHtml(d.detail)}</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
           + `<span class="badge">${d.success ? "İletildi" : "Hata"}</span>`
+          + (d.success
+            ? ""
+            : `<button type="button" class="secondary" data-retry-delivery="${escapeHtml(d.delivery_id)}">Tekrar Dene</button>`)
+          + `</span>`
           + `</div>`
         )).join("");
     }
   } catch (_err) {}
+}
+
+if (notifFailedOnlyCheck) {
+  notifFailedOnlyCheck.addEventListener("change", () => {
+    loadNotificationChannels();
+  });
+}
+
+if (notificationsHistoryList) {
+  notificationsHistoryList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-retry-delivery]");
+    if (!btn) return;
+    const deliveryId = btn.getAttribute("data-retry-delivery");
+    if (!deliveryId) return;
+    const resp = await fetch(`/v1/admin/notifications/retry/${encodeURIComponent(deliveryId)}`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+    });
+    if (resp.ok) {
+      const res = await resp.json();
+      const ok = Boolean(res.delivery && res.delivery.success);
+      showToast("Tekrar Gönderim", ok ? "Bildirim tekrar iletildi" : "Tekrar gönderim başarısız", ok ? "ok" : "err");
+      await loadNotificationChannels();
+    } else {
+      showToast("Tekrar Gönderim", "Tekrar gönderim isteği reddedildi", "err");
+    }
+  });
 }
 
 if (saveNotificationsBtn) {
@@ -6071,6 +6110,7 @@ if (saveNotificationsBtn) {
     const smtpUser = (notifSmtpUserInput ? notifSmtpUserInput.value : "").trim();
     const smtpPass = (notifSmtpPassInput ? notifSmtpPassInput.value : "").trim();
     const smtpTo = (notifSmtpToInput ? notifSmtpToInput.value : "").trim();
+    const msgTemplate = (notifTemplateInput ? notifTemplateInput.value : "").trim();
     const resp = await fetch("/v1/admin/notifications/config", {
       method: "POST",
       headers: getApiHeaders({ "Content-Type": "application/json" }),
@@ -6086,6 +6126,7 @@ if (saveNotificationsBtn) {
         smtp_from: smtpUser,
         smtp_to: smtpTo,
         smtp_use_tls: true,
+        message_template: msgTemplate || null,
       }),
     });
     if (resp.ok) {

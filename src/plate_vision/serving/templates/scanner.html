@@ -1325,6 +1325,13 @@ __STYLES__
                   <input id="notifSmtpToInput" type="email" placeholder="Alıcı E-posta (to)">
                   <button id="saveNotificationsBtn" type="button" class="primary">Kanalları Kaydet</button>
                 </div>
+                <div class="controls-row">
+                  <input id="notifTemplateInput" type="text" placeholder="Mesaj şablonu: [{event_type}] {title} - {message}" style="flex: 1;">
+                  <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem;">
+                    <input id="notifFailedOnlyCheck" type="checkbox">
+                    Sadece Hatalılar
+                  </label>
+                </div>
                 <div id="notificationsStatusStrip" class="status-bar">
                   Bildirim kanalı ayarları yükleniyor...
                 </div>
