@@ -186,6 +186,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="4.93" y1="4.93" x2="19.07" y2="19.07"/></svg>
           <span>Terk Edilmiş Araçlar</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="accessibility" data-view="accessibilityView" data-title="Öncelikli Park Destek">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="2"/><path d="M12 7v7l4 4"/><path d="M9 11h6"/></svg>
+          <span>Öncelikli Park Destek</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1910,6 +1914,40 @@ __STYLES__
                   <button id="createAbandonedBtn" type="button" class="primary">İşaretle</button>
                 </div>
                 <div id="abandonedList" class="scroll-list meta" style="max-height: 260px; margin-top: 10px;">Henüz vaka yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="accessibilityView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Engelli &amp; Öncelikli Park Destek Masası</h2>
+              <p class="page-subtitle">Öncelikli park cebi ayırın, refakatçi/tekerlekli sandalye yönlendirin ve SLA süresini ölçün</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Destek Talepleri</h3>
+                <button id="accRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="accSummaryStrip" class="status-bar">Destek talepleri yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="accPlateInput" type="text" placeholder="Plaka" style="max-width: 160px;">
+                  <select id="accNeedSelect" style="max-width: 190px;">
+                    <option value="wheelchair">Tekerlekli Sandalye</option>
+                    <option value="escort">Refakatçi</option>
+                    <option value="priority_bay">Öncelikli Cep</option>
+                    <option value="visual_guidance">Görsel Rehberlik</option>
+                    <option value="medical_priority">Acil Sağlık</option>
+                  </select>
+                  <input id="accLocInput" type="text" placeholder="Konum (örn. K1 Giriş)" style="flex: 1;">
+                  <button id="createAccBtn" type="button" class="primary">Talep Aç</button>
+                </div>
+                <div id="accessibilityList" class="scroll-list meta" style="max-height: 260px; margin-top: 10px;">Henüz destek talebi yok.</div>
               </div>
             </div>
           </section>

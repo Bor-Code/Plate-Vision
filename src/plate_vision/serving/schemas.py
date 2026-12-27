@@ -45,6 +45,7 @@ from plate_vision.plugins.registry import (
     PluginMetadata,
 )
 from plate_vision.serving.abandoned import AbandonedStage
+from plate_vision.serving.accessibility import AssistanceNeed, AssistanceStatus
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.assets import AssetType, MaintenanceTicketStatus, TicketPriority
 from plate_vision.serving.bay_sharing import BaySlotRole
@@ -1781,6 +1782,23 @@ class AbandonedStageUpdateRequest(BaseModel):
     notes: str = Field(default="", max_length=240)
 
 
+class AccessibilityCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    need_type: AssistanceNeed = "wheelchair"
+    location: str = Field(min_length=1, max_length=80)
+    notes: str = Field(default="", max_length=240)
+
+
+class AccessibilityUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: AssistanceStatus
+    attendant: str = Field(default="", max_length=60)
+    assigned_bay: str = Field(default="", max_length=24)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1810,6 +1828,8 @@ class CloudOcrTestResponse(BaseModel):
 __all__ = [
     "AbandonedCaseCreateRequest",
     "AbandonedStageUpdateRequest",
+    "AccessibilityCreateRequest",
+    "AccessibilityUpdateRequest",
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
     "ActiveLearningExportResponse",

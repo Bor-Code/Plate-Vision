@@ -747,6 +747,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadEnvironment();
   } else if (targetView === "abandonedView") {
     loadAbandonedCases();
+  } else if (targetView === "accessibilityView") {
+    loadAccessibility();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8843,6 +8845,80 @@ if (abandonedList) {
     if (resp.ok) {
       showToast("Terk Edilmiş Araç", `Aşama: ${nxt}`, "ok");
       loadAbandonedCases();
+    }
+  });
+}
+
+const accRefreshBtn = document.getElementById("accRefreshBtn");
+const accSummaryStrip = document.getElementById("accSummaryStrip");
+const accPlateInput = document.getElementById("accPlateInput");
+const accNeedSelect = document.getElementById("accNeedSelect");
+const accLocInput = document.getElementById("accLocInput");
+const createAccBtn = document.getElementById("createAccBtn");
+const accessibilityList = document.getElementById("accessibilityList");
+
+async function loadAccessibility() {
+  if (!accSummaryStrip || !accessibilityList) return;
+  try {
+    const resp = await fetch("/v1/campus/accessibility?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    accSummaryStrip.textContent =
+      `Talep: ${d.requested_count} | Yolda: ${d.dispatched_count} `
+      + `| Tamamlanan: ${d.completed_count} | Ort. Yanıt: ${d.avg_response_minutes} dk`;
+    const list = d.requests || [];
+    accessibilityList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz destek talebi yok.</div>'
+      : list.map((r) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(r.plate_text)}</strong> · ${escapeHtml(r.need_type)} (${escapeHtml(r.location)})</span>`
+        + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+        + `<span class="badge">${escapeHtml(r.status)}</span>`
+        + (r.status === "requested"
+          ? `<button type="button" class="secondary" data-acc-id="${escapeHtml(r.request_id)}" data-acc-next="dispatched">Yönlendir</button>`
+          : (r.status === "dispatched"
+            ? `<button type="button" class="secondary" data-acc-id="${escapeHtml(r.request_id)}" data-acc-next="completed">Tamamlandı</button>`
+            : ""))
+        + `</span></div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (accRefreshBtn) accRefreshBtn.addEventListener("click", () => loadAccessibility());
+if (createAccBtn) {
+  createAccBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/campus/accessibility", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (accPlateInput ? accPlateInput.value : "").trim(),
+        need_type: accNeedSelect ? accNeedSelect.value : "wheelchair",
+        location: (accLocInput ? accLocInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Destek Masası", "Öncelikli destek talebi açıldı", "ok");
+      if (accPlateInput) accPlateInput.value = "";
+      if (accLocInput) accLocInput.value = "";
+      loadAccessibility();
+    }
+  });
+}
+if (accessibilityList) {
+  accessibilityList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-acc-id]");
+    if (!btn) return;
+    const rid = btn.getAttribute("data-acc-id");
+    const nxt = btn.getAttribute("data-acc-next");
+    if (!rid || !nxt) return;
+    const resp = await fetch(`/v1/campus/accessibility/${encodeURIComponent(rid)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: nxt, attendant: "support1", assigned_bay: "A11" }),
+    });
+    if (resp.ok) {
+      showToast("Destek Masası", `Durum: ${nxt}`, "ok");
+      loadAccessibility();
     }
   });
 }
