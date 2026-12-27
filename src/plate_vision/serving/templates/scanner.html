@@ -113,6 +113,12 @@ __STYLES__
           <span>Operatör Eklentileri</span>
         </button>
 
+        <div class="sidebar-section-label">Tesis &amp; Hizmetler</div>
+        <button type="button" class="sidebar-link" data-nav="slot-map" data-view="slotMapView" data-title="Kat Planı &amp; Park Haritası">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <span>Kat Planı &amp; Park Haritası</span>
+        </button>
+
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -1186,6 +1192,56 @@ __STYLES__
                   <button id="createIncidentBtn" type="button" class="primary">Tutanak Aç</button>
                 </div>
                 <div id="incidentsList" class="scroll-list meta" style="max-height: 220px;">Henüz güvenlik olay tutanağı yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="slotMapView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>İnteraktif Otopark Kat Planı &amp; Canlı Park Yeri Haritası</h2>
+              <p class="page-subtitle">Kat/blok bazlı boş, dolu, rezerve, EV ve bakımdaki park ceplerini canlı yönetin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Park Yeri Haritası</h3>
+                <div class="controls-row" style="margin: 0;">
+                  <select id="slotMapFloorFilter" style="max-width: 140px;">
+                    <option value="">Tüm Katlar</option>
+                    <option value="K1">K1</option>
+                    <option value="K2">K2</option>
+                  </select>
+                  <input id="slotMapFindInput" type="text" placeholder="Aracımı bul (plaka)..." style="max-width: 210px;">
+                  <button id="slotMapFindBtn" type="button" class="secondary">Bul</button>
+                  <button id="slotMapRefreshBtn" type="button" class="secondary">Yenile</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div id="slotMapSummaryStrip" class="status-bar">Kat planı yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 8px; gap: 10px; font-size: 0.78rem;">
+                  <span class="badge">Yeşil: Boş</span>
+                  <span class="badge">Kırmızı: Dolu</span>
+                  <span class="badge">Sarı: Rezerve</span>
+                  <span class="badge">Mavi: EV Şarj</span>
+                  <span class="badge">Gri: Bakım</span>
+                </div>
+                <div id="slotMapGrid" class="slot-map-grid"></div>
+                <div class="controls-row" style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);">
+                  <strong id="slotMapSelectedLabel" style="min-width: 110px;">Seçili: -</strong>
+                  <input id="slotMapPlateInput" type="text" placeholder="Plaka (örn. 34ABC123)" style="max-width: 200px;">
+                  <select id="slotMapAssignStatusSelect" style="max-width: 150px;">
+                    <option value="occupied">Dolu</option>
+                    <option value="reserved">Rezerve</option>
+                    <option value="ev_charging">EV Şarj</option>
+                  </select>
+                  <button id="slotMapAssignBtn" type="button" class="primary">Aracı Yerleştir</button>
+                  <button id="slotMapReleaseBtn" type="button" class="secondary">Cebi Boşalt</button>
+                  <button id="slotMapMaintenanceBtn" type="button" class="secondary" data-role-only="admin">Bakıma Al</button>
+                </div>
               </div>
             </div>
           </section>

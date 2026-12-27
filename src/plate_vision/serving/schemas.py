@@ -60,6 +60,7 @@ from plate_vision.serving.notifications import (
     NotificationDeliveryRecord,
 )
 from plate_vision.serving.shifts import OperatorShiftRecord
+from plate_vision.serving.slot_map import ParkingSlot, SlotStatus
 from plate_vision.serving.tickets import ParkingTicketRecord
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
@@ -1434,6 +1435,28 @@ class NotificationRetryResponse(BaseModel):
     delivery: NotificationDeliveryRecord
 
 
+class SlotAssignRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    status: Literal["occupied", "reserved", "ev_charging"] = "occupied"
+
+
+class SlotStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: SlotStatus
+    plate_text: str = ""
+
+
+class SlotSearchResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    query: str
+    matches: tuple[ParkingSlot, ...]
+    count: int
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1601,6 +1624,9 @@ __all__ = [
     "SiteWatchlistResponse",
     "SiteWatchlistUpsertRequest",
     "SitesListResponse",
+    "SlotAssignRequest",
+    "SlotSearchResponse",
+    "SlotStatusUpdateRequest",
     "StructuredErrorResponse",
     "TicketCheckoutRequest",
     "TicketCheckoutResponse",
