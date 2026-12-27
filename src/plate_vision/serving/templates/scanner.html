@@ -1706,6 +1706,29 @@ __STYLES__
 
             <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
               <div class="card-header">
+                <h3>Bulut OCR (Cloud API) Yönetim &amp; Bağlantı Testi</h3>
+                <div class="controls-row" style="margin: 0;">
+                  <button id="saveCloudOcrBtn" type="button" class="primary">Kaydet &amp; Aktifleştir</button>
+                  <button id="testCloudOcrBtn" type="button" class="secondary">Bağlantıyı Test Et</button>
+                </div>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <select id="cloudOcrProviderSelect" style="max-width: 220px;">
+                    <option value="plate_recognizer">plate_recognizer</option>
+                    <option value="ocr_space">ocr_space</option>
+                    <option value="generic">generic</option>
+                  </select>
+                  <input id="cloudOcrUrlInput" type="text" placeholder="Özel Endpoint URL (isteğe bağlı)" style="flex: 1;">
+                  <input id="cloudOcrApiKeyInput" type="password" placeholder="API Anahtarı (boş bırakılırsa korunur)" style="flex: 1;">
+                </div>
+                <div id="cloudOcrStatusStrip" class="status-bar">Bulut OCR durumu yükleniyor...</div>
+                <div id="cloudOcrStatsStrip" class="meta" style="margin-top: 6px;">İstek: 0 | Başarılı: 0 | Hata: 0 | Ort. Gecikme: 0 ms</div>
+              </div>
+            </div>
+
+            <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header">
                 <h3>Sistem Tanılama &amp; SQLite Yedekleme</h3>
                 <div class="controls-row" style="margin: 0;">
                   <button id="refreshDiagnosticsBtn" type="button" class="secondary">Yenile</button>

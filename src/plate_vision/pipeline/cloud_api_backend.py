@@ -4,6 +4,7 @@ import base64
 import json
 import re
 import struct
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -33,6 +34,9 @@ CloudApiProvider = Literal["plate_recognizer", "ocr_space", "generic"]
 DEFAULT_PLATE_RECOGNIZER_URL = "https://api.platerecognizer.com/v1/plate-reader/"
 DEFAULT_OCR_SPACE_URL = "https://api.ocr.space/parse/image"
 _PLATE_TOKEN_PATTERN = re.compile(r"[A-Z0-9]{2,3}[-\s]?[A-Z0-9]{1,4}[-\s]?[A-Z0-9]{2,4}")
+_PROBE_PNG_BYTES = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
 
 
 class CloudApiConfig(BaseModel):
@@ -43,6 +47,35 @@ class CloudApiConfig(BaseModel):
     api_key: str | None = None
     timeout_seconds: float = Field(default=10.0, gt=0.0)
     default_country_code: str = Field(default="TR", min_length=2)
+
+
+class CloudApiStats(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: CloudApiProvider
+    endpoint_url: str
+    has_api_key: bool
+    total_requests: int = Field(ge=0)
+    successful_requests: int = Field(ge=0)
+    failed_requests: int = Field(ge=0)
+    total_plates_detected: int = Field(ge=0)
+    last_latency_ms: float | None = None
+    avg_latency_ms: float = Field(default=0.0, ge=0.0)
+    last_status_code: int | None = None
+    last_error: str | None = None
+    last_request_epoch_ms: int | None = None
+
+
+class CloudApiTestResult(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    ok: bool
+    provider: CloudApiProvider
+    endpoint_url: str
+    status_code: int | None = None
+    latency_ms: float = Field(ge=0.0)
+    plates_detected: int = Field(default=0, ge=0)
+    detail: str
 
 
 def _urllib_transport(
@@ -94,6 +127,157 @@ class CloudApiAlprPipeline:
         self.storage = storage
         self.transport = transport if transport is not None else _urllib_transport
         self.clock = clock
+        self._stats_lock = threading.Lock()
+        self._total_requests = 0
+        self._successful_requests = 0
+        self._failed_requests = 0
+        self._total_plates_detected = 0
+        self._total_latency_ms = 0.0
+        self._last_latency_ms: float | None = None
+        self._last_status_code: int | None = None
+        self._last_error: str | None = None
+        self._last_request_epoch_ms: int | None = None
+
+    def _safe_endpoint_display(self) -> str:
+        try:
+            return self._resolve_endpoint()
+        except ModelLoadError:
+            return ""
+
+    def _record_stats(
+        self,
+        *,
+        success: bool,
+        latency_ms: float,
+        status_code: int | None,
+        plates_detected: int,
+        error: str | None,
+    ) -> None:
+        now_ms = int(time.time() * 1000)
+        rounded_latency = round(max(0.0, latency_ms), 4)
+        with self._stats_lock:
+            self._total_requests += 1
+            self._total_latency_ms += rounded_latency
+            self._last_latency_ms = rounded_latency
+            self._last_status_code = status_code
+            self._last_request_epoch_ms = now_ms
+            if success:
+                self._successful_requests += 1
+                self._total_plates_detected += max(0, plates_detected)
+                self._last_error = None
+            else:
+                self._failed_requests += 1
+                self._last_error = error
+
+    def get_stats(self) -> CloudApiStats:
+        with self._stats_lock:
+            total = self._total_requests
+            avg_ms = round(self._total_latency_ms / total, 4) if total > 0 else 0.0
+            return CloudApiStats(
+                provider=self.config.provider,
+                endpoint_url=self._safe_endpoint_display(),
+                has_api_key=bool((self.config.api_key or "").strip()),
+                total_requests=total,
+                successful_requests=self._successful_requests,
+                failed_requests=self._failed_requests,
+                total_plates_detected=self._total_plates_detected,
+                last_latency_ms=self._last_latency_ms,
+                avg_latency_ms=avg_ms,
+                last_status_code=self._last_status_code,
+                last_error=self._last_error,
+                last_request_epoch_ms=self._last_request_epoch_ms,
+            )
+
+    def test_connection(self) -> CloudApiTestResult:
+        endpoint = self._safe_endpoint_display()
+        start_time = self.clock()
+        try:
+            url, headers, body = self._build_request(_PROBE_PNG_BYTES, self.country_code)
+            status_code, resp_bytes = self.transport(
+                url, headers, body, self.config.timeout_seconds
+            )
+        except ModelLoadError as exc:
+            elapsed_ms = max(0.0, (self.clock() - start_time) * 1000.0)
+            self._record_stats(
+                success=False,
+                latency_ms=elapsed_ms,
+                status_code=None,
+                plates_detected=0,
+                error=exc.message,
+            )
+            return CloudApiTestResult(
+                ok=False,
+                provider=self.config.provider,
+                endpoint_url=endpoint,
+                status_code=None,
+                latency_ms=round(elapsed_ms, 4),
+                plates_detected=0,
+                detail=exc.message,
+            )
+
+        elapsed_ms = max(0.0, (self.clock() - start_time) * 1000.0)
+        if status_code >= 400:
+            err_msg = f"Cloud OCR API returned HTTP {status_code}"
+            self._record_stats(
+                success=False,
+                latency_ms=elapsed_ms,
+                status_code=status_code,
+                plates_detected=0,
+                error=err_msg,
+            )
+            return CloudApiTestResult(
+                ok=False,
+                provider=self.config.provider,
+                endpoint_url=endpoint,
+                status_code=status_code,
+                latency_ms=round(elapsed_ms, 4),
+                plates_detected=0,
+                detail=err_msg,
+            )
+
+        try:
+            raw_json = json.loads(resp_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            err_msg = f"Invalid JSON from Cloud OCR API: {exc}"
+            self._record_stats(
+                success=False,
+                latency_ms=elapsed_ms,
+                status_code=status_code,
+                plates_detected=0,
+                error=err_msg,
+            )
+            return CloudApiTestResult(
+                ok=False,
+                provider=self.config.provider,
+                endpoint_url=endpoint,
+                status_code=status_code,
+                latency_ms=round(elapsed_ms, 4),
+                plates_detected=0,
+                detail=err_msg,
+            )
+
+        plates = self._parse_response(
+            raw_json if isinstance(raw_json, dict) else {},
+            image_width=1,
+            image_height=1,
+            active_profile=self.profile,
+        )
+        self._record_stats(
+            success=True,
+            latency_ms=elapsed_ms,
+            status_code=status_code,
+            plates_detected=len(plates),
+            error=None,
+        )
+        return CloudApiTestResult(
+            ok=True,
+            provider=self.config.provider,
+            endpoint_url=endpoint,
+            status_code=status_code,
+            latency_ms=round(elapsed_ms, 4),
+            plates_detected=len(plates),
+            detail=f"Connected to {self.config.provider} (HTTP {status_code})",
+        )
 
     def _resolve_endpoint(self) -> str:
         if self.config.endpoint_url and self.config.endpoint_url.strip():
@@ -327,18 +511,49 @@ class CloudApiAlprPipeline:
 
         start_time = self.clock()
         image_width, image_height = _sniff_image_dimensions(image_bytes)
-        url, headers, body = self._build_request(image_bytes, active_profile.country_code)
-        status_code, resp_bytes = self.transport(url, headers, body, self.config.timeout_seconds)
+        try:
+            url, headers, body = self._build_request(image_bytes, active_profile.country_code)
+            status_code, resp_bytes = self.transport(
+                url, headers, body, self.config.timeout_seconds
+            )
+        except ModelLoadError as exc:
+            elapsed_ms = max(0.0, (self.clock() - start_time) * 1000.0)
+            self._record_stats(
+                success=False,
+                latency_ms=elapsed_ms,
+                status_code=None,
+                plates_detected=0,
+                error=exc.message,
+            )
+            raise
         if status_code >= 400:
+            elapsed_ms = max(0.0, (self.clock() - start_time) * 1000.0)
+            err_msg = f"Cloud OCR API returned HTTP {status_code}"
+            self._record_stats(
+                success=False,
+                latency_ms=elapsed_ms,
+                status_code=status_code,
+                plates_detected=0,
+                error=err_msg,
+            )
             raise ModelLoadError(
-                f"Cloud OCR API returned HTTP {status_code}",
+                err_msg,
                 details={"provider": self.config.provider, "status_code": status_code},
             )
         try:
             raw_json = json.loads(resp_bytes.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            elapsed_ms = max(0.0, (self.clock() - start_time) * 1000.0)
+            err_msg = f"Invalid JSON from Cloud OCR API: {exc}"
+            self._record_stats(
+                success=False,
+                latency_ms=elapsed_ms,
+                status_code=status_code,
+                plates_detected=0,
+                error=err_msg,
+            )
             raise ModelLoadError(
-                f"Invalid JSON from Cloud OCR API: {exc}",
+                err_msg,
                 details={"provider": self.config.provider},
             ) from exc
 
@@ -349,6 +564,13 @@ class CloudApiAlprPipeline:
             active_profile=active_profile,
         )
         elapsed_ms = max(0.0, (self.clock() - start_time) * 1000.0)
+        self._record_stats(
+            success=True,
+            latency_ms=elapsed_ms,
+            status_code=status_code,
+            plates_detected=len(plates),
+            error=None,
+        )
         final_res = PipelineInferenceResult(
             plates=plates,
             image_width=image_width,
@@ -372,4 +594,6 @@ __all__ = [
     "CloudApiAlprPipeline",
     "CloudApiConfig",
     "CloudApiProvider",
+    "CloudApiStats",
+    "CloudApiTestResult",
 ]

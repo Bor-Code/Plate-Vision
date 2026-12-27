@@ -24,6 +24,7 @@ from plate_vision.db import (
 )
 from plate_vision.evaluation.monitoring import DriftReport
 from plate_vision.evaluation.shadow import ShadowEvaluationSummary
+from plate_vision.pipeline.cloud_api_backend import CloudApiAlprPipeline, CloudApiConfig
 from plate_vision.pipeline.fast_alpr_backend import (
     DEFAULT_FAST_ALPR_DETECTOR_MODEL,
     DEFAULT_FAST_ALPR_OCR_MODEL,
@@ -81,6 +82,9 @@ from plate_vision.serving.schemas import (
     AuditPruneResponse,
     CacheClearResponse,
     CacheStatsResponse,
+    CloudOcrConfigUpdateRequest,
+    CloudOcrStatusResponse,
+    CloudOcrTestResponse,
     CountryAutoDetectRequest,
     CountryProfilesResponse,
     CustomGateRuleCreateRequest,
@@ -1306,6 +1310,79 @@ def build_operations_router(state: ServingState) -> APIRouter:
         deliveries = await run_in_threadpool(state.notifications.send_test, payload.message)
         state.metrics.record_request("/v1/admin/notifications/test", 200, 0.1)
         return NotificationDispatchResponse(deliveries=deliveries, sent_count=len(deliveries))
+
+    def _resolve_cloud_pipeline() -> CloudApiAlprPipeline:
+        if isinstance(state.active_pipeline, CloudApiAlprPipeline):
+            return state.active_pipeline
+        cloud_cfg = CloudApiConfig(
+            provider=state.config.cloud_ocr_provider,
+            endpoint_url=state.config.cloud_ocr_url,
+            api_key=state.config.cloud_ocr_api_key,
+            timeout_seconds=max(state.config.timeout_seconds, 10.0),
+        )
+        pipe = CloudApiAlprPipeline(
+            config=cloud_cfg,
+            max_payload_bytes=state.config.max_payload_bytes,
+            storage=state.storage,
+        )
+        if state.config.inference_backend == "cloud_api" and state.injected_pipeline is None:
+            state.active_pipeline = pipe
+        return pipe
+
+    def _build_cloud_status_response(pipe: CloudApiAlprPipeline) -> CloudOcrStatusResponse:
+        stats = pipe.get_stats()
+        return CloudOcrStatusResponse(
+            inference_backend=state.config.inference_backend,
+            cloud_active=(state.config.inference_backend == "cloud_api"),
+            provider=stats.provider,
+            endpoint_url=stats.endpoint_url,
+            has_api_key=stats.has_api_key,
+            stats=stats,
+        )
+
+    @router.get("/v1/admin/cloud-ocr/status", response_model=CloudOcrStatusResponse)
+    async def admin_cloud_ocr_status() -> CloudOcrStatusResponse:
+        pipe = _resolve_cloud_pipeline()
+        state.metrics.record_request("/v1/admin/cloud-ocr/status", 200, 0.1)
+        return _build_cloud_status_response(pipe)
+
+    @router.post("/v1/admin/cloud-ocr/config", response_model=CloudOcrStatusResponse)
+    async def admin_cloud_ocr_config(
+        payload: CloudOcrConfigUpdateRequest,
+    ) -> CloudOcrStatusResponse:
+        clean_url = (payload.endpoint_url or "").strip() or None
+        clean_key = (
+            payload.api_key.strip()
+            if payload.api_key is not None and payload.api_key.strip()
+            else state.config.cloud_ocr_api_key
+        )
+        updates: dict[str, object] = {
+            "cloud_ocr_provider": payload.provider,
+            "cloud_ocr_url": clean_url,
+            "cloud_ocr_api_key": clean_key,
+        }
+        if payload.activate_backend:
+            updates["inference_backend"] = "cloud_api"
+        state.config = state.config.model_copy(update=updates)
+        if state.injected_pipeline is None:
+            state.active_pipeline = None
+        elif isinstance(state.active_pipeline, CloudApiAlprPipeline):
+            state.active_pipeline.config = CloudApiConfig(
+                provider=state.config.cloud_ocr_provider,
+                endpoint_url=state.config.cloud_ocr_url,
+                api_key=state.config.cloud_ocr_api_key,
+                timeout_seconds=max(state.config.timeout_seconds, 10.0),
+            )
+        pipe = _resolve_cloud_pipeline()
+        state.metrics.record_request("/v1/admin/cloud-ocr/config", 200, 0.1)
+        return _build_cloud_status_response(pipe)
+
+    @router.post("/v1/admin/cloud-ocr/test", response_model=CloudOcrTestResponse)
+    async def admin_cloud_ocr_test() -> CloudOcrTestResponse:
+        pipe = _resolve_cloud_pipeline()
+        result = await run_in_threadpool(pipe.test_connection)
+        state.metrics.record_request("/v1/admin/cloud-ocr/test", 200, 0.1)
+        return CloudOcrTestResponse(result=result)
 
     return router
 
