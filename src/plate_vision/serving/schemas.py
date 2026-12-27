@@ -45,6 +45,7 @@ from plate_vision.plugins.registry import (
     PluginMetadata,
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
+from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.gate_bridge import (
     GateBridgeConfig,
@@ -1457,6 +1458,28 @@ class SlotSearchResponse(BaseModel):
     count: int
 
 
+class EvSessionStartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    charger_id: str = Field(min_length=2, max_length=24)
+    plate_text: str = Field(min_length=2, max_length=32)
+
+
+class EvSessionStopRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    kwh_delivered: float = Field(ge=0.0)
+    idle_minutes: float = Field(default=0.0, ge=0.0)
+
+
+class EvChargerUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: ChargerStatus | None = None
+    rate_per_kwh: float | None = Field(default=None, gt=0.0)
+    idle_fee_per_min: float | None = Field(default=None, ge=0.0)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1551,6 +1574,9 @@ __all__ = [
     "EnforcementExemptResponse",
     "EnforcementRuleRegisterRequest",
     "EnforcementTicketsResponse",
+    "EvChargerUpdateRequest",
+    "EvSessionStartRequest",
+    "EvSessionStopRequest",
     "ExecutiveReportResponse",
     "FavoritePlateCreateRequest",
     "FavoritePlateRemoveResponse",

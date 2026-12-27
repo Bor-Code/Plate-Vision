@@ -715,6 +715,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadOperatorHub();
   } else if (targetView === "slotMapView") {
     loadSlotMap();
+  } else if (targetView === "evChargingView") {
+    loadEvStation();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -7553,6 +7555,86 @@ if (slotMapMaintenanceBtn) {
     if (resp.ok) {
       showToast("Park Haritası", `${selectedSlotId} bakıma alındı`, "ok");
       loadSlotMap();
+    }
+  });
+}
+
+const evRefreshBtn = document.getElementById("evRefreshBtn");
+const evSummaryStrip = document.getElementById("evSummaryStrip");
+const evChargersGrid = document.getElementById("evChargersGrid");
+const evChargerSelect = document.getElementById("evChargerSelect");
+const evPlateInput = document.getElementById("evPlateInput");
+const evStartSessionBtn = document.getElementById("evStartSessionBtn");
+const evSessionsList = document.getElementById("evSessionsList");
+
+async function loadEvStation() {
+  if (!evChargersGrid || !evSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/facility/ev/status?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    evSummaryStrip.textContent =
+      `Ünite: ${d.total_chargers} | Boş: ${d.available_chargers} | Şarjda: ${d.charging_chargers} `
+      + `| Arıza: ${d.fault_chargers} | Toplam Enerji: ${d.total_kwh_delivered} kWh | Gelir: ${d.total_revenue} TRY`;
+    evChargersGrid.innerHTML = (d.chargers || []).map((c) => {
+      const cls = c.status === "available" ? "slot-available" : (c.status === "charging" ? "slot-ev_charging" : "slot-maintenance");
+      return `<div class="slot-tile ${cls}">`
+        + `<span class="slot-id">${escapeHtml(c.charger_id)}</span>`
+        + `<span class="slot-meta">${escapeHtml(c.charger_type)} · ${c.rate_per_kwh} TRY/kWh</span>`
+        + `<span class="slot-plate">${escapeHtml(c.current_plate || c.status)}</span>`
+        + `</div>`;
+    }).join("");
+    if (evSessionsList) {
+      const list = d.sessions || [];
+      evSessionsList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz şarj oturumu yok.</div>'
+        : list.map((s) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(s.charger_id)} · ${escapeHtml(s.plate_text)}</strong> `
+          + `(${s.kwh_delivered} kWh · ${s.total_cost} TRY)</span>`
+          + (s.status === "active"
+            ? `<button type="button" class="secondary" data-ev-stop="${escapeHtml(s.session_id)}">Bitir &amp; Faturala</button>`
+            : `<span class="badge">Tamamlandı</span>`)
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (evRefreshBtn) evRefreshBtn.addEventListener("click", () => loadEvStation());
+if (evStartSessionBtn) {
+  evStartSessionBtn.addEventListener("click", async () => {
+    const cid = evChargerSelect ? evChargerSelect.value : "EV-01";
+    const plate = (evPlateInput ? evPlateInput.value : "").trim();
+    const resp = await fetch("/v1/facility/ev/sessions/start", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ charger_id: cid, plate_text: plate }),
+    });
+    if (resp.ok) {
+      showToast("EV Şarj", `${cid} için oturum başlatıldı`, "ok");
+      if (evPlateInput) evPlateInput.value = "";
+      loadEvStation();
+    } else {
+      showToast("EV Şarj", "Oturum başlatılamadı", "err");
+    }
+  });
+}
+if (evSessionsList) {
+  evSessionsList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-ev-stop]");
+    if (!btn) return;
+    const sid = btn.getAttribute("data-ev-stop");
+    if (!sid) return;
+    const resp = await fetch(`/v1/facility/ev/sessions/${encodeURIComponent(sid)}/stop`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ kwh_delivered: 25.0, idle_minutes: 0.0 }),
+    });
+    if (resp.ok) {
+      const done = await resp.json();
+      showToast("EV Fatura", `Toplam: ${done.total_cost} TRY`, "ok");
+      loadEvStation();
     }
   });
 }
