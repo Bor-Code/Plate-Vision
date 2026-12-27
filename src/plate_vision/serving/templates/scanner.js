@@ -727,6 +727,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadInspectionsSummary();
   } else if (targetView === "retrievalView") {
     loadRetrievalBoard();
+  } else if (targetView === "corporateView") {
+    loadCorporateBilling();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8091,6 +8093,92 @@ if (retrievalList) {
     if (resp.ok) {
       showToast("Vale Çağrı", `Durum güncellendi: ${nxt}`, "ok");
       loadRetrievalBoard();
+    }
+  });
+}
+
+const corpRefreshBtn = document.getElementById("corpRefreshBtn");
+const corpSummaryStrip = document.getElementById("corpSummaryStrip");
+const corpNameInput = document.getElementById("corpNameInput");
+const corpQuotaInput = document.getElementById("corpQuotaInput");
+const corpRateInput = document.getElementById("corpRateInput");
+const createCorpBtn = document.getElementById("createCorpBtn");
+const corpAccountsList = document.getElementById("corpAccountsList");
+const corpInvoicesList = document.getElementById("corpInvoicesList");
+
+async function loadCorporateBilling() {
+  if (!corpSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/commerce/corporate?limit=40", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    corpSummaryStrip.textContent =
+      `Hesap: ${d.total_accounts} | Bağlı Plaka: ${d.total_linked_plates} `
+      + `| Faturalanan: ${d.total_invoiced_amount} TRY | Tahsil Edilen: ${d.total_paid_amount} TRY`;
+    if (corpAccountsList) {
+      const list = d.accounts || [];
+      corpAccountsList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz kurumsal hesap yok.</div>'
+        : list.map((a) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(a.company_name)}</strong> (${(a.plates || []).length}/${a.vehicle_quota})</span>`
+          + `<span class="badge">${escapeHtml(a.account_id)}</span>`
+          + `</div>`
+        )).join("");
+    }
+    if (corpInvoicesList) {
+      const invs = d.invoices || [];
+      corpInvoicesList.innerHTML = invs.length === 0
+        ? '<div class="meta">Henüz fatura yok.</div>'
+        : invs.map((i) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(i.company_name)}</strong> · ${escapeHtml(i.billing_period)} (${i.total_amount} TRY)</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+          + `<span class="badge">${escapeHtml(i.status)}</span>`
+          + (i.status !== "paid" && isAdminUser()
+            ? `<button type="button" class="secondary" data-corp-pay="${escapeHtml(i.invoice_id)}">Ödendi</button>`
+            : "")
+          + `</span></div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (corpRefreshBtn) corpRefreshBtn.addEventListener("click", () => loadCorporateBilling());
+if (createCorpBtn) {
+  createCorpBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/commerce/corporate/accounts", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        company_name: (corpNameInput ? corpNameInput.value : "").trim(),
+        vehicle_quota: Number(corpQuotaInput ? corpQuotaInput.value : 10) || 10,
+        monthly_rate_per_vehicle: Number(corpRateInput ? corpRateInput.value : 1500) || 1500,
+      }),
+    });
+    if (resp.ok) {
+      showToast("Kurumsal Hesap", "Yeni firma hesabı açıldı", "ok");
+      if (corpNameInput) corpNameInput.value = "";
+      loadCorporateBilling();
+    } else {
+      showToast("Kurumsal Hesap", "Hesap oluşturulamadı", "err");
+    }
+  });
+}
+if (corpInvoicesList) {
+  corpInvoicesList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-corp-pay]");
+    if (!btn) return;
+    const invId = btn.getAttribute("data-corp-pay");
+    if (!invId) return;
+    const resp = await fetch(`/v1/admin/commerce/corporate/invoices/${encodeURIComponent(invId)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: "paid" }),
+    });
+    if (resp.ok) {
+      showToast("Kurumsal Fatura", "Fatura ödendi olarak işaretlendi", "ok");
+      loadCorporateBilling();
     }
   });
 }

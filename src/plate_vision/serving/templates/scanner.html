@@ -144,6 +144,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>Aracımı Çağır (Vale)</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="corporate" data-view="corporateView" data-title="Kurumsal Hesaplar &amp; Fatura">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>
+          <span>Kurumsal Hesaplar &amp; Fatura</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1513,6 +1517,41 @@ __STYLES__
                 </div>
                 <div id="retrievalList" class="scroll-list meta" style="max-height: 290px; margin-top: 10px;">Henüz araç çağırma talebi yok.</div>
               </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="corporateView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Kurumsal Filo Hesapları &amp; Aylık Toplu Fatura Merkezi</h2>
+              <p class="page-subtitle">Şirket cari hesaplarını, araç kotalarını ve dönem sonu toplu fatura tahsilatlarını yönetin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Özet &amp; Yönetim</h3>
+                <button id="corpRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="corpSummaryStrip" class="status-bar">Kurumsal hesaplar yükleniyor...</div>
+                <div class="controls-row" data-role-only="admin" style="margin-top: 10px;">
+                  <input id="corpNameInput" type="text" placeholder="Firma Adı" style="flex: 1;">
+                  <input id="corpQuotaInput" type="number" min="1" value="10" style="max-width: 100px;">
+                  <input id="corpRateInput" type="number" min="1" value="1500" style="max-width: 120px;">
+                  <button id="createCorpBtn" type="button" class="primary">Hesap Aç</button>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Kurumsal Hesaplar</h3></div>
+              <div class="card-body"><div id="corpAccountsList" class="scroll-list meta" style="max-height: 240px;">Henüz kurumsal hesap yok.</div></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Faturalar</h3></div>
+              <div class="card-body"><div id="corpInvoicesList" class="scroll-list meta" style="max-height: 240px;">Henüz fatura yok.</div></div>
             </div>
           </section>
         </div>

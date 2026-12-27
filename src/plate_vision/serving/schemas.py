@@ -46,6 +46,7 @@ from plate_vision.plugins.registry import (
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
+from plate_vision.serving.corporate import InvoiceStatus
 from plate_vision.serving.emergency import EmergencyReason
 from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
@@ -1586,6 +1587,34 @@ class RetrievalUpdateRequest(BaseModel):
     eta_minutes: int | None = Field(default=None, ge=0, le=180)
 
 
+class CorporateAccountCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    company_name: str = Field(min_length=1, max_length=100)
+    tax_id: str = Field(default="", max_length=32)
+    vehicle_quota: int = Field(default=10, ge=1)
+    monthly_rate_per_vehicle: float = Field(default=1500.0, gt=0.0)
+
+
+class CorporatePlateAddRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+
+
+class CorporateInvoiceCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    account_id: str = Field(min_length=3, max_length=32)
+    billing_period: str = Field(min_length=3, max_length=20)
+
+
+class CorporateInvoiceStatusRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: InvoiceStatus
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1663,6 +1692,10 @@ __all__ = [
     "CloudOcrConfigUpdateRequest",
     "CloudOcrStatusResponse",
     "CloudOcrTestResponse",
+    "CorporateAccountCreateRequest",
+    "CorporateInvoiceCreateRequest",
+    "CorporateInvoiceStatusRequest",
+    "CorporatePlateAddRequest",
     "CorridorCheckpointEventRequest",
     "CountryAutoDetectRequest",
     "CountryProfilesResponse",
