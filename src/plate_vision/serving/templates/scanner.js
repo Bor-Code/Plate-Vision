@@ -737,6 +737,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadPosLedger();
   } else if (targetView === "assetMaintView") {
     loadAssetTickets();
+  } else if (targetView === "deliveriesView") {
+    loadDeliveries();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8481,6 +8483,81 @@ if (assetTicketsList) {
     if (resp.ok) {
       showToast("Donanım Bakım", `Durum: ${nxt}`, "ok");
       loadAssetTickets();
+    }
+  });
+}
+
+const dlvRefreshBtn = document.getElementById("dlvRefreshBtn");
+const dlvSummaryStrip = document.getElementById("dlvSummaryStrip");
+const dlvPlateInput = document.getElementById("dlvPlateInput");
+const dlvCompanyInput = document.getElementById("dlvCompanyInput");
+const dlvTypeSelect = document.getElementById("dlvTypeSelect");
+const dlvBlockInput = document.getElementById("dlvBlockInput");
+const dlvMinutesSelect = document.getElementById("dlvMinutesSelect");
+const issueDeliveryBtn = document.getElementById("issueDeliveryBtn");
+const deliveriesList = document.getElementById("deliveriesList");
+
+async function loadDeliveries() {
+  if (!dlvSummaryStrip || !deliveriesList) return;
+  try {
+    const resp = await fetch("/v1/campus/deliveries?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    dlvSummaryStrip.textContent =
+      `Aktif: ${d.active_count} | Süre Aşımı: ${d.overstay_count} | Çıkış Yapan: ${d.completed_count}`;
+    const list = d.passes || [];
+    deliveriesList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz teslimat izni yok.</div>'
+      : list.map((p) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(p.plate_text)}</strong> · ${escapeHtml(p.company_name)} (${escapeHtml(p.target_block)}, ${p.allowed_minutes} dk)</span>`
+        + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+        + `<span class="badge">${escapeHtml(p.status === "overstay" ? `AŞIM +${p.overstay_minutes}dk` : p.status)}</span>`
+        + (p.status !== "completed"
+          ? `<button type="button" class="secondary" data-dlv-complete="${escapeHtml(p.pass_id)}">Çıkış Yap</button>`
+          : "")
+        + `</span></div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (dlvRefreshBtn) dlvRefreshBtn.addEventListener("click", () => loadDeliveries());
+if (issueDeliveryBtn) {
+  issueDeliveryBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/campus/deliveries", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (dlvPlateInput ? dlvPlateInput.value : "").trim(),
+        company_name: (dlvCompanyInput ? dlvCompanyInput.value : "").trim(),
+        delivery_type: dlvTypeSelect ? dlvTypeSelect.value : "courier",
+        target_block: (dlvBlockInput ? dlvBlockInput.value : "A Blok").trim() || "A Blok",
+        allowed_minutes: Number(dlvMinutesSelect ? dlvMinutesSelect.value : 30) || 30,
+      }),
+    });
+    if (resp.ok) {
+      showToast("Kargo Kapısı", "Süreli geçiş izni verildi", "ok");
+      if (dlvPlateInput) dlvPlateInput.value = "";
+      if (dlvCompanyInput) dlvCompanyInput.value = "";
+      loadDeliveries();
+    } else {
+      showToast("Kargo Kapısı", "İzin oluşturulamadı", "err");
+    }
+  });
+}
+if (deliveriesList) {
+  deliveriesList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-dlv-complete]");
+    if (!btn) return;
+    const pid = btn.getAttribute("data-dlv-complete");
+    if (!pid) return;
+    const resp = await fetch(`/v1/campus/deliveries/${encodeURIComponent(pid)}/complete`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+    });
+    if (resp.ok) {
+      showToast("Kargo Kapısı", "Teslimat çıkışı kaydedildi", "ok");
+      loadDeliveries();
     }
   });
 }

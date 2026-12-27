@@ -49,6 +49,7 @@ from plate_vision.serving.assets import AssetType, MaintenanceTicketStatus, Tick
 from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
 from plate_vision.serving.clearance import VehicleClass
 from plate_vision.serving.corporate import InvoiceStatus
+from plate_vision.serving.deliveries import DeliveryType
 from plate_vision.serving.emergency import EmergencyReason
 from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
@@ -1697,6 +1698,16 @@ class AssetTicketUpdateRequest(BaseModel):
     next_pm_date: str = Field(default="", max_length=20)
 
 
+class DeliveryPassCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    company_name: str = Field(min_length=1, max_length=80)
+    delivery_type: DeliveryType = "courier"
+    target_block: str = Field(default="A Blok", max_length=40)
+    allowed_minutes: int = Field(default=30, ge=5, le=240)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1795,6 +1806,7 @@ __all__ = [
     "DatabaseRestoreRequest",
     "DatabaseRestoreResponse",
     "DatabaseSnapshotCreateRequest",
+    "DeliveryPassCreateRequest",
     "DriftEvaluationRequest",
     "EmergencyActivateRequest",
     "EmergencyDeactivateRequest",
