@@ -45,6 +45,7 @@ from plate_vision.plugins.registry import (
     PluginMetadata,
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
+from plate_vision.serving.assets import AssetType, MaintenanceTicketStatus, TicketPriority
 from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
 from plate_vision.serving.clearance import VehicleClass
 from plate_vision.serving.corporate import InvoiceStatus
@@ -1678,6 +1679,24 @@ class CashReconcileRequest(BaseModel):
     note: str = Field(default="", max_length=240)
 
 
+class AssetTicketCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    asset_code: str = Field(min_length=1, max_length=32)
+    asset_type: AssetType = "barrier"
+    title: str = Field(min_length=1, max_length=160)
+    priority: TicketPriority = "medium"
+    next_pm_date: str = Field(default="", max_length=20)
+
+
+class AssetTicketUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: MaintenanceTicketStatus
+    technician: str = Field(default="", max_length=60)
+    next_pm_date: str = Field(default="", max_length=20)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1719,6 +1738,8 @@ __all__ = [
     "AnomalyRuleCreateRequest",
     "AnomalyRuleRemoveResponse",
     "AnomalyRulesResponse",
+    "AssetTicketCreateRequest",
+    "AssetTicketUpdateRequest",
     "AuditLogResponse",
     "AuditPruneResponse",
     "AuthAuditLogItem",

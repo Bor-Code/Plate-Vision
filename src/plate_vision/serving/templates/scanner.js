@@ -735,6 +735,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadSurgeRules();
   } else if (targetView === "posLedgerView") {
     loadPosLedger();
+  } else if (targetView === "assetMaintView") {
+    loadAssetTickets();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8397,6 +8399,88 @@ if (posReconcileBtn) {
       showToast("Kasa Mutabakatı", `Fark: ${r.variance} TRY`, r.variance === 0 ? "ok" : "warn");
       if (posReconNoteInput) posReconNoteInput.value = "";
       loadPosLedger();
+    }
+  });
+}
+
+const assetRefreshBtn = document.getElementById("assetRefreshBtn");
+const assetSummaryStrip = document.getElementById("assetSummaryStrip");
+const assetCodeInput = document.getElementById("assetCodeInput");
+const assetTypeSelect = document.getElementById("assetTypeSelect");
+const assetPrioritySelect = document.getElementById("assetPrioritySelect");
+const assetTitleInput = document.getElementById("assetTitleInput");
+const createAssetTicketBtn = document.getElementById("createAssetTicketBtn");
+const assetTicketsList = document.getElementById("assetTicketsList");
+
+function nextAssetStage(status) {
+  if (status === "open") return { next: "assigned", label: "Teknisyen Ata" };
+  if (status === "assigned") return { next: "waiting_parts", label: "Parça Bekliyor" };
+  if (status === "waiting_parts") return { next: "resolved", label: "Çözüldü" };
+  return null;
+}
+
+async function loadAssetTickets() {
+  if (!assetSummaryStrip || !assetTicketsList) return;
+  try {
+    const resp = await fetch("/v1/commerce/assets/tickets?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    assetSummaryStrip.textContent =
+      `Açık: ${d.open_count} | Atandı: ${d.assigned_count} | Parça Bekleyen: ${d.waiting_parts_count} `
+      + `| Çözülen: ${d.resolved_count} | Ort. MTTR: ${d.avg_mttr_minutes} dk`;
+    const list = d.tickets || [];
+    assetTicketsList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz bakım bileti yok.</div>'
+      : list.map((t) => {
+        const nxt = nextAssetStage(t.status);
+        return `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(t.asset_code)}</strong> · ${escapeHtml(t.title)} (${escapeHtml(t.priority)})</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+          + `<span class="badge">${escapeHtml(t.status)}</span>`
+          + (nxt ? `<button type="button" class="secondary" data-asset-id="${escapeHtml(t.ticket_id)}" data-asset-next="${nxt.next}">${nxt.label}</button>` : "")
+          + `</span></div>`;
+      }).join("");
+  } catch (_err) {}
+}
+
+if (assetRefreshBtn) assetRefreshBtn.addEventListener("click", () => loadAssetTickets());
+if (createAssetTicketBtn) {
+  createAssetTicketBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/commerce/assets/tickets", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        asset_code: (assetCodeInput ? assetCodeInput.value : "").trim(),
+        asset_type: assetTypeSelect ? assetTypeSelect.value : "barrier",
+        priority: assetPrioritySelect ? assetPrioritySelect.value : "medium",
+        title: (assetTitleInput ? assetTitleInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Donanım Bakım", "Arıza bileti açıldı", "ok");
+      if (assetCodeInput) assetCodeInput.value = "";
+      if (assetTitleInput) assetTitleInput.value = "";
+      loadAssetTickets();
+    } else {
+      showToast("Donanım Bakım", "Bilet oluşturulamadı", "err");
+    }
+  });
+}
+if (assetTicketsList) {
+  assetTicketsList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-asset-id]");
+    if (!btn) return;
+    const tid = btn.getAttribute("data-asset-id");
+    const nxt = btn.getAttribute("data-asset-next");
+    if (!tid || !nxt) return;
+    const resp = await fetch(`/v1/commerce/assets/tickets/${encodeURIComponent(tid)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: nxt, technician: "tech1" }),
+    });
+    if (resp.ok) {
+      showToast("Donanım Bakım", `Durum: ${nxt}`, "ok");
+      loadAssetTickets();
     }
   });
 }
