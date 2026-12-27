@@ -1,5 +1,11 @@
 from fastapi import APIRouter
 
+from plate_vision.serving.clearance import (
+    ClearanceCheckRecord,
+    ClearancePolicyConfig,
+    ClearanceSummary,
+    VehicleClearanceGuard,
+)
 from plate_vision.serving.corporate import (
     CorporateAccount,
     CorporateAccountManager,
@@ -12,6 +18,8 @@ from plate_vision.serving.retrieval import (
     VehicleRetrievalRequestRecord,
 )
 from plate_vision.serving.schemas import (
+    ClearanceEvaluateRequest,
+    ClearancePolicyUpdateRequest,
     CorporateAccountCreateRequest,
     CorporateInvoiceCreateRequest,
     CorporateInvoiceStatusRequest,
@@ -32,6 +40,12 @@ def _resolve_corporate(state: ServingState) -> CorporateAccountManager:
     if state.corporate is None:
         state.corporate = CorporateAccountManager(state.db_engine)
     return state.corporate
+
+
+def _resolve_clearance(state: ServingState) -> VehicleClearanceGuard:
+    if state.clearance is None:
+        state.clearance = VehicleClearanceGuard(state.db_engine)
+    return state.clearance
 
 
 def build_commerce_router(state: ServingState) -> APIRouter:
@@ -129,6 +143,38 @@ def build_commerce_router(state: ServingState) -> APIRouter:
         inv = _resolve_corporate(state).update_invoice_status(invoice_id, payload.status)
         state.metrics.record_request("/v1/admin/commerce/corporate/invoices/status", 200, 0.1)
         return inv
+
+    @router.get("/v1/commerce/clearance/summary", response_model=ClearanceSummary)
+    async def get_clearance_summary(limit: int = 40) -> ClearanceSummary:
+        result = _resolve_clearance(state).summary(limit=limit)
+        state.metrics.record_request("/v1/commerce/clearance/summary", 200, 0.1)
+        return result
+
+    @router.post("/v1/commerce/clearance/evaluate", response_model=ClearanceCheckRecord)
+    async def evaluate_vehicle_clearance(
+        payload: ClearanceEvaluateRequest,
+    ) -> ClearanceCheckRecord:
+        rec = _resolve_clearance(state).evaluate_entry(
+            plate_text=payload.plate_text,
+            vehicle_class=payload.vehicle_class,
+            height_cm=payload.height_cm,
+            has_lpg=payload.has_lpg,
+        )
+        state.metrics.record_request("/v1/commerce/clearance/evaluate", 200, 0.1)
+        return rec
+
+    @router.post("/v1/admin/commerce/clearance/policy", response_model=ClearancePolicyConfig)
+    async def admin_update_clearance_policy(
+        payload: ClearancePolicyUpdateRequest,
+    ) -> ClearancePolicyConfig:
+        cfg = _resolve_clearance(state).update_policy(
+            max_height_cm=payload.max_height_cm,
+            block_lpg_indoor=payload.block_lpg_indoor,
+            block_trucks_indoor=payload.block_trucks_indoor,
+            outdoor_zone_label=payload.outdoor_zone_label,
+        )
+        state.metrics.record_request("/v1/admin/commerce/clearance/policy", 200, 0.1)
+        return cfg
 
     return router
 

@@ -729,6 +729,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadRetrievalBoard();
   } else if (targetView === "corporateView") {
     loadCorporateBilling();
+  } else if (targetView === "clearanceView") {
+    loadClearanceSummary();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8179,6 +8181,60 @@ if (corpInvoicesList) {
     if (resp.ok) {
       showToast("Kurumsal Fatura", "Fatura ödendi olarak işaretlendi", "ok");
       loadCorporateBilling();
+    }
+  });
+}
+
+const clrRefreshBtn = document.getElementById("clrRefreshBtn");
+const clrSummaryStrip = document.getElementById("clrSummaryStrip");
+const clrPlateInput = document.getElementById("clrPlateInput");
+const clrClassSelect = document.getElementById("clrClassSelect");
+const clrHeightInput = document.getElementById("clrHeightInput");
+const clrLpgCheck = document.getElementById("clrLpgCheck");
+const clrEvaluateBtn = document.getElementById("clrEvaluateBtn");
+const clrChecksList = document.getElementById("clrChecksList");
+
+async function loadClearanceSummary() {
+  if (!clrSummaryStrip || !clrChecksList) return;
+  try {
+    const resp = await fetch("/v1/commerce/clearance/summary?limit=40", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    const p = d.policy || {};
+    clrSummaryStrip.textContent =
+      `Maks. Tavan: ${p.max_height_cm} cm | LPG Yasak: ${p.block_lpg_indoor ? "Evet" : "Hayır"} `
+      + `| İzin: ${d.allowed_count} | Yönlendirme: ${d.redirected_count} | Ret: ${d.denied_count}`;
+    const list = d.checks || [];
+    clrChecksList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz kontrol kaydı yok.</div>'
+      : list.map((c) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(c.plate_text)}</strong> · ${escapeHtml(c.vehicle_class)} (${c.height_cm} cm) → ${escapeHtml(c.target_zone)}</span>`
+        + `<span class="badge">${escapeHtml(c.action)}</span>`
+        + `</div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (clrRefreshBtn) clrRefreshBtn.addEventListener("click", () => loadClearanceSummary());
+if (clrEvaluateBtn) {
+  clrEvaluateBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/commerce/clearance/evaluate", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (clrPlateInput ? clrPlateInput.value : "").trim(),
+        vehicle_class: clrClassSelect ? clrClassSelect.value : "sedan",
+        height_cm: Number(clrHeightInput ? clrHeightInput.value : 165) || 165,
+        has_lpg: Boolean(clrLpgCheck && clrLpgCheck.checked),
+      }),
+    });
+    if (resp.ok) {
+      const r = await resp.json();
+      showToast("Giriş Kontrolü", `${r.action} → ${r.target_zone}`, r.action === "allow_indoor" ? "ok" : "warn");
+      loadClearanceSummary();
+    } else {
+      showToast("Giriş Kontrolü", "Değerlendirme yapılamadı", "err");
     }
   });
 }

@@ -46,6 +46,7 @@ from plate_vision.plugins.registry import (
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
+from plate_vision.serving.clearance import VehicleClass
 from plate_vision.serving.corporate import InvoiceStatus
 from plate_vision.serving.emergency import EmergencyReason
 from plate_vision.serving.ev_charging import ChargerStatus
@@ -1615,6 +1616,24 @@ class CorporateInvoiceStatusRequest(BaseModel):
     status: InvoiceStatus
 
 
+class ClearanceEvaluateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    vehicle_class: VehicleClass = "sedan"
+    height_cm: int = Field(ge=50, le=600)
+    has_lpg: bool = False
+
+
+class ClearancePolicyUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    max_height_cm: int = Field(ge=100, le=500)
+    block_lpg_indoor: bool = True
+    block_trucks_indoor: bool = True
+    outdoor_zone_label: str = Field(default="Acik Otopark", max_length=60)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1689,6 +1708,8 @@ __all__ = [
     "CameraWallTile",
     "CarWashOrderCreateRequest",
     "CarWashStatusUpdateRequest",
+    "ClearanceEvaluateRequest",
+    "ClearancePolicyUpdateRequest",
     "CloudOcrConfigUpdateRequest",
     "CloudOcrStatusResponse",
     "CloudOcrTestResponse",
