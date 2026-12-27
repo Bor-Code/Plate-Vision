@@ -126,6 +126,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
           <span>Araç Yıkama &amp; Servis</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="vouchers" data-view="vouchersView" data-title="Kupon &amp; Park Doğrulama">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          <span>Kupon &amp; Doğrulama</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1322,6 +1326,58 @@ __STYLES__
                 </div>
                 <div id="washOrdersList" class="scroll-list meta" style="max-height: 300px; margin-top: 10px;">Henüz yıkama siparişi yok.</div>
               </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="vouchersView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>AVM / Mağaza Park Doğrulama &amp; İndirim Kuponları</h2>
+              <p class="page-subtitle">Ücretsiz saat, yüzde veya sabit tutar kuponları tanımlayın ve çıkışta uygulayın</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Kupon Kullan (Doğrulama)</h3>
+                <button id="vouchersRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="vouchersSummaryStrip" class="status-bar">Kupon verileri yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="voucherRedeemCodeInput" type="text" placeholder="Kupon Kodu (örn. SINEMA2SAAT)" style="max-width: 220px;">
+                  <input id="voucherRedeemPlateInput" type="text" placeholder="Plaka" style="max-width: 170px;">
+                  <input id="voucherRedeemAmountInput" type="number" min="0" value="150" placeholder="Tutar (TRY)" style="max-width: 140px;">
+                  <button id="redeemVoucherBtn" type="button" class="primary">İndirim Uygula</button>
+                </div>
+              </div>
+            </div>
+            <div class="card" data-role-only="admin" style="grid-column: 1 / -1;">
+              <div class="card-header"><h3>Yeni Kupon Tanımla (Admin)</h3></div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="voucherCodeInput" type="text" placeholder="Kod (örn. SINEMA2H)" style="max-width: 170px;">
+                  <input id="voucherPartnerInput" type="text" placeholder="Mağaza / Partner" style="max-width: 200px;">
+                  <select id="voucherTypeSelect" style="max-width: 170px;">
+                    <option value="free_hours">Ücretsiz Saat</option>
+                    <option value="percent">Yüzde (%)</option>
+                    <option value="fixed_amount">Sabit Tutar (TRY)</option>
+                  </select>
+                  <input id="voucherValueInput" type="number" min="0.1" step="0.5" value="2" style="max-width: 110px;">
+                  <input id="voucherMaxUsesInput" type="number" min="1" value="100" style="max-width: 110px;">
+                  <button id="createVoucherBtn" type="button" class="primary">Kupon Oluştur</button>
+                </div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Tanımlı Kuponlar</h3></div>
+              <div class="card-body"><div id="vouchersList" class="scroll-list meta" style="max-height: 240px;">Henüz kupon yok.</div></div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Son Kupon Kullanımları</h3></div>
+              <div class="card-body"><div id="voucherRedemptionsList" class="scroll-list meta" style="max-height: 240px;">Henüz kullanım yok.</div></div>
             </div>
           </section>
         </div>

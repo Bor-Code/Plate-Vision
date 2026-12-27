@@ -16,9 +16,18 @@ from plate_vision.serving.schemas import (
     SlotAssignRequest,
     SlotSearchResponse,
     SlotStatusUpdateRequest,
+    VoucherCreateRequest,
+    VoucherRedeemRequest,
+    VoucherToggleRequest,
 )
 from plate_vision.serving.slot_map import ParkingSlot, ParkingSlotMapManager, SlotMapSummary
 from plate_vision.serving.state import ServingState
+from plate_vision.serving.vouchers import (
+    ParkingVoucher,
+    ParkingVoucherManager,
+    VoucherRedemptionRecord,
+    VoucherSystemSummary,
+)
 
 
 def _resolve_slot_map(state: ServingState) -> ParkingSlotMapManager:
@@ -37,6 +46,12 @@ def _resolve_car_wash(state: ServingState) -> CarWashManager:
     if state.car_wash is None:
         state.car_wash = CarWashManager(state.db_engine)
     return state.car_wash
+
+
+def _resolve_vouchers(state: ServingState) -> ParkingVoucherManager:
+    if state.vouchers is None:
+        state.vouchers = ParkingVoucherManager(state.db_engine)
+    return state.vouchers
 
 
 def build_facility_router(state: ServingState) -> APIRouter:
@@ -152,6 +167,42 @@ def build_facility_router(state: ServingState) -> APIRouter:
         order = _resolve_car_wash(state).advance_status(order_id, payload.status)
         state.metrics.record_request("/v1/facility/wash/orders/status", 200, 0.1)
         return order
+
+    @router.get("/v1/facility/vouchers", response_model=VoucherSystemSummary)
+    async def list_facility_vouchers(limit: int = 30) -> VoucherSystemSummary:
+        result = _resolve_vouchers(state).summary(limit=limit)
+        state.metrics.record_request("/v1/facility/vouchers", 200, 0.1)
+        return result
+
+    @router.post("/v1/admin/facility/vouchers", response_model=ParkingVoucher)
+    async def admin_create_voucher(payload: VoucherCreateRequest) -> ParkingVoucher:
+        voucher = _resolve_vouchers(state).create_voucher(
+            code=payload.code,
+            partner_name=payload.partner_name,
+            discount_type=payload.discount_type,
+            discount_value=payload.discount_value,
+            max_uses=payload.max_uses,
+            expires_epoch_ms=payload.expires_epoch_ms,
+        )
+        state.metrics.record_request("/v1/admin/facility/vouchers", 200, 0.1)
+        return voucher
+
+    @router.post("/v1/admin/facility/vouchers/{code}/toggle", response_model=ParkingVoucher)
+    async def admin_toggle_voucher(code: str, payload: VoucherToggleRequest) -> ParkingVoucher:
+        voucher = _resolve_vouchers(state).toggle_voucher(code, active=payload.active)
+        state.metrics.record_request("/v1/admin/facility/vouchers/toggle", 200, 0.1)
+        return voucher
+
+    @router.post("/v1/facility/vouchers/redeem", response_model=VoucherRedemptionRecord)
+    async def redeem_facility_voucher(payload: VoucherRedeemRequest) -> VoucherRedemptionRecord:
+        rec = _resolve_vouchers(state).redeem_voucher(
+            code=payload.code,
+            plate_text=payload.plate_text,
+            base_amount=payload.base_amount,
+            hourly_rate=payload.hourly_rate,
+        )
+        state.metrics.record_request("/v1/facility/vouchers/redeem", 200, 0.1)
+        return rec
 
     return router
 
