@@ -1,6 +1,15 @@
 from fastapi import APIRouter
 
+from plate_vision.serving.ev_charging import (
+    EvChargerBay,
+    EvChargingManager,
+    EvChargingSession,
+    EvStationSummary,
+)
 from plate_vision.serving.schemas import (
+    EvChargerUpdateRequest,
+    EvSessionStartRequest,
+    EvSessionStopRequest,
     SlotAssignRequest,
     SlotSearchResponse,
     SlotStatusUpdateRequest,
@@ -13,6 +22,12 @@ def _resolve_slot_map(state: ServingState) -> ParkingSlotMapManager:
     if state.slot_map is None:
         state.slot_map = ParkingSlotMapManager(state.db_engine)
     return state.slot_map
+
+
+def _resolve_ev_charging(state: ServingState) -> EvChargingManager:
+    if state.ev_charging is None:
+        state.ev_charging = EvChargingManager(state.db_engine)
+    return state.ev_charging
 
 
 def build_facility_router(state: ServingState) -> APIRouter:
@@ -61,6 +76,45 @@ def build_facility_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/admin/facility/slots/status", 200, 0.1)
         return slot
+
+    @router.get("/v1/facility/ev/status", response_model=EvStationSummary)
+    async def get_ev_station_status(limit: int = 30) -> EvStationSummary:
+        result = _resolve_ev_charging(state).summary(limit=limit)
+        state.metrics.record_request("/v1/facility/ev/status", 200, 0.1)
+        return result
+
+    @router.post("/v1/facility/ev/sessions/start", response_model=EvChargingSession)
+    async def start_ev_session(payload: EvSessionStartRequest) -> EvChargingSession:
+        sess = _resolve_ev_charging(state).start_session(payload.charger_id, payload.plate_text)
+        state.metrics.record_request("/v1/facility/ev/sessions/start", 200, 0.1)
+        return sess
+
+    @router.post("/v1/facility/ev/sessions/{session_id}/stop", response_model=EvChargingSession)
+    async def stop_ev_session(
+        session_id: str,
+        payload: EvSessionStopRequest,
+    ) -> EvChargingSession:
+        sess = _resolve_ev_charging(state).stop_session(
+            session_id,
+            kwh_delivered=payload.kwh_delivered,
+            idle_minutes=payload.idle_minutes,
+        )
+        state.metrics.record_request("/v1/facility/ev/sessions/stop", 200, 0.1)
+        return sess
+
+    @router.post("/v1/admin/facility/ev/chargers/{charger_id}", response_model=EvChargerBay)
+    async def admin_update_ev_charger(
+        charger_id: str,
+        payload: EvChargerUpdateRequest,
+    ) -> EvChargerBay:
+        bay = _resolve_ev_charging(state).update_charger(
+            charger_id,
+            status=payload.status,
+            rate_per_kwh=payload.rate_per_kwh,
+            idle_fee_per_min=payload.idle_fee_per_min,
+        )
+        state.metrics.record_request("/v1/admin/facility/ev/chargers", 200, 0.1)
+        return bay
 
     return router
 
