@@ -58,6 +58,7 @@ from plate_vision.serving.incidents import (
     IncidentSeverity,
     SecurityIncidentReport,
 )
+from plate_vision.serving.inspections import DamageSeverity, LostFoundStatus
 from plate_vision.serving.notifications import (
     NotificationConfigPublic,
     NotificationDeliveryRecord,
@@ -1539,6 +1540,34 @@ class EmergencyDeactivateRequest(BaseModel):
     note: str = Field(default="", max_length=240)
 
 
+class VehicleInspectionCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    inspector: str = Field(default="operator", min_length=1, max_length=64)
+    damaged_zones: tuple[str, ...] = ()
+    severity: DamageSeverity = "minor_scratch"
+    notes: str = Field(default="", max_length=300)
+
+
+class LostFoundCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    title: str = Field(min_length=1, max_length=120)
+    category: str = Field(default="personal", max_length=48)
+    location_found: str = Field(min_length=1, max_length=120)
+    plate_text: str = Field(default="", max_length=32)
+    notes: str = Field(default="", max_length=300)
+
+
+class LostFoundStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: LostFoundStatus
+    claimed_by: str = Field(default="", max_length=80)
+    notes: str = Field(default="", max_length=300)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1660,6 +1689,8 @@ __all__ = [
     "JobProcessResponse",
     "JourneyQueryRequest",
     "LezInspectRequest",
+    "LostFoundCreateRequest",
+    "LostFoundStatusUpdateRequest",
     "MaintenanceHistoryResponse",
     "NotificationConfigUpdateRequest",
     "NotificationDispatchResponse",
@@ -1724,6 +1755,7 @@ __all__ = [
     "TollTopUpRequest",
     "ValetCheckInRequest",
     "ValetTicketsListResponse",
+    "VehicleInspectionCreateRequest",
     "VehicleProfileResponse",
     "VideoAnalyticsPredictRequest",
     "VideoAnalyticsPredictResponse",

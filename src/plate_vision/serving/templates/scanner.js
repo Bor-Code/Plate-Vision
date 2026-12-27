@@ -723,6 +723,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadVouchers();
   } else if (targetView === "emergencyView") {
     loadEmergencyStatus();
+  } else if (targetView === "inspectionsView") {
+    loadInspectionsSummary();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -7891,6 +7893,119 @@ if (deactivateEmergencyBtn) {
     if (resp.ok) {
       showToast("Acil Durum", "Normal işletim moduna dönüldü", "ok");
       loadEmergencyStatus();
+    }
+  });
+}
+
+const inspPlateInput = document.getElementById("inspPlateInput");
+const inspSeveritySelect = document.getElementById("inspSeveritySelect");
+const inspNotesInput = document.getElementById("inspNotesInput");
+const createInspectionBtn = document.getElementById("createInspectionBtn");
+const inspectionsList = document.getElementById("inspectionsList");
+const lostTitleInput = document.getElementById("lostTitleInput");
+const lostLocationInput = document.getElementById("lostLocationInput");
+const lostPlateInput = document.getElementById("lostPlateInput");
+const lostNotesInput = document.getElementById("lostNotesInput");
+const reportLostItemBtn = document.getElementById("reportLostItemBtn");
+const lostItemsList = document.getElementById("lostItemsList");
+
+async function loadInspectionsSummary() {
+  try {
+    const resp = await fetch("/v1/facility/inspections/summary?limit=40", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    if (inspectionsList) {
+      const list = d.inspections || [];
+      inspectionsList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz hasar tutanağı yok.</div>'
+        : list.map((x) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(x.plate_text)}</strong> · ${escapeHtml((x.damaged_zones || []).join(", ") || "hasarsız")}</span>`
+          + `<span class="badge">${escapeHtml(x.severity)}</span>`
+          + `</div>`
+        )).join("");
+    }
+    if (lostItemsList) {
+      const items = d.lost_items || [];
+      lostItemsList.innerHTML = items.length === 0
+        ? '<div class="meta">Henüz kayıp eşya yok.</div>'
+        : items.map((it) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(it.title)}</strong> · ${escapeHtml(it.location_found)} ${escapeHtml(it.plate_text || "")}</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+          + `<span class="badge">${escapeHtml(it.status)}</span>`
+          + (it.status === "found"
+            ? `<button type="button" class="secondary" data-claim-item="${escapeHtml(it.item_id)}">Teslim Edildi</button>`
+            : "")
+          + `</span></div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (createInspectionBtn) {
+  createInspectionBtn.addEventListener("click", async () => {
+    const zones = Array.from(document.querySelectorAll('input[name="inspZone"]:checked')).map((el) => el.value);
+    const resp = await fetch("/v1/facility/inspections/vehicle", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        plate_text: (inspPlateInput ? inspPlateInput.value : "").trim(),
+        inspector: (currentAuthUser && currentAuthUser.username) ? currentAuthUser.username : "operator",
+        damaged_zones: zones,
+        severity: inspSeveritySelect ? inspSeveritySelect.value : "minor_scratch",
+        notes: (inspNotesInput ? inspNotesInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Hasar Tutanağı", "Kayıt oluşturuldu", "ok");
+      if (inspPlateInput) inspPlateInput.value = "";
+      if (inspNotesInput) inspNotesInput.value = "";
+      loadInspectionsSummary();
+    } else {
+      showToast("Hasar Tutanağı", "Kayıt oluşturulamadı", "err");
+    }
+  });
+}
+if (reportLostItemBtn) {
+  reportLostItemBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/facility/lost-found", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        title: (lostTitleInput ? lostTitleInput.value : "").trim(),
+        category: "personal",
+        location_found: (lostLocationInput ? lostLocationInput.value : "").trim(),
+        plate_text: (lostPlateInput ? lostPlateInput.value : "").trim(),
+        notes: (lostNotesInput ? lostNotesInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Kayıp Eşya", "Eşya kaydedildi", "ok");
+      if (lostTitleInput) lostTitleInput.value = "";
+      if (lostLocationInput) lostLocationInput.value = "";
+      if (lostPlateInput) lostPlateInput.value = "";
+      if (lostNotesInput) lostNotesInput.value = "";
+      loadInspectionsSummary();
+    } else {
+      showToast("Kayıp Eşya", "Eşya kaydedilemedi", "err");
+    }
+  });
+}
+if (lostItemsList) {
+  lostItemsList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-claim-item]");
+    if (!btn) return;
+    const itemId = btn.getAttribute("data-claim-item");
+    if (!itemId) return;
+    const resp = await fetch(`/v1/facility/lost-found/${encodeURIComponent(itemId)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: "claimed", claimed_by: "owner" }),
+    });
+    if (resp.ok) {
+      showToast("Kayıp Eşya", "Teslim edildi olarak işaretlendi", "ok");
+      loadInspectionsSummary();
     }
   });
 }

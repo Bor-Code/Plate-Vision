@@ -8,6 +8,12 @@ from plate_vision.serving.ev_charging import (
     EvChargingSession,
     EvStationSummary,
 )
+from plate_vision.serving.inspections import (
+    InspectionAndLostFoundManager,
+    InspectionsAndLostFoundSummary,
+    LostFoundItem,
+    VehicleIntakeInspection,
+)
 from plate_vision.serving.schemas import (
     CarWashOrderCreateRequest,
     CarWashStatusUpdateRequest,
@@ -16,9 +22,12 @@ from plate_vision.serving.schemas import (
     EvChargerUpdateRequest,
     EvSessionStartRequest,
     EvSessionStopRequest,
+    LostFoundCreateRequest,
+    LostFoundStatusUpdateRequest,
     SlotAssignRequest,
     SlotSearchResponse,
     SlotStatusUpdateRequest,
+    VehicleInspectionCreateRequest,
     VoucherCreateRequest,
     VoucherRedeemRequest,
     VoucherToggleRequest,
@@ -61,6 +70,12 @@ def _resolve_emergency(state: ServingState) -> EmergencyEvacuationManager:
     if state.emergency is None:
         state.emergency = EmergencyEvacuationManager(state.db_engine)
     return state.emergency
+
+
+def _resolve_inspections(state: ServingState) -> InspectionAndLostFoundManager:
+    if state.inspections is None:
+        state.inspections = InspectionAndLostFoundManager(state.db_engine)
+    return state.inspections
 
 
 def build_facility_router(state: ServingState) -> APIRouter:
@@ -254,6 +269,55 @@ def build_facility_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/admin/facility/emergency/deactivate", 200, 0.1)
         return result
+
+    @router.get("/v1/facility/inspections/summary", response_model=InspectionsAndLostFoundSummary)
+    async def get_inspections_summary(
+        plate: str = "",
+        limit: int = 50,
+    ) -> InspectionsAndLostFoundSummary:
+        result = _resolve_inspections(state).summary(plate_query=plate, limit=limit)
+        state.metrics.record_request("/v1/facility/inspections/summary", 200, 0.1)
+        return result
+
+    @router.post("/v1/facility/inspections/vehicle", response_model=VehicleIntakeInspection)
+    async def create_vehicle_inspection(
+        payload: VehicleInspectionCreateRequest,
+    ) -> VehicleIntakeInspection:
+        rec = _resolve_inspections(state).record_inspection(
+            plate_text=payload.plate_text,
+            inspector=payload.inspector,
+            damaged_zones=payload.damaged_zones,
+            severity=payload.severity,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/facility/inspections/vehicle", 200, 0.1)
+        return rec
+
+    @router.post("/v1/facility/lost-found", response_model=LostFoundItem)
+    async def report_lost_found_item(payload: LostFoundCreateRequest) -> LostFoundItem:
+        item = _resolve_inspections(state).report_lost_item(
+            title=payload.title,
+            category=payload.category,
+            location_found=payload.location_found,
+            plate_text=payload.plate_text,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/facility/lost-found", 200, 0.1)
+        return item
+
+    @router.post("/v1/facility/lost-found/{item_id}/status", response_model=LostFoundItem)
+    async def update_lost_found_status(
+        item_id: str,
+        payload: LostFoundStatusUpdateRequest,
+    ) -> LostFoundItem:
+        item = _resolve_inspections(state).update_lost_item_status(
+            item_id,
+            status=payload.status,
+            claimed_by=payload.claimed_by,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/facility/lost-found/status", 200, 0.1)
+        return item
 
     return router
 
