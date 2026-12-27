@@ -731,6 +731,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadCorporateBilling();
   } else if (targetView === "clearanceView") {
     loadClearanceSummary();
+  } else if (targetView === "surgePricingView") {
+    loadSurgeRules();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8235,6 +8237,76 @@ if (clrEvaluateBtn) {
       loadClearanceSummary();
     } else {
       showToast("Giriş Kontrolü", "Değerlendirme yapılamadı", "err");
+    }
+  });
+}
+
+const surgeRefreshBtn = document.getElementById("surgeRefreshBtn");
+const surgeBaseRateInput = document.getElementById("surgeBaseRateInput");
+const surgeHoursInput = document.getElementById("surgeHoursInput");
+const surgeOccInput = document.getElementById("surgeOccInput");
+const surgeEventInput = document.getElementById("surgeEventInput");
+const surgeQuoteBtn = document.getElementById("surgeQuoteBtn");
+const surgeQuoteStrip = document.getElementById("surgeQuoteStrip");
+const surgeRulesList = document.getElementById("surgeRulesList");
+
+async function loadSurgeRules() {
+  if (!surgeRulesList) return;
+  try {
+    const resp = await fetch("/v1/commerce/pricing/surge", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    const list = d.rules || [];
+    surgeRulesList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz dinamik fiyat kuralı yok.</div>'
+      : list.map((r) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(r.name)}</strong> · %${r.min_occupancy_pct}+ → ${r.multiplier}x ${escapeHtml(r.event_tag || "")}</span>`
+        + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+        + `<span class="badge">${r.active ? "Aktif" : "Pasif"}</span>`
+        + (isAdminUser()
+          ? `<button type="button" class="secondary" data-surge-id="${escapeHtml(r.rule_id)}" data-surge-active="${r.active ? "false" : "true"}">${r.active ? "Pasifleştir" : "Aktifleştir"}</button>`
+          : "")
+        + `</span></div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (surgeRefreshBtn) surgeRefreshBtn.addEventListener("click", () => loadSurgeRules());
+if (surgeQuoteBtn) {
+  surgeQuoteBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/commerce/pricing/quote", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        base_hourly_rate: Number(surgeBaseRateInput ? surgeBaseRateInput.value : 50) || 50,
+        hours: Number(surgeHoursInput ? surgeHoursInput.value : 2) || 2,
+        occupancy_pct: Number(surgeOccInput ? surgeOccInput.value : 0) || 0,
+        event_tag: (surgeEventInput ? surgeEventInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok && surgeQuoteStrip) {
+      const q = await resp.json();
+      surgeQuoteStrip.textContent =
+        `Kural: ${q.applied_rule_name} (${q.multiplier}x) | Baz: ${q.base_total} TRY → Toplam: ${q.final_total} TRY`;
+    }
+  });
+}
+if (surgeRulesList) {
+  surgeRulesList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-surge-id]");
+    if (!btn) return;
+    const rid = btn.getAttribute("data-surge-id");
+    const active = btn.getAttribute("data-surge-active") === "true";
+    if (!rid) return;
+    const resp = await fetch(`/v1/admin/commerce/pricing/rules/${encodeURIComponent(rid)}/toggle`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ active }),
+    });
+    if (resp.ok) {
+      showToast("Dinamik Fiyat", "Kural durumu güncellendi", "ok");
+      loadSurgeRules();
     }
   });
 }

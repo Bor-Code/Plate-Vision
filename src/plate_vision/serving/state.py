@@ -55,6 +55,7 @@ from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
 from plate_vision.serving.shifts import ShiftManager
 from plate_vision.serving.slot_map import ParkingSlotMapManager
+from plate_vision.serving.surge_pricing import DynamicSurgePricingEngine
 from plate_vision.serving.tickets import ParkingTicketManager
 from plate_vision.serving.uptime import UptimeMonitor
 from plate_vision.serving.vouchers import ParkingVoucherManager
@@ -276,6 +277,7 @@ class ServingState:
     retrieval: VehicleRetrievalManager | None = None
     corporate: CorporateAccountManager | None = None
     clearance: VehicleClearanceGuard | None = None
+    surge_pricing: DynamicSurgePricingEngine | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -311,6 +313,8 @@ class ServingState:
             self.corporate = CorporateAccountManager(self.db_engine)
         if self.clearance is None:
             self.clearance = VehicleClearanceGuard(self.db_engine)
+        if self.surge_pricing is None:
+            self.surge_pricing = DynamicSurgePricingEngine(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

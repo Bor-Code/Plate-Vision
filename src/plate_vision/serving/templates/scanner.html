@@ -152,6 +152,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>Yükseklik &amp; LPG Kontrolü</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="surge-pricing" data-view="surgePricingView" data-title="Dinamik Fiyatlandırma">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+          <span>Dinamik Fiyatlandırma</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1591,6 +1595,35 @@ __STYLES__
                   <button id="clrEvaluateBtn" type="button" class="primary">Kontrol Et</button>
                 </div>
                 <div id="clrChecksList" class="scroll-list meta" style="max-height: 250px; margin-top: 10px;">Henüz kontrol kaydı yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="surgePricingView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Doluluk Bazlı Dinamik Fiyatlandırma &amp; Pik Saat Tarifesi</h2>
+              <p class="page-subtitle">Doluluk eşiklerine ve etkinlik etiketlerine göre anlık tarife çarpanlarını simüle edin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Anlık Ücret Simülatörü</h3>
+                <button id="surgeRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="surgeBaseRateInput" type="number" min="1" value="50" placeholder="Saatlik (TRY)" style="max-width: 130px;">
+                  <input id="surgeHoursInput" type="number" min="0.5" step="0.5" value="2" placeholder="Saat" style="max-width: 100px;">
+                  <input id="surgeOccInput" type="number" min="0" max="100" value="85" placeholder="Doluluk (%)" style="max-width: 120px;">
+                  <input id="surgeEventInput" type="text" placeholder="Etkinlik (ops. konser)" style="max-width: 180px;">
+                  <button id="surgeQuoteBtn" type="button" class="primary">Hesapla</button>
+                </div>
+                <div id="surgeQuoteStrip" class="status-bar" style="margin-top: 8px;">Simülasyon için Hesapla butonuna basın.</div>
+                <div id="surgeRulesList" class="scroll-list meta" style="max-height: 240px; margin-top: 10px;">Kurallar yükleniyor...</div>
               </div>
             </div>
           </section>
