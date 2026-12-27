@@ -38,6 +38,7 @@ from plate_vision.plugins.favorites import FavoritePlatesStore
 from plate_vision.plugins.operator_tools import OperatorNoteStore
 from plate_vision.plugins.registry import PluginManager, create_default_plugin_manager
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
+from plate_vision.serving.assets import AssetMaintenanceManager
 from plate_vision.serving.auth import SessionManager
 from plate_vision.serving.car_wash import CarWashManager
 from plate_vision.serving.clearance import VehicleClearanceGuard
@@ -280,6 +281,7 @@ class ServingState:
     clearance: VehicleClearanceGuard | None = None
     surge_pricing: DynamicSurgePricingEngine | None = None
     pos_ledger: PosLedgerManager | None = None
+    assets: AssetMaintenanceManager | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -319,6 +321,8 @@ class ServingState:
             self.surge_pricing = DynamicSurgePricingEngine(self.db_engine)
         if self.pos_ledger is None:
             self.pos_ledger = PosLedgerManager(self.db_engine)
+        if self.assets is None:
+            self.assets = AssetMaintenanceManager(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

@@ -1,5 +1,10 @@
 from fastapi import APIRouter
 
+from plate_vision.serving.assets import (
+    AssetMaintenanceManager,
+    AssetMaintenanceSummary,
+    AssetMaintenanceTicket,
+)
 from plate_vision.serving.clearance import (
     ClearanceCheckRecord,
     ClearancePolicyConfig,
@@ -24,6 +29,8 @@ from plate_vision.serving.retrieval import (
     VehicleRetrievalRequestRecord,
 )
 from plate_vision.serving.schemas import (
+    AssetTicketCreateRequest,
+    AssetTicketUpdateRequest,
     CashReconcileRequest,
     ClearanceEvaluateRequest,
     ClearancePolicyUpdateRequest,
@@ -75,6 +82,12 @@ def _resolve_pos_ledger(state: ServingState) -> PosLedgerManager:
     if state.pos_ledger is None:
         state.pos_ledger = PosLedgerManager(state.db_engine)
     return state.pos_ledger
+
+
+def _resolve_assets(state: ServingState) -> AssetMaintenanceManager:
+    if state.assets is None:
+        state.assets = AssetMaintenanceManager(state.db_engine)
+    return state.assets
 
 
 def build_commerce_router(state: ServingState) -> APIRouter:
@@ -273,6 +286,46 @@ def build_commerce_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/commerce/pos/reconcile", 200, 0.1)
         return report
+
+    @router.get("/v1/commerce/assets/tickets", response_model=AssetMaintenanceSummary)
+    async def list_asset_maintenance_tickets(
+        status: str | None = None,
+        limit: int = 50,
+    ) -> AssetMaintenanceSummary:
+        result = _resolve_assets(state).summary(status=status, limit=limit)
+        state.metrics.record_request("/v1/commerce/assets/tickets", 200, 0.1)
+        return result
+
+    @router.post("/v1/commerce/assets/tickets", response_model=AssetMaintenanceTicket)
+    async def create_asset_maintenance_ticket(
+        payload: AssetTicketCreateRequest,
+    ) -> AssetMaintenanceTicket:
+        ticket = _resolve_assets(state).create_ticket(
+            asset_code=payload.asset_code,
+            asset_type=payload.asset_type,
+            title=payload.title,
+            priority=payload.priority,
+            next_pm_date=payload.next_pm_date,
+        )
+        state.metrics.record_request("/v1/commerce/assets/tickets", 200, 0.1)
+        return ticket
+
+    @router.post(
+        "/v1/commerce/assets/tickets/{ticket_id}/status",
+        response_model=AssetMaintenanceTicket,
+    )
+    async def update_asset_maintenance_ticket(
+        ticket_id: str,
+        payload: AssetTicketUpdateRequest,
+    ) -> AssetMaintenanceTicket:
+        ticket = _resolve_assets(state).update_ticket(
+            ticket_id,
+            status=payload.status,
+            technician=payload.technician,
+            next_pm_date=payload.next_pm_date,
+        )
+        state.metrics.record_request("/v1/commerce/assets/tickets/status", 200, 0.1)
+        return ticket
 
     return router
 
