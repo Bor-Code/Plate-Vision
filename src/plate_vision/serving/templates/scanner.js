@@ -510,6 +510,10 @@ const saveCloudOcrBtn = document.getElementById("saveCloudOcrBtn");
 const testCloudOcrBtn = document.getElementById("testCloudOcrBtn");
 const cloudOcrStatusStrip = document.getElementById("cloudOcrStatusStrip");
 const cloudOcrStatsStrip = document.getElementById("cloudOcrStatsStrip");
+const refreshUptimeBtn = document.getElementById("refreshUptimeBtn");
+const probeUptimeBtn = document.getElementById("probeUptimeBtn");
+const uptimeStatusStrip = document.getElementById("uptimeStatusStrip");
+const uptimeHeartbeatsList = document.getElementById("uptimeHeartbeatsList");
 const dbAuditPageInfo = document.getElementById("dbAuditPageInfo");
 const dbAuditPagePrevBtn = document.getElementById("dbAuditPagePrevBtn");
 const dbAuditPageNextBtn = document.getElementById("dbAuditPageNextBtn");
@@ -731,6 +735,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadUsersList();
       loadSitesList();
       loadCloudOcrStatus();
+      loadUptimeStatus();
       loadSystemDiagnostics();
     } else if (targetView === "pluginsView") {
       loadPluginsManager();
@@ -6103,6 +6108,49 @@ if (testNotificationsBtn) {
       const d = await resp.json();
       showToast("Test Bildirimi", `${d.sent_count || 0} kanal üzerinden denendi`, "ok");
       await loadNotificationChannels();
+    }
+  });
+}
+
+async function loadUptimeStatus() {
+  if (!isAdminUser() || !uptimeStatusStrip) return;
+  try {
+    const resp = await fetch("/v1/admin/uptime/status", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    uptimeStatusStrip.textContent =
+      `Uptime: ${d.uptime_human} | Ping: ${d.total_pings} `
+      + `| Keep-Alive: ${d.keepalive_healthy ? "Sağlıklı" : "Gecikmiş"} `
+      + `| DB (${d.db_dialect}): ${d.db_ok ? "OK" : "Hata"} (${d.db_latency_ms} ms)`;
+    if (uptimeHeartbeatsList) {
+      const list = d.recent_heartbeats || [];
+      uptimeHeartbeatsList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz heartbeat kaydı yok.</div>'
+        : list.slice(0, 15).map((hb) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(hb.path)}</strong> &middot; ${escapeHtml(hb.source)}</span>`
+          + `<span class="badge">${escapeHtml(String(hb.status_code))}</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (refreshUptimeBtn) {
+  refreshUptimeBtn.addEventListener("click", () => {
+    loadUptimeStatus();
+  });
+}
+
+if (probeUptimeBtn) {
+  probeUptimeBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/uptime/probe", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+    });
+    if (resp.ok) {
+      showToast("Uptime Probu", "Anlık sağlık ve DB gecikme testi tamamlandı", "ok");
+      await loadUptimeStatus();
     }
   });
 }

@@ -48,6 +48,7 @@ from plate_vision.serving.schemas import SinglePredictRequest
 from plate_vision.serving.security import SlidingWindowRateLimiter
 from plate_vision.serving.shifts import ShiftManager
 from plate_vision.serving.tickets import ParkingTicketManager
+from plate_vision.serving.uptime import UptimeMonitor
 from plate_vision.serving.webhooks import (
     AlertEventType,
     WebhookAlertDispatcher,
@@ -259,6 +260,7 @@ class ServingState:
     job_queue: JobQueueManager | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
+    uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
     injected_pipeline: PlatePipelineProtocol | None = None
     active_pipeline: PlatePipelineProtocol | None = None
     active_fast_video_pipeline: PlatePipelineProtocol | None = None

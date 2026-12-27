@@ -769,7 +769,9 @@ def create_app(
         methods=["GET", "HEAD"],
         response_model=HealthStatusResponse,
     )
-    async def healthz() -> HealthStatusResponse:
+    async def healthz(request: Request) -> HealthStatusResponse:
+        source = request.headers.get("x-keepalive-source", "").strip() or "healthcheck"
+        state.uptime_monitor.record_ping("/healthz", source=source, status_code=200)
         active_metrics.record_request("/healthz", 200, 0.1)
         return HealthStatusResponse(
             status="ok",
@@ -782,7 +784,9 @@ def create_app(
         methods=["GET", "HEAD"],
         response_model=HealthStatusResponse,
     )
-    async def ping() -> HealthStatusResponse:
+    async def ping(request: Request) -> HealthStatusResponse:
+        source = request.headers.get("x-keepalive-source", "").strip() or "keepalive"
+        state.uptime_monitor.record_ping("/ping", source=source, status_code=200)
         active_metrics.record_request("/ping", 200, 0.1)
         return HealthStatusResponse(
             status="ok",

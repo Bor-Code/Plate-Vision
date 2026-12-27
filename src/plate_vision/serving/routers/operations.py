@@ -146,6 +146,7 @@ from plate_vision.serving.schemas import (
 from plate_vision.serving.security import resolve_safe_export_path
 from plate_vision.serving.state import ServingState
 from plate_vision.serving.tickets import TicketStatus
+from plate_vision.serving.uptime import UptimeStatusSnapshot
 from plate_vision.serving.webhooks import WebhookAlertEvent, WebhookDeliveryRecord
 from plate_vision.serving.worker import BackgroundWorkerService, WorkerStatusSnapshot
 from plate_vision.utils.exceptions import ConfigurationError, InvalidInputError, ModelLoadError
@@ -1383,6 +1384,23 @@ def build_operations_router(state: ServingState) -> APIRouter:
         result = await run_in_threadpool(pipe.test_connection)
         state.metrics.record_request("/v1/admin/cloud-ocr/test", 200, 0.1)
         return CloudOcrTestResponse(result=result)
+
+    @router.get("/v1/admin/uptime/status", response_model=UptimeStatusSnapshot)
+    async def admin_uptime_status() -> UptimeStatusSnapshot:
+        snap = await run_in_threadpool(state.uptime_monitor.snapshot, state.db_engine)
+        state.metrics.record_request("/v1/admin/uptime/status", 200, 0.1)
+        return snap
+
+    @router.post("/v1/admin/uptime/probe", response_model=UptimeStatusSnapshot)
+    async def admin_uptime_probe() -> UptimeStatusSnapshot:
+        state.uptime_monitor.record_ping(
+            "/v1/admin/uptime/probe",
+            source="manual_probe",
+            status_code=200,
+        )
+        snap = await run_in_threadpool(state.uptime_monitor.snapshot, state.db_engine)
+        state.metrics.record_request("/v1/admin/uptime/probe", 200, 0.1)
+        return snap
 
     return router
 
