@@ -44,6 +44,7 @@ from plate_vision.plugins.registry import (
     PluginExecutionLog,
     PluginMetadata,
 )
+from plate_vision.serving.abandoned import AbandonedStage
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.assets import AssetType, MaintenanceTicketStatus, TicketPriority
 from plate_vision.serving.bay_sharing import BaySlotRole
@@ -1764,6 +1765,22 @@ class VentilationModeUpdateRequest(BaseModel):
     lighting_pct: int = Field(default=100, ge=0, le=100)
 
 
+class AbandonedCaseCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    location_slot: str = Field(min_length=1, max_length=32)
+    days_parked: int = Field(ge=1, le=3650)
+    notes: str = Field(default="", max_length=240)
+
+
+class AbandonedStageUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    stage: AbandonedStage
+    notes: str = Field(default="", max_length=240)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1791,6 +1808,8 @@ class CloudOcrTestResponse(BaseModel):
 
 
 __all__ = [
+    "AbandonedCaseCreateRequest",
+    "AbandonedStageUpdateRequest",
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
     "ActiveLearningExportResponse",
