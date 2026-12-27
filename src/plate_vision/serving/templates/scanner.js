@@ -503,6 +503,13 @@ const runDbIntegrityBtn = document.getElementById("runDbIntegrityBtn");
 const createDbSnapshotBtn = document.getElementById("createDbSnapshotBtn");
 const dbIntegrityStatusStrip = document.getElementById("dbIntegrityStatusStrip");
 const dbSnapshotsList = document.getElementById("dbSnapshotsList");
+const cloudOcrProviderSelect = document.getElementById("cloudOcrProviderSelect");
+const cloudOcrUrlInput = document.getElementById("cloudOcrUrlInput");
+const cloudOcrApiKeyInput = document.getElementById("cloudOcrApiKeyInput");
+const saveCloudOcrBtn = document.getElementById("saveCloudOcrBtn");
+const testCloudOcrBtn = document.getElementById("testCloudOcrBtn");
+const cloudOcrStatusStrip = document.getElementById("cloudOcrStatusStrip");
+const cloudOcrStatsStrip = document.getElementById("cloudOcrStatsStrip");
 const dbAuditPageInfo = document.getElementById("dbAuditPageInfo");
 const dbAuditPagePrevBtn = document.getElementById("dbAuditPagePrevBtn");
 const dbAuditPageNextBtn = document.getElementById("dbAuditPageNextBtn");
@@ -723,6 +730,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       loadRuntimeTelemetry();
       loadUsersList();
       loadSitesList();
+      loadCloudOcrStatus();
       loadSystemDiagnostics();
     } else if (targetView === "pluginsView") {
       loadPluginsManager();
@@ -6095,6 +6103,73 @@ if (testNotificationsBtn) {
       const d = await resp.json();
       showToast("Test Bildirimi", `${d.sent_count || 0} kanal üzerinden denendi`, "ok");
       await loadNotificationChannels();
+    }
+  });
+}
+
+async function loadCloudOcrStatus() {
+  if (!isAdminUser() || !cloudOcrStatusStrip) return;
+  try {
+    const resp = await fetch("/v1/admin/cloud-ocr/status", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    if (cloudOcrProviderSelect && d.provider) cloudOcrProviderSelect.value = d.provider;
+    if (cloudOcrUrlInput && d.endpoint_url) cloudOcrUrlInput.value = d.endpoint_url;
+    cloudOcrStatusStrip.textContent =
+      `Backend: ${d.inference_backend} | Cloud Aktif: ${d.cloud_active ? "Evet" : "Hayır"} `
+      + `| Sağlayıcı: ${d.provider} | API Anahtarı: ${d.has_api_key ? "Kayıtlı" : "Yok"}`;
+    if (cloudOcrStatsStrip && d.stats) {
+      const s = d.stats;
+      cloudOcrStatsStrip.textContent =
+        `İstek: ${s.total_requests} | Başarılı: ${s.successful_requests} | Hata: ${s.failed_requests} `
+        + `| Plaka: ${s.total_plates_detected} | Ort. Gecikme: ${s.avg_latency_ms} ms`
+        + (s.last_error ? ` | Son Hata: ${s.last_error}` : "");
+    }
+  } catch (_err) {}
+}
+
+if (saveCloudOcrBtn) {
+  saveCloudOcrBtn.addEventListener("click", async () => {
+    const provider = cloudOcrProviderSelect ? cloudOcrProviderSelect.value : "plate_recognizer";
+    const endpointUrl = (cloudOcrUrlInput ? cloudOcrUrlInput.value : "").trim();
+    const apiKey = (cloudOcrApiKeyInput ? cloudOcrApiKeyInput.value : "").trim();
+    const resp = await fetch("/v1/admin/cloud-ocr/config", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        provider,
+        endpoint_url: endpointUrl || null,
+        api_key: apiKey || null,
+        activate_backend: true,
+      }),
+    });
+    if (resp.ok) {
+      if (cloudOcrApiKeyInput) cloudOcrApiKeyInput.value = "";
+      showToast("Bulut OCR", "Cloud OCR ayarları kaydedildi", "ok");
+      await loadCloudOcrStatus();
+    } else {
+      showToast("Bulut OCR", "Ayarlar kaydedilemedi", "err");
+    }
+  });
+}
+
+if (testCloudOcrBtn) {
+  testCloudOcrBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/cloud-ocr/test", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+    });
+    if (resp.ok) {
+      const payload = await resp.json();
+      const res = payload.result || {};
+      showToast(
+        "Bulut OCR Testi",
+        res.detail || (res.ok ? "Bağlantı başarılı" : "Bağlantı hatası"),
+        res.ok ? "ok" : "err"
+      );
+      await loadCloudOcrStatus();
+    } else {
+      showToast("Bulut OCR Testi", "Test isteği başarısız oldu", "err");
     }
   });
 }

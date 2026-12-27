@@ -17,6 +17,11 @@ from plate_vision.db import (
     TenantWatchlistEntry,
 )
 from plate_vision.evaluation.shadow import ShadowComparisonRecord
+from plate_vision.pipeline.cloud_api_backend import (
+    CloudApiProvider,
+    CloudApiStats,
+    CloudApiTestResult,
+)
 from plate_vision.pipeline.privacy import RedactionMode
 from plate_vision.pipeline.quality import QualityThresholds
 from plate_vision.pipeline.runner import PipelineInferenceResult, PlatePredictionResult
@@ -1421,6 +1426,32 @@ class NotificationDispatchResponse(BaseModel):
     sent_count: int
 
 
+class CloudOcrConfigUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    provider: CloudApiProvider = "plate_recognizer"
+    endpoint_url: str | None = None
+    api_key: str | None = None
+    activate_backend: bool = True
+
+
+class CloudOcrStatusResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    inference_backend: str
+    cloud_active: bool
+    provider: CloudApiProvider
+    endpoint_url: str
+    has_api_key: bool
+    stats: CloudApiStats
+
+
+class CloudOcrTestResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    result: CloudApiTestResult
+
+
 __all__ = [
     "ActiveLearningClearResponse",
     "ActiveLearningExportRequest",
@@ -1467,6 +1498,9 @@ __all__ = [
     "CameraTriggerPlateRequest",
     "CameraWallResponse",
     "CameraWallTile",
+    "CloudOcrConfigUpdateRequest",
+    "CloudOcrStatusResponse",
+    "CloudOcrTestResponse",
     "CorridorCheckpointEventRequest",
     "CountryAutoDetectRequest",
     "CountryProfilesResponse",
