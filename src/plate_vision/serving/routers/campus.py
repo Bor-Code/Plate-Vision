@@ -5,6 +5,11 @@ from plate_vision.serving.abandoned import (
     AbandonedVehicleCase,
     AbandonedVehicleTracker,
 )
+from plate_vision.serving.accessibility import (
+    AccessibilityAssistanceManager,
+    AccessibilitySummary,
+    AssistanceRequestRecord,
+)
 from plate_vision.serving.bay_sharing import (
     BayScheduleAllocation,
     BaySharingSummary,
@@ -29,6 +34,8 @@ from plate_vision.serving.environment import (
 from plate_vision.serving.schemas import (
     AbandonedCaseCreateRequest,
     AbandonedStageUpdateRequest,
+    AccessibilityCreateRequest,
+    AccessibilityUpdateRequest,
     AirReadingCreateRequest,
     BayAllocationCreateRequest,
     BayAllocationDeleteResponse,
@@ -68,6 +75,12 @@ def _resolve_abandoned(state: ServingState) -> AbandonedVehicleTracker:
     if state.abandoned is None:
         state.abandoned = AbandonedVehicleTracker(state.db_engine)
     return state.abandoned
+
+
+def _resolve_accessibility(state: ServingState) -> AccessibilityAssistanceManager:
+    if state.accessibility is None:
+        state.accessibility = AccessibilityAssistanceManager(state.db_engine)
+    return state.accessibility
 
 
 def build_campus_router(state: ServingState) -> APIRouter:
@@ -240,6 +253,45 @@ def build_campus_router(state: ServingState) -> APIRouter:
             notes=payload.notes,
         )
         state.metrics.record_request("/v1/campus/abandoned/stage", 200, 0.1)
+        return rec
+
+    @router.get("/v1/campus/accessibility", response_model=AccessibilitySummary)
+    async def list_accessibility_requests(
+        status: str | None = None,
+        limit: int = 50,
+    ) -> AccessibilitySummary:
+        result = _resolve_accessibility(state).summary(status=status, limit=limit)
+        state.metrics.record_request("/v1/campus/accessibility", 200, 0.1)
+        return result
+
+    @router.post("/v1/campus/accessibility", response_model=AssistanceRequestRecord)
+    async def create_accessibility_request(
+        payload: AccessibilityCreateRequest,
+    ) -> AssistanceRequestRecord:
+        rec = _resolve_accessibility(state).create_request(
+            plate_text=payload.plate_text,
+            need_type=payload.need_type,
+            location=payload.location,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/campus/accessibility", 200, 0.1)
+        return rec
+
+    @router.post(
+        "/v1/campus/accessibility/{request_id}/status",
+        response_model=AssistanceRequestRecord,
+    )
+    async def update_accessibility_request(
+        request_id: str,
+        payload: AccessibilityUpdateRequest,
+    ) -> AssistanceRequestRecord:
+        rec = _resolve_accessibility(state).update_request(
+            request_id,
+            status=payload.status,
+            attendant=payload.attendant,
+            assigned_bay=payload.assigned_bay,
+        )
+        state.metrics.record_request("/v1/campus/accessibility/status", 200, 0.1)
         return rec
 
     return router
