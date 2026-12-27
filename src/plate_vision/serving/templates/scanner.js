@@ -717,6 +717,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadSlotMap();
   } else if (targetView === "evChargingView") {
     loadEvStation();
+  } else if (targetView === "carWashView") {
+    loadCarWashQueue();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -7635,6 +7637,86 @@ if (evSessionsList) {
       const done = await resp.json();
       showToast("EV Fatura", `Toplam: ${done.total_cost} TRY`, "ok");
       loadEvStation();
+    }
+  });
+}
+
+const washRefreshBtn = document.getElementById("washRefreshBtn");
+const washSummaryStrip = document.getElementById("washSummaryStrip");
+const washPlateInput = document.getElementById("washPlateInput");
+const washPackageSelect = document.getElementById("washPackageSelect");
+const washNotesInput = document.getElementById("washNotesInput");
+const createWashOrderBtn = document.getElementById("createWashOrderBtn");
+const washOrdersList = document.getElementById("washOrdersList");
+
+function nextWashStage(status) {
+  if (status === "queued") return { next: "washing", label: "Yıkamaya Al" };
+  if (status === "washing") return { next: "drying", label: "Kurulamaya Al" };
+  if (status === "drying") return { next: "ready", label: "Hazır Yap" };
+  if (status === "ready") return { next: "delivered", label: "Teslim Et" };
+  return null;
+}
+
+async function loadCarWashQueue() {
+  if (!washOrdersList || !washSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/facility/wash/orders?limit=50", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    washSummaryStrip.textContent =
+      `Sırada: ${d.queued_count} | İşlemde: ${d.in_progress_count} | Hazır: ${d.ready_count} `
+      + `| Teslim: ${d.delivered_count} | Gelir: ${d.total_revenue} TRY`;
+    const list = d.orders || [];
+    washOrdersList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz yıkama siparişi yok.</div>'
+      : list.map((o) => {
+        const nxt = nextWashStage(o.status);
+        return `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(o.plate_text)}</strong> · ${escapeHtml(o.package_label)} (${o.price} TRY)</span>`
+          + `<span style="display: inline-flex; gap: 6px; align-items: center;">`
+          + `<span class="badge">${escapeHtml(o.status)}</span>`
+          + (nxt ? `<button type="button" class="secondary" data-wash-id="${escapeHtml(o.order_id)}" data-wash-next="${nxt.next}">${nxt.label}</button>` : "")
+          + `</span></div>`;
+      }).join("");
+  } catch (_err) {}
+}
+
+if (washRefreshBtn) washRefreshBtn.addEventListener("click", () => loadCarWashQueue());
+if (createWashOrderBtn) {
+  createWashOrderBtn.addEventListener("click", async () => {
+    const plate = (washPlateInput ? washPlateInput.value : "").trim();
+    const pkg = washPackageSelect ? washPackageSelect.value : "interior_exterior";
+    const notes = (washNotesInput ? washNotesInput.value : "").trim();
+    const resp = await fetch("/v1/facility/wash/orders", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ plate_text: plate, package_code: pkg, notes }),
+    });
+    if (resp.ok) {
+      showToast("Araç Yıkama", "Sipariş kuyruğa eklendi", "ok");
+      if (washPlateInput) washPlateInput.value = "";
+      if (washNotesInput) washNotesInput.value = "";
+      loadCarWashQueue();
+    } else {
+      showToast("Araç Yıkama", "Sipariş oluşturulamadı", "err");
+    }
+  });
+}
+if (washOrdersList) {
+  washOrdersList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-wash-id]");
+    if (!btn) return;
+    const oid = btn.getAttribute("data-wash-id");
+    const nxt = btn.getAttribute("data-wash-next");
+    if (!oid || !nxt) return;
+    const resp = await fetch(`/v1/facility/wash/orders/${encodeURIComponent(oid)}/status`, {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ status: nxt }),
+    });
+    if (resp.ok) {
+      showToast("Araç Yıkama", `Durum güncellendi: ${nxt}`, "ok");
+      loadCarWashQueue();
     }
   });
 }

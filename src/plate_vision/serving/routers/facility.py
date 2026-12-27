@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from plate_vision.serving.car_wash import CarWashManager, CarWashOrder, CarWashQueueSummary
 from plate_vision.serving.ev_charging import (
     EvChargerBay,
     EvChargingManager,
@@ -7,6 +8,8 @@ from plate_vision.serving.ev_charging import (
     EvStationSummary,
 )
 from plate_vision.serving.schemas import (
+    CarWashOrderCreateRequest,
+    CarWashStatusUpdateRequest,
     EvChargerUpdateRequest,
     EvSessionStartRequest,
     EvSessionStopRequest,
@@ -28,6 +31,12 @@ def _resolve_ev_charging(state: ServingState) -> EvChargingManager:
     if state.ev_charging is None:
         state.ev_charging = EvChargingManager(state.db_engine)
     return state.ev_charging
+
+
+def _resolve_car_wash(state: ServingState) -> CarWashManager:
+    if state.car_wash is None:
+        state.car_wash = CarWashManager(state.db_engine)
+    return state.car_wash
 
 
 def build_facility_router(state: ServingState) -> APIRouter:
@@ -115,6 +124,34 @@ def build_facility_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/admin/facility/ev/chargers", 200, 0.1)
         return bay
+
+    @router.get("/v1/facility/wash/orders", response_model=CarWashQueueSummary)
+    async def list_car_wash_orders(
+        status: str | None = None,
+        limit: int = 50,
+    ) -> CarWashQueueSummary:
+        result = _resolve_car_wash(state).summary(status=status, limit=limit)
+        state.metrics.record_request("/v1/facility/wash/orders", 200, 0.1)
+        return result
+
+    @router.post("/v1/facility/wash/orders", response_model=CarWashOrder)
+    async def create_car_wash_order(payload: CarWashOrderCreateRequest) -> CarWashOrder:
+        order = _resolve_car_wash(state).create_order(
+            payload.plate_text,
+            payload.package_code,
+            notes=payload.notes,
+        )
+        state.metrics.record_request("/v1/facility/wash/orders", 200, 0.1)
+        return order
+
+    @router.post("/v1/facility/wash/orders/{order_id}/status", response_model=CarWashOrder)
+    async def update_car_wash_order_status(
+        order_id: str,
+        payload: CarWashStatusUpdateRequest,
+    ) -> CarWashOrder:
+        order = _resolve_car_wash(state).advance_status(order_id, payload.status)
+        state.metrics.record_request("/v1/facility/wash/orders/status", 200, 0.1)
+        return order
 
     return router
 
