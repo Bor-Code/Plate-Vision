@@ -130,6 +130,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
           <span>Kupon &amp; Doğrulama</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="emergency" data-view="emergencyView" data-title="Acil Durum &amp; Tahliye">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <span>Acil Durum &amp; Tahliye</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -227,6 +231,9 @@ __STYLES__
       </header>
 
       <main class="erp-content">
+        <div id="emergencyGlobalBanner" class="emergency-banner hidden" role="alert">
+          ACİL TAHLİYE MODU AKTİF — TÜM BARİYERLER AÇIK, ÇIKIŞ ÜCRETİ SIFIRLANDI
+        </div>
         <div id="dashboardOverviewHeader" class="dashboard-overview-header" data-role-only="admin">
         <section class="hero-banner">
           <div class="hero-header-row">
@@ -1378,6 +1385,41 @@ __STYLES__
             <div class="card">
               <div class="card-header"><h3>Son Kupon Kullanımları</h3></div>
               <div class="card-body"><div id="voucherRedemptionsList" class="scroll-list meta" style="max-height: 240px;">Henüz kullanım yok.</div></div>
+            </div>
+          </section>
+        </div>
+
+        <div id="emergencyView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Acil Durum &amp; Hızlı Tahliye Modu</h2>
+              <p class="page-subtitle">Yangın, deprem veya yoğunlukta tüm bariyerleri açık kilitleyip ücretleri geçici olarak sıfırlayın</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Canlı Acil Durum Kontrolü</h3>
+                <button id="emergencyRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="emergencyStatusStrip" class="status-bar">Durum kontrol ediliyor...</div>
+                <div class="controls-row" data-role-only="admin" style="margin-top: 10px;">
+                  <select id="emergencyReasonSelect" style="max-width: 210px;">
+                    <option value="fire">Yangın (fire)</option>
+                    <option value="earthquake">Deprem (earthquake)</option>
+                    <option value="traffic_surge">Yoğunluk (traffic_surge)</option>
+                    <option value="security_evacuation">Güvenlik (security_evacuation)</option>
+                    <option value="power_outage">Elektrik Kesintisi</option>
+                    <option value="drill">Tatbikat (drill)</option>
+                  </select>
+                  <input id="emergencyNoteInput" type="text" placeholder="Açıklama / Talimat notu" style="flex: 1;">
+                  <button id="activateEmergencyBtn" type="button" class="danger">Acil Tahliye Başlat</button>
+                  <button id="deactivateEmergencyBtn" type="button" class="secondary">Normale Dön</button>
+                </div>
+                <div id="emergencyHistoryList" class="scroll-list meta" style="max-height: 240px; margin-top: 10px;">Henüz acil durum kaydı yok.</div>
+              </div>
             </div>
           </section>
         </div>

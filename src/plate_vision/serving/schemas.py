@@ -46,6 +46,7 @@ from plate_vision.plugins.registry import (
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
+from plate_vision.serving.emergency import EmergencyReason
 from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.gate_bridge import (
@@ -1522,6 +1523,22 @@ class VoucherRedeemRequest(BaseModel):
     hourly_rate: float = Field(default=50.0, gt=0.0)
 
 
+class EmergencyActivateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    reason: EmergencyReason = "fire"
+    triggered_by: str = Field(default="admin", min_length=1, max_length=64)
+    note: str = Field(default="", max_length=240)
+    banner_message: str = Field(default="", max_length=200)
+
+
+class EmergencyDeactivateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    triggered_by: str = Field(default="admin", min_length=1, max_length=64)
+    note: str = Field(default="", max_length=240)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1612,6 +1629,8 @@ __all__ = [
     "DatabaseRestoreResponse",
     "DatabaseSnapshotCreateRequest",
     "DriftEvaluationRequest",
+    "EmergencyActivateRequest",
+    "EmergencyDeactivateRequest",
     "EnforcementEvaluateRequest",
     "EnforcementEvaluateResponse",
     "EnforcementExemptRequest",

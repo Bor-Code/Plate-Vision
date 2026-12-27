@@ -721,6 +721,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadCarWashQueue();
   } else if (targetView === "vouchersView") {
     loadVouchers();
+  } else if (targetView === "emergencyView") {
+    loadEmergencyStatus();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -7812,6 +7814,83 @@ if (createVoucherBtn) {
       loadVouchers();
     } else {
       showToast("Kupon", "Kupon oluşturulamadı", "err");
+    }
+  });
+}
+
+const emergencyGlobalBanner = document.getElementById("emergencyGlobalBanner");
+const emergencyRefreshBtn = document.getElementById("emergencyRefreshBtn");
+const emergencyStatusStrip = document.getElementById("emergencyStatusStrip");
+const emergencyReasonSelect = document.getElementById("emergencyReasonSelect");
+const emergencyNoteInput = document.getElementById("emergencyNoteInput");
+const activateEmergencyBtn = document.getElementById("activateEmergencyBtn");
+const deactivateEmergencyBtn = document.getElementById("deactivateEmergencyBtn");
+const emergencyHistoryList = document.getElementById("emergencyHistoryList");
+
+async function loadEmergencyStatus() {
+  try {
+    const resp = await fetch("/v1/facility/emergency/status?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    if (emergencyGlobalBanner) {
+      if (d.active) {
+        emergencyGlobalBanner.textContent = d.banner_message || "ACİL TAHLİYE MODU AKTİF";
+        emergencyGlobalBanner.classList.remove("hidden");
+      } else {
+        emergencyGlobalBanner.classList.add("hidden");
+      }
+    }
+    if (emergencyStatusStrip) {
+      emergencyStatusStrip.textContent = d.active
+        ? `DURUM: ACİL TAHLİYE (${d.reason || "-"}) | Bariyerler Açık | Ücret Sıfırlandı | Başlatan: ${d.triggered_by || "-"}`
+        : "DURUM: Normal İşletim — Tüm bariyer ve ücret kuralları aktif.";
+    }
+    if (emergencyHistoryList) {
+      const list = d.history || [];
+      emergencyHistoryList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz acil durum kaydı yok.</div>'
+        : list.map((h) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(h.action.toUpperCase())}</strong> · ${escapeHtml(h.reason)} (${escapeHtml(h.triggered_by)}) ${escapeHtml(h.note || "")}</span>`
+          + `<span class="badge">${h.action === "activate" ? "Aktif" : "Normal"}</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (emergencyRefreshBtn) emergencyRefreshBtn.addEventListener("click", () => loadEmergencyStatus());
+if (activateEmergencyBtn) {
+  activateEmergencyBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/facility/emergency/activate", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        reason: emergencyReasonSelect ? emergencyReasonSelect.value : "fire",
+        triggered_by: (currentAuthUser && currentAuthUser.username) ? currentAuthUser.username : "admin",
+        note: (emergencyNoteInput ? emergencyNoteInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Acil Durum", "Tahliye modu aktif edildi — bariyerler açıldı", "err");
+      if (emergencyNoteInput) emergencyNoteInput.value = "";
+      loadEmergencyStatus();
+    }
+  });
+}
+if (deactivateEmergencyBtn) {
+  deactivateEmergencyBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/facility/emergency/deactivate", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        triggered_by: (currentAuthUser && currentAuthUser.username) ? currentAuthUser.username : "admin",
+        note: (emergencyNoteInput ? emergencyNoteInput.value : "").trim(),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Acil Durum", "Normal işletim moduna dönüldü", "ok");
+      loadEmergencyStatus();
     }
   });
 }

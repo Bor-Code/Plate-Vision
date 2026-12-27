@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from plate_vision.serving.car_wash import CarWashManager, CarWashOrder, CarWashQueueSummary
+from plate_vision.serving.emergency import EmergencyEvacuationManager, EmergencyModeState
 from plate_vision.serving.ev_charging import (
     EvChargerBay,
     EvChargingManager,
@@ -10,6 +11,8 @@ from plate_vision.serving.ev_charging import (
 from plate_vision.serving.schemas import (
     CarWashOrderCreateRequest,
     CarWashStatusUpdateRequest,
+    EmergencyActivateRequest,
+    EmergencyDeactivateRequest,
     EvChargerUpdateRequest,
     EvSessionStartRequest,
     EvSessionStopRequest,
@@ -52,6 +55,12 @@ def _resolve_vouchers(state: ServingState) -> ParkingVoucherManager:
     if state.vouchers is None:
         state.vouchers = ParkingVoucherManager(state.db_engine)
     return state.vouchers
+
+
+def _resolve_emergency(state: ServingState) -> EmergencyEvacuationManager:
+    if state.emergency is None:
+        state.emergency = EmergencyEvacuationManager(state.db_engine)
+    return state.emergency
 
 
 def build_facility_router(state: ServingState) -> APIRouter:
@@ -203,6 +212,48 @@ def build_facility_router(state: ServingState) -> APIRouter:
         )
         state.metrics.record_request("/v1/facility/vouchers/redeem", 200, 0.1)
         return rec
+
+    @router.get("/v1/facility/emergency/status", response_model=EmergencyModeState)
+    async def get_emergency_status(limit: int = 30) -> EmergencyModeState:
+        result = _resolve_emergency(state).status(history_limit=limit)
+        state.metrics.record_request("/v1/facility/emergency/status", 200, 0.1)
+        return result
+
+    @router.post("/v1/admin/facility/emergency/activate", response_model=EmergencyModeState)
+    async def admin_activate_emergency(payload: EmergencyActivateRequest) -> EmergencyModeState:
+        result = _resolve_emergency(state).activate(
+            reason=payload.reason,
+            triggered_by=payload.triggered_by,
+            note=payload.note,
+            banner_message=payload.banner_message,
+        )
+        state.gate_bridge.manual_pulse(
+            line_1="ACIL TAHLIYE",
+            line_2=f"{payload.reason.upper()} - BARIYER ACIK",
+        )
+        state.event_hub.publish(
+            event_type="emergency_activated",
+            summary=result.banner_message,
+            severity="alert",
+        )
+        state.metrics.record_request("/v1/admin/facility/emergency/activate", 200, 0.1)
+        return result
+
+    @router.post("/v1/admin/facility/emergency/deactivate", response_model=EmergencyModeState)
+    async def admin_deactivate_emergency(
+        payload: EmergencyDeactivateRequest,
+    ) -> EmergencyModeState:
+        result = _resolve_emergency(state).deactivate(
+            triggered_by=payload.triggered_by,
+            note=payload.note,
+        )
+        state.event_hub.publish(
+            event_type="emergency_deactivated",
+            summary="Normal isletim moduna donuldu",
+            severity="info",
+        )
+        state.metrics.record_request("/v1/admin/facility/emergency/deactivate", 200, 0.1)
+        return result
 
     return router
 
