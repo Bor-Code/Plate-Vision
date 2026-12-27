@@ -39,6 +39,7 @@ from plate_vision.plugins.operator_tools import OperatorNoteStore
 from plate_vision.plugins.registry import PluginManager, create_default_plugin_manager
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.auth import SessionManager
+from plate_vision.serving.car_wash import CarWashManager
 from plate_vision.serving.ev_charging import EvChargingManager
 from plate_vision.serving.events import RealtimeEventHub
 from plate_vision.serving.gate_bridge import GateHardwareBridge
@@ -262,6 +263,7 @@ class ServingState:
     job_queue: JobQueueManager | None = None
     slot_map: ParkingSlotMapManager | None = None
     ev_charging: EvChargingManager | None = None
+    car_wash: CarWashManager | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -283,6 +285,8 @@ class ServingState:
             self.slot_map = ParkingSlotMapManager(self.db_engine)
         if self.ev_charging is None:
             self.ev_charging = EvChargingManager(self.db_engine)
+        if self.car_wash is None:
+            self.car_wash = CarWashManager(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

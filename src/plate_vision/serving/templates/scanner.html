@@ -122,6 +122,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span>EV Şarj İstasyonları</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="car-wash" data-view="carWashView" data-title="Araç Yıkama &amp; Servis">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>
+          <span>Araç Yıkama &amp; Servis</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1284,6 +1288,39 @@ __STYLES__
               <div class="card-header"><h3>Şarj Oturumları &amp; Faturalandırma</h3></div>
               <div class="card-body">
                 <div id="evSessionsList" class="scroll-list meta" style="max-height: 260px;">Henüz şarj oturumu yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="carWashView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Araç İçi/Dışı Yıkama &amp; Servis Kuyruğu</h2>
+              <p class="page-subtitle">Plaka bazlı yıkama/bakım siparişi açın ve aşamaları canlı takip edin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card" style="grid-column: 1 / -1;">
+              <div class="card-header">
+                <h3>Yeni Sipariş &amp; Kuyruk</h3>
+                <button id="washRefreshBtn" type="button" class="secondary">Yenile</button>
+              </div>
+              <div class="card-body">
+                <div id="washSummaryStrip" class="status-bar">Yıkama kuyruğu yükleniyor...</div>
+                <div class="controls-row" style="margin-top: 10px;">
+                  <input id="washPlateInput" type="text" placeholder="Plaka (örn. 34WSH01)" style="max-width: 190px;">
+                  <select id="washPackageSelect" style="max-width: 230px;">
+                    <option value="exterior">Dış Yıkama (180 TRY)</option>
+                    <option value="interior_exterior" selected>İç &amp; Dış Yıkama (350 TRY)</option>
+                    <option value="detailing_vip">VIP Detaylı Temizlik (1200 TRY)</option>
+                    <option value="tire_care">Jant &amp; Lastik Bakımı (220 TRY)</option>
+                  </select>
+                  <input id="washNotesInput" type="text" placeholder="Not (isteğe bağlı)" style="flex: 1;">
+                  <button id="createWashOrderBtn" type="button" class="primary">Sipariş Oluştur</button>
+                </div>
+                <div id="washOrdersList" class="scroll-list meta" style="max-height: 300px; margin-top: 10px;">Henüz yıkama siparişi yok.</div>
               </div>
             </div>
           </section>

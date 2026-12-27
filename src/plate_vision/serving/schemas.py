@@ -45,6 +45,7 @@ from plate_vision.plugins.registry import (
     PluginMetadata,
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
+from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
 from plate_vision.serving.ev_charging import ChargerStatus
 from plate_vision.serving.events import RealtimeEvent
 from plate_vision.serving.gate_bridge import (
@@ -1480,6 +1481,20 @@ class EvChargerUpdateRequest(BaseModel):
     idle_fee_per_min: float | None = Field(default=None, ge=0.0)
 
 
+class CarWashOrderCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    plate_text: str = Field(min_length=2, max_length=32)
+    package_code: WashPackageCode = "interior_exterior"
+    notes: str = Field(default="", max_length=240)
+
+
+class CarWashStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    status: WashOrderStatus
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1552,6 +1567,8 @@ __all__ = [
     "CameraTriggerPlateRequest",
     "CameraWallResponse",
     "CameraWallTile",
+    "CarWashOrderCreateRequest",
+    "CarWashStatusUpdateRequest",
     "CloudOcrConfigUpdateRequest",
     "CloudOcrStatusResponse",
     "CloudOcrTestResponse",
