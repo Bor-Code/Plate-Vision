@@ -52,6 +52,7 @@ from plate_vision.serving.shifts import ShiftManager
 from plate_vision.serving.slot_map import ParkingSlotMapManager
 from plate_vision.serving.tickets import ParkingTicketManager
 from plate_vision.serving.uptime import UptimeMonitor
+from plate_vision.serving.vouchers import ParkingVoucherManager
 from plate_vision.serving.webhooks import (
     AlertEventType,
     WebhookAlertDispatcher,
@@ -264,6 +265,7 @@ class ServingState:
     slot_map: ParkingSlotMapManager | None = None
     ev_charging: EvChargingManager | None = None
     car_wash: CarWashManager | None = None
+    vouchers: ParkingVoucherManager | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -287,6 +289,8 @@ class ServingState:
             self.ev_charging = EvChargingManager(self.db_engine)
         if self.car_wash is None:
             self.car_wash = CarWashManager(self.db_engine)
+        if self.vouchers is None:
+            self.vouchers = ParkingVoucherManager(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

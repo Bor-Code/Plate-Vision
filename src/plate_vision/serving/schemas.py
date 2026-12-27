@@ -64,6 +64,7 @@ from plate_vision.serving.notifications import (
 from plate_vision.serving.shifts import OperatorShiftRecord
 from plate_vision.serving.slot_map import ParkingSlot, SlotStatus
 from plate_vision.serving.tickets import ParkingTicketRecord
+from plate_vision.serving.vouchers import VoucherDiscountType
 from plate_vision.serving.webhooks import AlertEventType, WebhookDeliveryRecord
 from plate_vision.utils.storage import PredictionAuditRecord
 from plate_vision.video.analytics import TrafficAnalyticsReport
@@ -1495,6 +1496,32 @@ class CarWashStatusUpdateRequest(BaseModel):
     status: WashOrderStatus
 
 
+class VoucherCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str = Field(min_length=3, max_length=32)
+    partner_name: str = Field(min_length=1, max_length=80)
+    discount_type: VoucherDiscountType = "free_hours"
+    discount_value: float = Field(gt=0.0)
+    max_uses: int = Field(default=100, ge=1)
+    expires_epoch_ms: int | None = None
+
+
+class VoucherToggleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    active: bool
+
+
+class VoucherRedeemRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    code: str = Field(min_length=3, max_length=32)
+    plate_text: str = Field(min_length=2, max_length=32)
+    base_amount: float = Field(ge=0.0)
+    hourly_rate: float = Field(default=50.0, gt=0.0)
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1685,6 +1712,9 @@ __all__ = [
     "VisitorPassCreateRequest",
     "VisitorPassRemoveResponse",
     "VisitorPassesResponse",
+    "VoucherCreateRequest",
+    "VoucherRedeemRequest",
+    "VoucherToggleRequest",
     "WatchlistBulkCreateRequest",
     "WatchlistCheckRequest",
     "WatchlistCheckResponse",

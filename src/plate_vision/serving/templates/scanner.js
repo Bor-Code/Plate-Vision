@@ -719,6 +719,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadEvStation();
   } else if (targetView === "carWashView") {
     loadCarWashQueue();
+  } else if (targetView === "vouchersView") {
+    loadVouchers();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -7717,6 +7719,99 @@ if (washOrdersList) {
     if (resp.ok) {
       showToast("Araç Yıkama", `Durum güncellendi: ${nxt}`, "ok");
       loadCarWashQueue();
+    }
+  });
+}
+
+const vouchersRefreshBtn = document.getElementById("vouchersRefreshBtn");
+const vouchersSummaryStrip = document.getElementById("vouchersSummaryStrip");
+const voucherRedeemCodeInput = document.getElementById("voucherRedeemCodeInput");
+const voucherRedeemPlateInput = document.getElementById("voucherRedeemPlateInput");
+const voucherRedeemAmountInput = document.getElementById("voucherRedeemAmountInput");
+const redeemVoucherBtn = document.getElementById("redeemVoucherBtn");
+const voucherCodeInput = document.getElementById("voucherCodeInput");
+const voucherPartnerInput = document.getElementById("voucherPartnerInput");
+const voucherTypeSelect = document.getElementById("voucherTypeSelect");
+const voucherValueInput = document.getElementById("voucherValueInput");
+const voucherMaxUsesInput = document.getElementById("voucherMaxUsesInput");
+const createVoucherBtn = document.getElementById("createVoucherBtn");
+const vouchersList = document.getElementById("vouchersList");
+const voucherRedemptionsList = document.getElementById("voucherRedemptionsList");
+
+async function loadVouchers() {
+  if (!vouchersSummaryStrip) return;
+  try {
+    const resp = await fetch("/v1/facility/vouchers?limit=30", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    vouchersSummaryStrip.textContent =
+      `Kupon: ${d.total_vouchers} | Aktif: ${d.active_vouchers} `
+      + `| Kullanım: ${d.total_redemptions} | Toplam İndirim: ${d.total_discount_given} TRY`;
+    if (vouchersList) {
+      const list = d.vouchers || [];
+      vouchersList.innerHTML = list.length === 0
+        ? '<div class="meta">Henüz kupon yok.</div>'
+        : list.map((v) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(v.code)}</strong> · ${escapeHtml(v.partner_name)} (${v.used_count}/${v.max_uses})</span>`
+          + `<span class="badge">${v.active ? "Aktif" : "Pasif"}</span>`
+          + `</div>`
+        )).join("");
+    }
+    if (voucherRedemptionsList) {
+      const rlist = d.redemptions || [];
+      voucherRedemptionsList.innerHTML = rlist.length === 0
+        ? '<div class="meta">Henüz kullanım yok.</div>'
+        : rlist.map((r) => (
+          `<div class="audit-item">`
+          + `<span><strong>${escapeHtml(r.plate_text)}</strong> · ${escapeHtml(r.code)}</span>`
+          + `<span class="badge">-${r.discount_amount} TRY</span>`
+          + `</div>`
+        )).join("");
+    }
+  } catch (_err) {}
+}
+
+if (vouchersRefreshBtn) vouchersRefreshBtn.addEventListener("click", () => loadVouchers());
+if (redeemVoucherBtn) {
+  redeemVoucherBtn.addEventListener("click", async () => {
+    const code = (voucherRedeemCodeInput ? voucherRedeemCodeInput.value : "").trim();
+    const plate = (voucherRedeemPlateInput ? voucherRedeemPlateInput.value : "").trim();
+    const baseAmt = Number(voucherRedeemAmountInput ? voucherRedeemAmountInput.value : 0) || 0;
+    const resp = await fetch("/v1/facility/vouchers/redeem", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ code, plate_text: plate, base_amount: baseAmt }),
+    });
+    if (resp.ok) {
+      const r = await resp.json();
+      showToast("Kupon Uygulandı", `İndirim: ${r.discount_amount} TRY · Kalan: ${r.final_amount} TRY`, "ok");
+      loadVouchers();
+    } else {
+      showToast("Kupon Hatası", "Kod geçersiz, pasif veya kotası dolmuş", "err");
+    }
+  });
+}
+if (createVoucherBtn) {
+  createVoucherBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/admin/facility/vouchers", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        code: (voucherCodeInput ? voucherCodeInput.value : "").trim(),
+        partner_name: (voucherPartnerInput ? voucherPartnerInput.value : "").trim(),
+        discount_type: voucherTypeSelect ? voucherTypeSelect.value : "free_hours",
+        discount_value: Number(voucherValueInput ? voucherValueInput.value : 1) || 1,
+        max_uses: Number(voucherMaxUsesInput ? voucherMaxUsesInput.value : 100) || 100,
+      }),
+    });
+    if (resp.ok) {
+      showToast("Kupon", "Yeni kupon tanımlandı", "ok");
+      if (voucherCodeInput) voucherCodeInput.value = "";
+      if (voucherPartnerInput) voucherPartnerInput.value = "";
+      loadVouchers();
+    } else {
+      showToast("Kupon", "Kupon oluşturulamadı", "err");
     }
   });
 }
