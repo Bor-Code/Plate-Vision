@@ -2945,3 +2945,15 @@ html[data-theme="dark"] .receipt-pre {
 .slot-maintenance { border-color: #64748b; background: rgba(100, 116, 139, 0.2); opacity: 0.8; }
 .slot-selected { box-shadow: 0 0 0 3px var(--accent); }
 .slot-highlighted { box-shadow: 0 0 0 3px #facc15; transform: scale(1.03); }
+
+.emergency-banner {
+  padding: 12px 18px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(220, 38, 38, 0.35);
+}
