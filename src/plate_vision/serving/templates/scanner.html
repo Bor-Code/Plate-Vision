@@ -134,6 +134,10 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           <span>Acil Durum &amp; Tahliye</span>
         </button>
+        <button type="button" class="sidebar-link" data-nav="inspections" data-view="inspectionsView" data-title="Hasar Tutanağı &amp; Kayıp Eşya">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <span>Hasar Tutanağı &amp; Kayıp Eşya</span>
+        </button>
 
         <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
@@ -1419,6 +1423,60 @@ __STYLES__
                   <button id="deactivateEmergencyBtn" type="button" class="secondary">Normale Dön</button>
                 </div>
                 <div id="emergencyHistoryList" class="scroll-list meta" style="max-height: 240px; margin-top: 10px;">Henüz acil durum kaydı yok.</div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div id="inspectionsView" class="view-panel hidden">
+          <section class="page-header-card">
+            <div>
+              <h2>Kayıp Eşya &amp; Araç Teslim Hasar Tutanağı</h2>
+              <p class="page-subtitle">Giriş anındaki mevcut çizik/hasar bölgelerini kaydedin ve kayıp eşyaları takip edin</p>
+            </div>
+            <button type="button" class="secondary page-back-btn" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">&larr; Otoparka Dön</button>
+          </section>
+          <section class="modules-grid">
+            <div class="card">
+              <div class="card-header"><h3>Araç Giriş Hasar Tutanağı</h3></div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="inspPlateInput" type="text" placeholder="Plaka (örn. 34HAS12)" style="max-width: 170px;">
+                  <select id="inspSeveritySelect" style="max-width: 170px;">
+                    <option value="minor_scratch">Hafif Çizik</option>
+                    <option value="dent">Göçük</option>
+                    <option value="crack">Çatlak</option>
+                    <option value="missing_part">Eksik Parça</option>
+                  </select>
+                </div>
+                <div class="controls-row" style="gap: 10px; font-size: 0.82rem; flex-wrap: wrap;">
+                  <label><input type="checkbox" name="inspZone" value="front_bumper"> Ön Tampon</label>
+                  <label><input type="checkbox" name="inspZone" value="rear_bumper"> Arka Tampon</label>
+                  <label><input type="checkbox" name="inspZone" value="left_side"> Sol Yan</label>
+                  <label><input type="checkbox" name="inspZone" value="right_side"> Sağ Yan</label>
+                  <label><input type="checkbox" name="inspZone" value="hood"> Kaput</label>
+                  <label><input type="checkbox" name="inspZone" value="windshield"> Ön Cam</label>
+                </div>
+                <div class="controls-row">
+                  <input id="inspNotesInput" type="text" placeholder="Tutanak notu" style="flex: 1;">
+                  <button id="createInspectionBtn" type="button" class="primary">Tutanak Kaydet</button>
+                </div>
+                <div id="inspectionsList" class="scroll-list meta" style="max-height: 220px; margin-top: 8px;">Henüz hasar tutanağı yok.</div>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-header"><h3>Kayıp Eşya Takibi</h3></div>
+              <div class="card-body">
+                <div class="controls-row">
+                  <input id="lostTitleInput" type="text" placeholder="Eşya (örn. Siyah Cüzdan)" style="flex: 1;">
+                  <input id="lostLocationInput" type="text" placeholder="Bulunduğu Yer (K1-A04)" style="max-width: 180px;">
+                </div>
+                <div class="controls-row">
+                  <input id="lostPlateInput" type="text" placeholder="İlgili Plaka (ops.)" style="max-width: 160px;">
+                  <input id="lostNotesInput" type="text" placeholder="Not" style="flex: 1;">
+                  <button id="reportLostItemBtn" type="button" class="primary">Kayıt Aç</button>
+                </div>
+                <div id="lostItemsList" class="scroll-list meta" style="max-height: 220px; margin-top: 8px;">Henüz kayıp eşya yok.</div>
               </div>
             </div>
           </section>
