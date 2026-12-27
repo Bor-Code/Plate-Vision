@@ -1,11 +1,20 @@
 from fastapi import APIRouter
 
+from plate_vision.serving.bay_sharing import (
+    BayScheduleAllocation,
+    BaySharingSummary,
+    SharedBayScheduler,
+)
 from plate_vision.serving.deliveries import (
     DeliveryBoardSummary,
     DeliveryFastPass,
     DeliveryFastPassManager,
 )
-from plate_vision.serving.schemas import DeliveryPassCreateRequest
+from plate_vision.serving.schemas import (
+    BayAllocationCreateRequest,
+    BayAllocationDeleteResponse,
+    DeliveryPassCreateRequest,
+)
 from plate_vision.serving.state import ServingState
 
 
@@ -13,6 +22,12 @@ def _resolve_deliveries(state: ServingState) -> DeliveryFastPassManager:
     if state.deliveries is None:
         state.deliveries = DeliveryFastPassManager(state.db_engine)
     return state.deliveries
+
+
+def _resolve_bay_sharing(state: ServingState) -> SharedBayScheduler:
+    if state.bay_sharing is None:
+        state.bay_sharing = SharedBayScheduler(state.db_engine)
+    return state.bay_sharing
 
 
 def build_campus_router(state: ServingState) -> APIRouter:
@@ -41,6 +56,39 @@ def build_campus_router(state: ServingState) -> APIRouter:
         item = _resolve_deliveries(state).complete_pass(pass_id)
         state.metrics.record_request("/v1/campus/deliveries/complete", 200, 0.1)
         return item
+
+    @router.get("/v1/campus/bay-sharing", response_model=BaySharingSummary)
+    async def list_bay_allocations(
+        slot_id: str | None = None,
+        limit: int = 60,
+    ) -> BaySharingSummary:
+        result = _resolve_bay_sharing(state).summary(slot_id=slot_id, limit=limit)
+        state.metrics.record_request("/v1/campus/bay-sharing", 200, 0.1)
+        return result
+
+    @router.post("/v1/campus/bay-sharing", response_model=BayScheduleAllocation)
+    async def create_bay_allocation(
+        payload: BayAllocationCreateRequest,
+    ) -> BayScheduleAllocation:
+        rec = _resolve_bay_sharing(state).create_allocation(
+            slot_id=payload.slot_id,
+            plate_text=payload.plate_text,
+            role=payload.role,
+            day_of_week=payload.day_of_week,
+            start_hour=payload.start_hour,
+            end_hour=payload.end_hour,
+        )
+        state.metrics.record_request("/v1/campus/bay-sharing", 200, 0.1)
+        return rec
+
+    @router.delete(
+        "/v1/campus/bay-sharing/{allocation_id}",
+        response_model=BayAllocationDeleteResponse,
+    )
+    async def delete_bay_allocation(allocation_id: str) -> BayAllocationDeleteResponse:
+        deleted = _resolve_bay_sharing(state).delete_allocation(allocation_id)
+        state.metrics.record_request("/v1/campus/bay-sharing", 200, 0.1)
+        return BayAllocationDeleteResponse(allocation_id=allocation_id, deleted=deleted)
 
     return router
 

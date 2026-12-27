@@ -739,6 +739,8 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     loadAssetTickets();
   } else if (targetView === "deliveriesView") {
     loadDeliveries();
+  } else if (targetView === "baySharingView") {
+    loadBaySharing();
   } else if (isAdminUser()) {
     if (targetView === "operationsView") {
       loadAuditSummary();
@@ -8558,6 +8560,74 @@ if (deliveriesList) {
     if (resp.ok) {
       showToast("Kargo Kapısı", "Teslimat çıkışı kaydedildi", "ok");
       loadDeliveries();
+    }
+  });
+}
+
+const bayRefreshBtn = document.getElementById("bayRefreshBtn");
+const baySummaryStrip = document.getElementById("baySummaryStrip");
+const baySlotInput = document.getElementById("baySlotInput");
+const bayPlateInput = document.getElementById("bayPlateInput");
+const bayRoleSelect = document.getElementById("bayRoleSelect");
+const bayStartInput = document.getElementById("bayStartInput");
+const bayEndInput = document.getElementById("bayEndInput");
+const createBayAllocBtn = document.getElementById("createBayAllocBtn");
+const bayAllocationsList = document.getElementById("bayAllocationsList");
+
+async function loadBaySharing() {
+  if (!baySummaryStrip || !bayAllocationsList) return;
+  try {
+    const resp = await fetch("/v1/campus/bay-sharing?limit=60", { headers: getApiHeaders() });
+    if (!resp.ok) return;
+    const d = await resp.json();
+    baySummaryStrip.textContent = `Plan: ${d.total_allocations} | Paylaşılan Cep: ${d.unique_slots}`;
+    const list = d.allocations || [];
+    bayAllocationsList.innerHTML = list.length === 0
+      ? '<div class="meta">Henüz paylaşım planı yok.</div>'
+      : list.map((a) => (
+        `<div class="audit-item">`
+        + `<span><strong>${escapeHtml(a.slot_id)}</strong> · ${escapeHtml(a.plate_text)} (${a.start_hour}:00–${a.end_hour}:00 · ${escapeHtml(a.role)})</span>`
+        + `<button type="button" class="secondary" data-bay-del="${escapeHtml(a.allocation_id)}">Sil</button>`
+        + `</div>`
+      )).join("");
+  } catch (_err) {}
+}
+
+if (bayRefreshBtn) bayRefreshBtn.addEventListener("click", () => loadBaySharing());
+if (createBayAllocBtn) {
+  createBayAllocBtn.addEventListener("click", async () => {
+    const resp = await fetch("/v1/campus/bay-sharing", {
+      method: "POST",
+      headers: getApiHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        slot_id: (baySlotInput ? baySlotInput.value : "").trim(),
+        plate_text: (bayPlateInput ? bayPlateInput.value : "").trim(),
+        role: bayRoleSelect ? bayRoleSelect.value : "office_day",
+        start_hour: Number(bayStartInput ? bayStartInput.value : 8),
+        end_hour: Number(bayEndInput ? bayEndInput.value : 18),
+      }),
+    });
+    if (resp.ok) {
+      showToast("Park Paylaşımı", "Plan eklendi", "ok");
+      loadBaySharing();
+    } else {
+      showToast("Park Paylaşımı", "Saat çakışması veya geçersiz aralık", "err");
+    }
+  });
+}
+if (bayAllocationsList) {
+  bayAllocationsList.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("button[data-bay-del]");
+    if (!btn) return;
+    const aid = btn.getAttribute("data-bay-del");
+    if (!aid) return;
+    const resp = await fetch(`/v1/campus/bay-sharing/${encodeURIComponent(aid)}`, {
+      method: "DELETE",
+      headers: getApiHeaders(),
+    });
+    if (resp.ok) {
+      showToast("Park Paylaşımı", "Plan silindi", "ok");
+      loadBaySharing();
     }
   });
 }

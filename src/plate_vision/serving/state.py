@@ -40,6 +40,7 @@ from plate_vision.plugins.registry import PluginManager, create_default_plugin_m
 from plate_vision.serving.alert_rules import AnomalyRuleEngine
 from plate_vision.serving.assets import AssetMaintenanceManager
 from plate_vision.serving.auth import SessionManager
+from plate_vision.serving.bay_sharing import SharedBayScheduler
 from plate_vision.serving.car_wash import CarWashManager
 from plate_vision.serving.clearance import VehicleClearanceGuard
 from plate_vision.serving.corporate import CorporateAccountManager
@@ -284,6 +285,7 @@ class ServingState:
     pos_ledger: PosLedgerManager | None = None
     assets: AssetMaintenanceManager | None = None
     deliveries: DeliveryFastPassManager | None = None
+    bay_sharing: SharedBayScheduler | None = None
     worker: Any = None
     notifications: AlertNotificationDispatcher = field(default_factory=AlertNotificationDispatcher)
     uptime_monitor: UptimeMonitor = field(default_factory=UptimeMonitor)
@@ -327,6 +329,8 @@ class ServingState:
             self.assets = AssetMaintenanceManager(self.db_engine)
         if self.deliveries is None:
             self.deliveries = DeliveryFastPassManager(self.db_engine)
+        if self.bay_sharing is None:
+            self.bay_sharing = SharedBayScheduler(self.db_engine)
 
     def execute_background_job(self, job: BackgroundJobRecord) -> str:
         if job.job_type == "audit_digest":

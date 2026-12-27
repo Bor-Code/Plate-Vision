@@ -46,6 +46,7 @@ from plate_vision.plugins.registry import (
 )
 from plate_vision.serving.alert_rules import AnomalyAlert, AnomalyRule, AnomalyRuleType
 from plate_vision.serving.assets import AssetType, MaintenanceTicketStatus, TicketPriority
+from plate_vision.serving.bay_sharing import BaySlotRole
 from plate_vision.serving.car_wash import WashOrderStatus, WashPackageCode
 from plate_vision.serving.clearance import VehicleClass
 from plate_vision.serving.corporate import InvoiceStatus
@@ -1708,6 +1709,24 @@ class DeliveryPassCreateRequest(BaseModel):
     allowed_minutes: int = Field(default=30, ge=5, le=240)
 
 
+class BayAllocationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    slot_id: str = Field(min_length=2, max_length=24)
+    plate_text: str = Field(min_length=2, max_length=32)
+    role: BaySlotRole = "office_day"
+    day_of_week: str = Field(default="daily", max_length=20)
+    start_hour: int = Field(default=8, ge=0, le=23)
+    end_hour: int = Field(default=18, ge=1, le=24)
+
+
+class BayAllocationDeleteResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    allocation_id: str
+    deleted: bool
+
+
 class CloudOcrConfigUpdateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -1769,6 +1788,8 @@ __all__ = [
     "AuthUsersListResponse",
     "BatchPredictRequest",
     "BatchPredictResponse",
+    "BayAllocationCreateRequest",
+    "BayAllocationDeleteResponse",
     "CacheClearResponse",
     "CacheStatsResponse",
     "CameraFrameScanRequest",
