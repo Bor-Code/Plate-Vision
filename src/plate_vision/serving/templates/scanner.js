@@ -1351,7 +1351,7 @@ function applySidebarCollapsedPreference(collapsed) {
 }
 
 function applyAccentPreference(accent) {
-  const normalized = ["blue", "emerald", "purple"].includes(accent) ? accent : "blue";
+  const normalized = ["blue", "emerald", "purple", "amber", "rose"].includes(accent) ? accent : "blue";
   document.documentElement.dataset.accent = normalized;
   accentPickButtons.forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.accentPick === normalized);
@@ -9148,6 +9148,27 @@ if (createAccBtn) {
     }
   });
 }
+const mobileBottomNav = document.getElementById("mobileBottomNav");
+const mobileBottomMenuBtn = document.getElementById("mobileBottomMenuBtn");
+if (mobileBottomNav) {
+  mobileBottomNav.querySelectorAll("button[data-mobile-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetNav = btn.getAttribute("data-mobile-nav");
+      const targetLink = targetNav ? document.querySelector(`.sidebar-link[data-nav="${targetNav}"]`) : null;
+      if (targetLink) targetLink.click();
+      mobileBottomNav.querySelectorAll("button[data-mobile-nav]").forEach((b) => {
+        b.classList.toggle("active", b === btn);
+      });
+    });
+  });
+}
+if (mobileBottomMenuBtn) {
+  mobileBottomMenuBtn.addEventListener("click", () => {
+    if (erpSidebar) erpSidebar.classList.toggle("open");
+    if (sidebarBackdrop) sidebarBackdrop.classList.toggle("hidden");
+  });
+}
+
 if (accessibilityList) {
   accessibilityList.addEventListener("click", async (ev) => {
     const btn = ev.target.closest("button[data-acc-id]");
