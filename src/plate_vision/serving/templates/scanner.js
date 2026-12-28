@@ -1028,6 +1028,20 @@ if (fullscreenBtn) {
   });
 }
 
+function updateHeroSystemClock() {
+  const clockEl = document.getElementById("heroSystemClock");
+  if (!clockEl) return;
+  try {
+    clockEl.textContent = new Date().toLocaleTimeString("tr-TR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  } catch (_err) {
+    clockEl.textContent = new Date().toISOString().slice(11, 19);
+  }
+}
+
 function updateLiveDateBadge() {
   if (!liveDateBadge) return;
   try {
@@ -3261,6 +3275,17 @@ async function loadParkingStatus() {
     const pct = Math.min(100, Math.round((occ / cap) * 100));
     if (kpiParkingOccupancy) kpiParkingOccupancy.textContent = `${occ} / ${cap}`;
     if (kpiParkingRevenue) kpiParkingRevenue.textContent = `Gelir: ${rev} TRY`;
+    const heroGaugeArc = document.getElementById("heroGaugeArc");
+    const heroGaugePct = document.getElementById("heroGaugePct");
+    const heroGaugeDetail = document.getElementById("heroGaugeDetail");
+    const kpiOccupancyBarFill = document.getElementById("kpiOccupancyBarFill");
+    if (heroGaugeArc) {
+      heroGaugeArc.style.strokeDashoffset = (176 * (1 - pct / 100)).toFixed(1);
+      heroGaugeArc.style.stroke = pct >= 90 ? "#f87171" : (pct >= 70 ? "#fbbf24" : "#38bdf8");
+    }
+    if (heroGaugePct) heroGaugePct.textContent = `${pct}%`;
+    if (heroGaugeDetail) heroGaugeDetail.textContent = `${occ} / ${cap} dolu`;
+    if (kpiOccupancyBarFill) kpiOccupancyBarFill.style.width = `${pct}%`;
     if (parkingOccupancyLabel) parkingOccupancyLabel.textContent = `${occ} / ${cap} İçeride (${pct}%)`;
     if (parkingOccupancyFill) parkingOccupancyFill.style.width = `${pct}%`;
     renderOccupancyDonutSvg(occ, cap);
@@ -5357,6 +5382,7 @@ try {
 } catch (_err) {}
 
 updateLiveDateBadge();
+updateHeroSystemClock();
 
 const I18N_DICT = {
   tr: {
@@ -7048,6 +7074,7 @@ if (ticketCheckoutBtn) {
 }
 
 setInterval(updateLiveDateBadge, 30000);
+setInterval(updateHeroSystemClock, 1000);
 
 async function loadShiftPerformance() {
   if (!myShiftPerfStrip || !shiftPerfLeaderboard) return;

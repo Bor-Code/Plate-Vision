@@ -407,6 +407,19 @@ __STYLES__
                 <p class="hero-subtitle">ANPR plaka tanıma, canlı takip, bariyer ve ücret yönetimi</p>
               </div>
             </div>
+            <div class="hero-gauge-cluster">
+              <div class="hero-gauge-card" aria-label="Anlık doluluk göstergesi">
+                <svg class="hero-gauge-svg" viewBox="0 0 72 72" width="58" height="58" aria-hidden="true">
+                  <circle class="hero-gauge-track" cx="36" cy="36" r="28" fill="none" stroke-width="7"/>
+                  <circle id="heroGaugeArc" class="hero-gauge-arc" cx="36" cy="36" r="28" fill="none" stroke-width="7" stroke-dasharray="176" stroke-dashoffset="176" stroke-linecap="round"/>
+                </svg>
+                <div class="hero-gauge-meta">
+                  <span id="heroGaugePct" class="hero-gauge-pct">0%</span>
+                  <span id="heroGaugeDetail" class="hero-gauge-detail">0 / 500 dolu</span>
+                </div>
+              </div>
+              <div class="hero-clock-pill" id="heroSystemClock">--:--:--</div>
+            </div>
           </div>
           <nav class="view-nav" aria-label="Workspace views">
             <button type="button" class="view-nav-btn active" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">Panel</button>
@@ -482,6 +495,9 @@ __STYLES__
               <div id="kpiParkingOccupancy" class="kpi-value">0 / 500</div>
               <div class="kpi-label">İÇERİDE / KAPASİTE</div>
               <div id="kpiParkingRevenue" class="kpi-sub">Gelir: 0.00 TRY</div>
+              <div class="kpi-mini-progress" aria-hidden="true">
+                <span id="kpiOccupancyBarFill" class="kpi-mini-progress-fill" style="width: 0%;"></span>
+              </div>
             </div>
           </div>
 
@@ -555,20 +571,44 @@ __STYLES__
 
               <section id="dashboardQuickLinks" class="quick-links-grid">
                 <button type="button" class="quick-nav-card" data-nav="image" data-view="scannerView" data-tab="imageTab" data-title="Görsel Plaka Tarama">
+                  <span class="quick-nav-icon qn-blue" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg></span>
                   <span class="quick-nav-title">Görsel Tarama</span>
                   <span class="quick-nav-sub">Fotoğraf yükle, kalite ölç, maskele</span>
                 </button>
                 <button type="button" class="quick-nav-card" data-nav="video" data-view="scannerView" data-tab="videoTab" data-title="Canlı Video &amp; Plaka Takip">
+                  <span class="quick-nav-icon qn-indigo" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></span>
                   <span class="quick-nav-title">Kamera &amp; Video Takip</span>
                   <span class="quick-nav-sub">30 FPS canlı takip ve toplu analiz</span>
                 </button>
                 <button type="button" class="quick-nav-card" data-nav="camera" data-view="scannerView" data-tab="cameraTab" data-title="Canlı Webcam Kapısı">
+                  <span class="quick-nav-icon qn-emerald" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></span>
                   <span class="quick-nav-title">Webcam Kapısı</span>
                   <span class="quick-nav-sub">Canlı kamera akışı ve otomatik tarama</span>
                 </button>
                 <button type="button" class="quick-nav-card" data-nav="parking" data-view="parkingView" data-title="İçerideki Araçlar &amp; Bariyer">
+                  <span class="quick-nav-icon qn-amber" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h11l5 5v3a2 2 0 0 1-2 2h-2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg></span>
                   <span class="quick-nav-title">İçerideki Araçlar</span>
                   <span class="quick-nav-sub">Manuel bariyer girişi ve çıkış ücreti</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="slot-map" data-view="slotMapView" data-title="Kat Planı &amp; Park Haritası">
+                  <span class="quick-nav-icon qn-cyan" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg></span>
+                  <span class="quick-nav-title">Kat Planı Haritası</span>
+                  <span class="quick-nav-sub">Boş/dolu bölmeler ve hızlı rezervasyon</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="ev-charging" data-view="evChargingView" data-title="EV Şarj İstasyonları">
+                  <span class="quick-nav-icon qn-emerald" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></span>
+                  <span class="quick-nav-title">EV Şarj İstasyonları</span>
+                  <span class="quick-nav-sub">Anlık soket durumu ve kWh oturumları</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="retrieval" data-view="retrievalView" data-title="Aracımı Çağır (Vale)">
+                  <span class="quick-nav-icon qn-purple" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></span>
+                  <span class="quick-nav-title">Aracımı Çağır (Vale)</span>
+                  <span class="quick-nav-sub">Canlı vale çağrı kuyruğu ve teslim</span>
+                </button>
+                <button type="button" class="quick-nav-card" data-nav="deliveries" data-view="deliveriesView" data-title="Kargo &amp; Kurye Kapısı">
+                  <span class="quick-nav-icon qn-rose" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span>
+                  <span class="quick-nav-title">Kargo &amp; Kurye Kapısı</span>
+                  <span class="quick-nav-sub">Hızlı geçiş izni ve süre aşımı takibi</span>
                 </button>
               </section>
             </div>
