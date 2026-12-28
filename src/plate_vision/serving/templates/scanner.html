@@ -12,40 +12,73 @@ __STYLES__
 </head>
 <body>
   <div id="authLoginOverlay" class="auth-overlay" role="dialog" aria-modal="true" aria-labelledby="authOverlayTitle">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <span class="brand-logo auth-logo" aria-hidden="true">PV</span>
-        <div>
-          <h2 id="authOverlayTitle">__TITLE__</h2>
-          <p data-i18n="login_subtitle">Devam etmek için rolünüzle giriş yapın</p>
+    <div class="auth-card auth-split-card">
+      <div class="auth-showcase-panel">
+        <div class="auth-showcase-badge">
+          <span class="auth-live-dot" aria-hidden="true"></span>
+          <span>ANPR &middot; v__VERSION__</span>
         </div>
+        <h2 class="auth-showcase-title">Akıllı Otopark &amp; ANPR Komuta Merkezi</h2>
+        <p class="auth-showcase-desc">Gerçek zamanlı plaka tanıma, çoklu kamera takibi, bariyer otomasyonu ve kurumsal tesis yönetimi tek ekranda.</p>
+        <div class="auth-plate-preview" aria-hidden="true">
+          <div class="auth-plate-eu">TR</div>
+          <div class="auth-plate-text">34 PV 2026</div>
+          <div class="auth-scan-beam"></div>
+        </div>
+        <ul class="auth-feature-list">
+          <li class="auth-feature-item">
+            <span class="auth-feature-dot" aria-hidden="true"></span>
+            <span>30 FPS canlı video ve plaka doğrulama</span>
+          </li>
+          <li class="auth-feature-item">
+            <span class="auth-feature-dot" aria-hidden="true"></span>
+            <span>Kat planı, EV şarj, vale ve kampüs modülleri</span>
+          </li>
+          <li class="auth-feature-item">
+            <span class="auth-feature-dot" aria-hidden="true"></span>
+            <span>Rol tabanlı güvenlik ve denetim kayıtları</span>
+          </li>
+        </ul>
       </div>
 
-      <div id="loginErrorBanner" class="auth-error hidden" role="alert"></div>
+      <div class="auth-form-panel">
+        <div class="auth-brand">
+          <span class="brand-logo auth-logo" aria-hidden="true">PV</span>
+          <div>
+            <h2 id="authOverlayTitle">__TITLE__</h2>
+            <p data-i18n="login_subtitle">Devam etmek için rolünüzle giriş yapın</p>
+          </div>
+        </div>
 
-      <form id="loginForm" class="auth-form">
-        <label>
-          <span data-i18n="login_username">Kullanıcı Adı</span>
-          <input id="loginUsername" type="text" autocomplete="username" placeholder="admin veya operator" required>
-        </label>
-        <label>
-          <span data-i18n="login_password">Şifre</span>
-          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Şifrenizi girin" required>
-        </label>
-        <button id="loginSubmitBtn" type="submit" class="primary auth-submit-btn" data-i18n="login_submit">Giriş Yap</button>
-      </form>
+        <div id="loginErrorBanner" class="auth-error hidden" role="alert"></div>
 
-      <div class="auth-demo-section">
-        <div class="auth-demo-label">Hızlı Rol Doldurma (Varsayılan Hesaplar)</div>
-        <div class="auth-demo-row">
-          <button id="fillAdminDemoBtn" type="button" class="secondary auth-demo-btn">
-            <strong>Yönetici (Admin)</strong>
-            <small>admin / admin123 &middot; Tam Yetki</small>
-          </button>
-          <button id="fillOperatorDemoBtn" type="button" class="secondary auth-demo-btn">
-            <strong>Operatör (Kullanıcı)</strong>
-            <small>operator / operator123 &middot; Tarama &amp; Kapı</small>
-          </button>
+        <form id="loginForm" class="auth-form">
+          <label>
+            <span data-i18n="login_username">Kullanıcı Adı</span>
+            <input id="loginUsername" type="text" autocomplete="username" placeholder="admin veya operator" required>
+          </label>
+          <label>
+            <span data-i18n="login_password">Şifre</span>
+            <div class="password-input-wrap">
+              <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Şifrenizi girin" required>
+              <button id="toggleLoginPwdBtn" type="button" class="password-toggle-btn" aria-label="Şifreyi göster veya gizle">Göster</button>
+            </div>
+          </label>
+          <button id="loginSubmitBtn" type="submit" class="primary auth-submit-btn" data-i18n="login_submit">Giriş Yap</button>
+        </form>
+
+        <div class="auth-demo-section">
+          <div class="auth-demo-label">Hızlı Rol Doldurma (Varsayılan Hesaplar)</div>
+          <div class="auth-demo-row">
+            <button id="fillAdminDemoBtn" type="button" class="secondary auth-demo-btn">
+              <strong>Yönetici (Admin)</strong>
+              <small>admin / admin123 &middot; Tam Yetki</small>
+            </button>
+            <button id="fillOperatorDemoBtn" type="button" class="secondary auth-demo-btn">
+              <strong>Operatör (Kullanıcı)</strong>
+              <small>operator / operator123 &middot; Tarama &amp; Kapı</small>
+            </button>
+          </div>
         </div>
       </div>
     </div>

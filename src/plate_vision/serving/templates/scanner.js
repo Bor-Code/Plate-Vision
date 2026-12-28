@@ -3680,6 +3680,15 @@ async function bootstrapAuthSession() {
   }
 }
 
+const toggleLoginPwdBtn = document.getElementById("toggleLoginPwdBtn");
+if (toggleLoginPwdBtn && loginPassword) {
+  toggleLoginPwdBtn.addEventListener("click", () => {
+    const isHidden = loginPassword.type === "password";
+    loginPassword.type = isHidden ? "text" : "password";
+    toggleLoginPwdBtn.textContent = isHidden ? "Gizle" : "Göster";
+  });
+}
+
 if (fillAdminDemoBtn) {
   fillAdminDemoBtn.addEventListener("click", () => {
     if (loginUsername) loginUsername.value = "admin";
