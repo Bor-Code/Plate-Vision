@@ -304,19 +304,31 @@ __STYLES__
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <div class="topbar-crumbs">
-            <span class="breadcrumb-text">OTOPARK &amp; ANPR &rsaquo;</span>
+            <span id="topbarSectionCrumb" class="breadcrumb-text">OTOPARK &amp; ANPR &rsaquo;</span>
             <span id="topbarTitle" class="topbar-title">Otopark Yönetim Paneli</span>
           </div>
         </div>
         <div class="topbar-right">
-          <span id="liveDateBadge" class="header-chip">--</span>
-          <select id="activeSiteSelect" title="Aktif Tesis / Şube" style="height: 30px; font-size: 0.78rem; padding: 0 8px; border-radius: 8px; background: rgba(255,255,255,0.08); color: inherit; border: 1px solid rgba(255,255,255,0.18);"><option value="default">Main Lot (default)</option></select>
-          <span id="liveStreamStatusPill" class="header-chip">Canlı Akış: Bekliyor</span>
-          <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
-          <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
-          <button id="globalPlateSearchBtn" type="button" class="secondary header-tool-btn" title="Araç 360 Profil Ara (Ctrl+K)">Plaka Ara (Ctrl+K)</button>
-          <button id="commandPaletteBtn" type="button" class="secondary header-tool-btn" title="Hızlı Komut Paleti (Alt+K)">Komutlar (Alt+K)</button>
-          <button id="kioskModeBtn" type="button" class="secondary header-tool-btn" title="Güvenlik Kulübesi Kiosk Modu">Kiosk</button>
+          <div class="topbar-search-cluster">
+            <button id="globalPlateSearchBtn" type="button" class="secondary header-tool-btn topbar-search-btn" title="Araç 360 Profil Ara (Ctrl+K)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Plaka Ara</span>
+              <kbd class="kbd-chip">Ctrl+K</kbd>
+            </button>
+            <button id="commandPaletteBtn" type="button" class="secondary header-tool-btn" title="Hızlı Komut Paleti (Alt+K)">
+              <span>Komutlar</span>
+              <kbd class="kbd-chip">Alt+K</kbd>
+            </button>
+          </div>
+          <div class="topbar-status-cluster">
+            <span id="liveDateBadge" class="header-chip">--</span>
+            <select id="activeSiteSelect" class="topbar-site-select" title="Aktif Tesis / Şube"><option value="default">Main Lot (default)</option></select>
+            <span id="liveStreamStatusPill" class="header-chip stream-status-pill">Canlı Akış: Bekliyor</span>
+            <span id="runtimeInfoBadge" class="header-chip" data-role-only="admin">Backend: ...</span>
+            <span id="userRoleBadge" class="user-role-chip hidden">Rol: --</span>
+          </div>
+          <div class="topbar-actions-cluster">
+            <button id="kioskModeBtn" type="button" class="secondary header-tool-btn" title="Güvenlik Kulübesi Kiosk Modu">Kiosk</button>
           <div class="quick-settings-wrap">
             <button id="quickSettingsBtn" type="button" class="secondary header-tool-btn" title="Hızlı Ayarlar &amp; Tema" aria-expanded="false">Ayarlar</button>
             <div id="quickSettingsPopover" class="quick-settings-popover hidden" role="dialog" aria-label="Hızlı Ayarlar">
@@ -342,6 +354,7 @@ __STYLES__
           <button id="fullscreenBtn" type="button" class="icon-square-btn" title="Tam ekran" aria-label="Tam ekran">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
+          </div>
         </div>
       </header>
 

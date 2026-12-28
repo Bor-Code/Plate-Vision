@@ -668,6 +668,7 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
     document.querySelectorAll(".view-nav-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.nav === heroNav);
     });
+    const crumbEl = document.getElementById("topbarSectionCrumb");
     document.querySelectorAll(".sidebar-link").forEach((b) => {
       const isActive = b.dataset.nav === activeNav;
       b.classList.toggle("active", isActive);
@@ -675,6 +676,12 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
         const grp = b.closest(".sidebar-group");
         if (grp && grp.classList.contains("collapsed")) {
           setSidebarGroupCollapsed(grp, false);
+        }
+        if (crumbEl && grp) {
+          const secLabel = grp.querySelector(".sidebar-section-label");
+          if (secLabel) {
+            crumbEl.textContent = `${secLabel.textContent.trim().toUpperCase()} \u203a`;
+          }
         }
       }
     });
@@ -5246,7 +5253,10 @@ function stopRealtimeEventStream() {
     sseAbortController.abort();
     sseAbortController = null;
   }
-  if (liveStreamStatusPill) liveStreamStatusPill.textContent = "Canlı Akış: Kapalı";
+  if (liveStreamStatusPill) {
+    liveStreamStatusPill.textContent = "Canlı Akış: Kapalı";
+    liveStreamStatusPill.classList.remove("stream-online");
+  }
 }
 
 async function startRealtimeEventStream() {
@@ -5271,14 +5281,20 @@ async function startRealtimeEventStream() {
 
   sseAbortController = new AbortController();
   const signal = sseAbortController.signal;
-  if (liveStreamStatusPill) liveStreamStatusPill.textContent = "Canlı Akış: Aktif";
+  if (liveStreamStatusPill) {
+    liveStreamStatusPill.textContent = "Canlı Akış: Aktif";
+    liveStreamStatusPill.classList.add("stream-online");
+  }
   try {
     const resp = await fetch(`/v1/events/stream?after_id=${lastStreamEventId}`, {
       headers: getApiHeaders(),
       signal,
     });
     if (!resp.ok || !resp.body || !resp.body.getReader) {
-      if (liveStreamStatusPill) liveStreamStatusPill.textContent = "Canlı Akış: Hata";
+      if (liveStreamStatusPill) {
+        liveStreamStatusPill.textContent = "Canlı Akış: Hata";
+        liveStreamStatusPill.classList.remove("stream-online");
+      }
       return;
     }
     const reader = resp.body.getReader();
@@ -5302,6 +5318,7 @@ async function startRealtimeEventStream() {
   } catch (_err) {
     if (!signal.aborted && liveStreamStatusPill) {
       liveStreamStatusPill.textContent = "Canlı Akış: Kesildi";
+      liveStreamStatusPill.classList.remove("stream-online");
     }
   }
 }
