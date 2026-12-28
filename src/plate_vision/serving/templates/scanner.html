@@ -377,9 +377,11 @@ __STYLES__
               </div>
               <div class="quick-settings-section" style="margin-top: 10px;">Vurgu Rengi</div>
               <div class="accent-swatches">
-                <button type="button" class="accent-swatch-btn active" data-accent-pick="blue" title="Mavi">Mavi</button>
-                <button type="button" class="accent-swatch-btn" data-accent-pick="emerald" title="Zümrüt">Zümrüt</button>
-                <button type="button" class="accent-swatch-btn" data-accent-pick="purple" title="Mor">Mor</button>
+                <button type="button" class="accent-swatch-btn active" data-accent-pick="blue" title="Mavi"><span class="swatch-dot swatch-blue" aria-hidden="true"></span>Mavi</button>
+                <button type="button" class="accent-swatch-btn" data-accent-pick="emerald" title="Zümrüt"><span class="swatch-dot swatch-emerald" aria-hidden="true"></span>Zümrüt</button>
+                <button type="button" class="accent-swatch-btn" data-accent-pick="purple" title="Mor"><span class="swatch-dot swatch-purple" aria-hidden="true"></span>Mor</button>
+                <button type="button" class="accent-swatch-btn" data-accent-pick="amber" title="Kehribar"><span class="swatch-dot swatch-amber" aria-hidden="true"></span>Kehribar</button>
+                <button type="button" class="accent-swatch-btn" data-accent-pick="rose" title="Mercan"><span class="swatch-dot swatch-rose" aria-hidden="true"></span>Mercan</button>
               </div>
             </div>
           </div>
@@ -2782,6 +2784,24 @@ __STYLES__
           </section>
         </div>
       </main>
+      <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Hızlı mobil menü">
+        <button type="button" class="mobile-nav-btn" data-mobile-nav="image">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+          <span>Görsel</span>
+        </button>
+        <button type="button" class="mobile-nav-btn" data-mobile-nav="parking">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 17H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h11l5 5v3a2 2 0 0 1-2 2h-2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/></svg>
+          <span>İçeridekiler</span>
+        </button>
+        <button type="button" class="mobile-nav-btn" data-mobile-nav="slot-map">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <span>Kat Planı</span>
+        </button>
+        <button id="mobileBottomMenuBtn" type="button" class="mobile-nav-btn" aria-label="Menüyü aç">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          <span>Menü</span>
+        </button>
+      </nav>
     </div>
   </div>
 
