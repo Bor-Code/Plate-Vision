@@ -74,8 +74,21 @@ __STYLES__
         <input id="sidebarSearch" class="sidebar-search" type="text" placeholder="Menüde ara...">
       </div>
 
+      <div id="sidebarPinnedWrap" class="sidebar-pinned-wrap hidden">
+        <div class="sidebar-pinned-header">Sık Kullanılanlar</div>
+        <div id="sidebarPinnedList" class="sidebar-pinned-list"></div>
+      </div>
+
       <nav class="sidebar-nav" aria-label="Ana menü">
-        <div class="sidebar-section-label">Otopark &amp; ANPR</div>
+        <div class="sidebar-group" data-group-id="anpr">
+          <button type="button" class="sidebar-section-toggle" aria-expanded="true">
+            <span class="sidebar-section-label">Otopark &amp; ANPR</span>
+            <span class="sidebar-group-meta">
+              <span class="sidebar-group-count">9</span>
+              <span class="sidebar-chevron" aria-hidden="true">&#9662;</span>
+            </span>
+          </button>
+          <div class="sidebar-group-items">
         <button type="button" class="sidebar-link active" data-role-only="admin" data-nav="dashboard" data-view="scannerView" data-title="Otopark Yönetim Paneli">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
           <span data-i18n="nav_dashboard">Yönetim Paneli</span>
@@ -113,7 +126,18 @@ __STYLES__
           <span>Operatör Eklentileri</span>
         </button>
 
-        <div class="sidebar-section-label">Tesis &amp; Hizmetler</div>
+          </div>
+        </div>
+
+        <div class="sidebar-group" data-group-id="facility">
+          <button type="button" class="sidebar-section-toggle" aria-expanded="true">
+            <span class="sidebar-section-label">Tesis &amp; Hizmetler</span>
+            <span class="sidebar-group-meta">
+              <span class="sidebar-group-count">6</span>
+              <span class="sidebar-chevron" aria-hidden="true">&#9662;</span>
+            </span>
+          </button>
+          <div class="sidebar-group-items">
         <button type="button" class="sidebar-link" data-nav="slot-map" data-view="slotMapView" data-title="Kat Planı &amp; Park Haritası">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
           <span>Kat Planı &amp; Park Haritası</span>
@@ -139,7 +163,18 @@ __STYLES__
           <span>Hasar Tutanağı &amp; Kayıp Eşya</span>
         </button>
 
-        <div class="sidebar-section-label">İşletme &amp; Finans</div>
+          </div>
+        </div>
+
+        <div class="sidebar-group" data-group-id="commerce">
+          <button type="button" class="sidebar-section-toggle" aria-expanded="true">
+            <span class="sidebar-section-label">İşletme &amp; Finans</span>
+            <span class="sidebar-group-meta">
+              <span class="sidebar-group-count">6</span>
+              <span class="sidebar-chevron" aria-hidden="true">&#9662;</span>
+            </span>
+          </button>
+          <div class="sidebar-group-items">
         <button type="button" class="sidebar-link" data-nav="retrieval" data-view="retrievalView" data-title="Aracımı Çağır (Vale)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
           <span>Aracımı Çağır (Vale)</span>
@@ -165,7 +200,18 @@ __STYLES__
           <span>Donanım Arıza &amp; Bakım</span>
         </button>
 
-        <div class="sidebar-section-label">Akıllı Kampüs &amp; Destek</div>
+          </div>
+        </div>
+
+        <div class="sidebar-group" data-group-id="campus">
+          <button type="button" class="sidebar-section-toggle" aria-expanded="true">
+            <span class="sidebar-section-label">Akıllı Kampüs &amp; Destek</span>
+            <span class="sidebar-group-meta">
+              <span class="sidebar-group-count">6</span>
+              <span class="sidebar-chevron" aria-hidden="true">&#9662;</span>
+            </span>
+          </button>
+          <div class="sidebar-group-items">
         <button type="button" class="sidebar-link" data-nav="deliveries" data-view="deliveriesView" data-title="Kargo &amp; Kurye Kapısı">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
           <span>Kargo &amp; Kurye Kapısı</span>
@@ -191,7 +237,18 @@ __STYLES__
           <span>Öncelikli Park Destek</span>
         </button>
 
-        <div class="sidebar-section-label" data-role-only="admin">Denetim &amp; Kurallar</div>
+          </div>
+        </div>
+
+        <div class="sidebar-group" data-group-id="admin" data-role-only="admin">
+          <button type="button" class="sidebar-section-toggle" aria-expanded="true">
+            <span class="sidebar-section-label">Denetim &amp; Kurallar</span>
+            <span class="sidebar-group-meta">
+              <span class="sidebar-group-count">9</span>
+              <span class="sidebar-chevron" aria-hidden="true">&#9662;</span>
+            </span>
+          </button>
+          <div class="sidebar-group-items">
         <button type="button" class="sidebar-link" data-role-only="admin" data-nav="audit" data-view="operationsView" data-title="Son Hareketler &amp; Denetim">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
           <span>Son Hareketler &amp; Audit</span>
@@ -228,6 +285,8 @@ __STYLES__
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v6"/><path d="M8 6h8"/><rect x="6" y="8" width="12" height="10" rx="2"/><path d="M9 18v4"/><path d="M15 18v4"/></svg>
           <span>Eklenti Yöneticisi</span>
         </button>
+          </div>
+        </div>
       </nav>
 
       <div class="sidebar-footer" data-role-only="admin">

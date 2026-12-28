@@ -669,7 +669,14 @@ function switchWorkspaceView(navKey, viewId, tabId, titleText) {
       b.classList.toggle("active", b.dataset.nav === heroNav);
     });
     document.querySelectorAll(".sidebar-link").forEach((b) => {
-      b.classList.toggle("active", b.dataset.nav === activeNav);
+      const isActive = b.dataset.nav === activeNav;
+      b.classList.toggle("active", isActive);
+      if (isActive) {
+        const grp = b.closest(".sidebar-group");
+        if (grp && grp.classList.contains("collapsed")) {
+          setSidebarGroupCollapsed(grp, false);
+        }
+      }
     });
   }
   if (targetView === "scannerView") {
@@ -814,12 +821,192 @@ if (sidebarBackdrop) {
   sidebarBackdrop.addEventListener("click", closeMobileSidebar);
 }
 
+const SIDEBAR_GROUPS_KEY = "pv_sidebar_groups";
+const SIDEBAR_PINS_KEY = "pv_sidebar_pins";
+const DEFAULT_COLLAPSED_GROUPS = new Set(["facility", "commerce", "campus"]);
+const MAX_SIDEBAR_PINS = 6;
+const sidebarPinnedWrap = document.getElementById("sidebarPinnedWrap");
+const sidebarPinnedList = document.getElementById("sidebarPinnedList");
+
+function readSidebarCollapsedGroups() {
+  try {
+    const raw = window.localStorage ? window.localStorage.getItem(SIDEBAR_GROUPS_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return new Set(parsed);
+    }
+  } catch (_err) {}
+  return new Set(DEFAULT_COLLAPSED_GROUPS);
+}
+
+function saveSidebarCollapsedGroups(groupSet) {
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem(SIDEBAR_GROUPS_KEY, JSON.stringify(Array.from(groupSet)));
+    }
+  } catch (_err) {}
+}
+
+function setSidebarGroupCollapsed(groupEl, collapsed, persist = true) {
+  if (!groupEl) return;
+  groupEl.classList.toggle("collapsed", Boolean(collapsed));
+  const toggleBtn = groupEl.querySelector(".sidebar-section-toggle");
+  if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+  if (persist && groupEl.dataset.groupId) {
+    const saved = readSidebarCollapsedGroups();
+    if (collapsed) saved.add(groupEl.dataset.groupId);
+    else saved.delete(groupEl.dataset.groupId);
+    saveSidebarCollapsedGroups(saved);
+  }
+}
+
+function updateSidebarGroupCounts() {
+  document.querySelectorAll(".sidebar-group").forEach((groupEl) => {
+    const countEl = groupEl.querySelector(".sidebar-group-count");
+    if (!countEl) return;
+    const visible = Array.from(groupEl.querySelectorAll(".sidebar-link"))
+      .filter((el) => !el.classList.contains("role-hidden")).length;
+    countEl.textContent = String(visible);
+  });
+}
+
+function initSidebarAccordion() {
+  const savedCollapsed = readSidebarCollapsedGroups();
+  document.querySelectorAll(".sidebar-group").forEach((groupEl) => {
+    const gid = groupEl.dataset.groupId || "";
+    const hasActive = Boolean(groupEl.querySelector(".sidebar-link.active"));
+    setSidebarGroupCollapsed(groupEl, !hasActive && savedCollapsed.has(gid), false);
+    const toggleBtn = groupEl.querySelector(".sidebar-section-toggle");
+    if (toggleBtn) {
+      toggleBtn.addEventListener("click", () => {
+        setSidebarGroupCollapsed(groupEl, !groupEl.classList.contains("collapsed"), true);
+      });
+    }
+  });
+  updateSidebarGroupCounts();
+}
+
+function readSidebarPins() {
+  try {
+    const raw = window.localStorage ? window.localStorage.getItem(SIDEBAR_PINS_KEY) : null;
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed.filter((x) => typeof x === "string").slice(0, MAX_SIDEBAR_PINS);
+    }
+  } catch (_err) {}
+  return [];
+}
+
+function saveSidebarPins(pins) {
+  try {
+    if (window.localStorage) {
+      window.localStorage.setItem(SIDEBAR_PINS_KEY, JSON.stringify(pins.slice(0, MAX_SIDEBAR_PINS)));
+    }
+  } catch (_err) {}
+}
+
+function renderSidebarPins() {
+  const pins = readSidebarPins();
+  const pinSet = new Set(pins);
+  document.querySelectorAll(".sidebar-link").forEach((link) => {
+    const pinEl = link.querySelector(".sidebar-pin-btn");
+    const navKey = link.dataset.nav || "";
+    if (pinEl) {
+      const isPinned = pinSet.has(navKey);
+      pinEl.classList.toggle("pinned", isPinned);
+      pinEl.textContent = isPinned ? "\u2605" : "\u2606";
+      pinEl.setAttribute("aria-pressed", String(isPinned));
+    }
+  });
+  if (!sidebarPinnedWrap || !sidebarPinnedList) return;
+  const visibleItems = pins
+    .map((navKey) => document.querySelector(`.sidebar-link[data-nav="${navKey}"]`))
+    .filter((el) => el && !el.classList.contains("role-hidden"));
+  sidebarPinnedWrap.classList.toggle("hidden", visibleItems.length === 0);
+  sidebarPinnedList.innerHTML = visibleItems
+    .map((el) => {
+      const navKey = escapeHtml(el.dataset.nav || "");
+      const labelEl = el.querySelector("span");
+      const labelText = escapeHtml(labelEl ? labelEl.textContent.trim() : navKey);
+      return `<button type="button" class="sidebar-pinned-chip" data-pin-jump="${navKey}">&#9733; ${labelText}</button>`;
+    })
+    .join("");
+}
+
+function toggleSidebarPin(navKey) {
+  if (!navKey) return;
+  const pins = readSidebarPins();
+  const idx = pins.indexOf(navKey);
+  if (idx >= 0) {
+    pins.splice(idx, 1);
+  } else {
+    if (pins.length >= MAX_SIDEBAR_PINS) pins.shift();
+    pins.push(navKey);
+  }
+  saveSidebarPins(pins);
+  renderSidebarPins();
+}
+
+function initSidebarPins() {
+  document.querySelectorAll(".sidebar-link").forEach((link) => {
+    const navKey = link.dataset.nav || "";
+    if (!navKey || link.querySelector(".sidebar-pin-btn")) return;
+    const pinBtn = document.createElement("span");
+    pinBtn.setAttribute("role", "button");
+    pinBtn.setAttribute("tabindex", "0");
+    pinBtn.className = "sidebar-pin-btn";
+    pinBtn.title = "Sık kullanılanlara ekle veya çıkar";
+    pinBtn.textContent = "\u2606";
+    pinBtn.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+      toggleSidebarPin(navKey);
+    });
+    pinBtn.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.stopPropagation();
+        ev.preventDefault();
+        toggleSidebarPin(navKey);
+      }
+    });
+    link.appendChild(pinBtn);
+  });
+  if (sidebarPinnedList) {
+    sidebarPinnedList.addEventListener("click", (ev) => {
+      const chip = ev.target.closest("button[data-pin-jump]");
+      if (!chip) return;
+      const targetNav = chip.getAttribute("data-pin-jump");
+      const targetLink = targetNav ? document.querySelector(`.sidebar-link[data-nav="${targetNav}"]`) : null;
+      if (targetLink) targetLink.click();
+    });
+  }
+  renderSidebarPins();
+}
+
+initSidebarAccordion();
+initSidebarPins();
+
 if (sidebarSearch) {
   sidebarSearch.addEventListener("input", () => {
     const needle = (sidebarSearch.value || "").trim().toLowerCase();
-    document.querySelectorAll(".sidebar-link").forEach((link) => {
-      const text = (link.textContent || "").toLowerCase();
-      link.classList.toggle("hidden", Boolean(needle) && !text.includes(needle));
+    const savedCollapsed = readSidebarCollapsedGroups();
+    document.querySelectorAll(".sidebar-group").forEach((groupEl) => {
+      let matchCount = 0;
+      groupEl.querySelectorAll(".sidebar-link").forEach((link) => {
+        const text = (link.textContent || "").toLowerCase();
+        const isMatch = !needle || text.includes(needle);
+        link.classList.toggle("hidden", !isMatch);
+        if (isMatch && !link.classList.contains("role-hidden")) matchCount += 1;
+      });
+      if (needle) {
+        groupEl.classList.toggle("hidden", matchCount === 0);
+        if (matchCount > 0) setSidebarGroupCollapsed(groupEl, false, false);
+      } else {
+        groupEl.classList.remove("hidden");
+        const gid = groupEl.dataset.groupId || "";
+        const hasActive = Boolean(groupEl.querySelector(".sidebar-link.active"));
+        setSidebarGroupCollapsed(groupEl, !hasActive && savedCollapsed.has(gid), false);
+      }
     });
   });
 }
@@ -3396,6 +3583,8 @@ function lockAuthOverlay(errMsg) {
   document.querySelectorAll('[data-role-only="admin"]').forEach((el) => {
     el.classList.add("role-hidden");
   });
+  updateSidebarGroupCounts();
+  renderSidebarPins();
   if (appShell) appShell.classList.add("auth-locked");
   if (authLoginOverlay) authLoginOverlay.classList.remove("hidden");
   if (logoutBtn) logoutBtn.classList.add("hidden");
@@ -3420,6 +3609,8 @@ function applyAuthenticatedUser(user) {
   document.querySelectorAll('[data-role-only="admin"]').forEach((el) => {
     el.classList.toggle("role-hidden", !adminFlag);
   });
+  updateSidebarGroupCounts();
+  renderSidebarPins();
   if (loginErrorBanner) {
     loginErrorBanner.textContent = "";
     loginErrorBanner.classList.add("hidden");
